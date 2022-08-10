@@ -1,14 +1,14 @@
 # UI Modules (display/visual)
 
-from PyQt6.QtWidgets import QLabel, QGridLayout, QFrame, QScrollArea, QStackedWidget
-from PyQt6.QtGui import QImage, QPixmap, QShortcut, QKeySequence, QKeyEvent, QAction, QMouseEvent
+from PyQt6.QtWidgets import QLabel, QGridLayout, QFrame, QScrollArea, QStackedWidget, QSizePolicy
+from PyQt6.QtGui import QImage, QPixmap, QShortcut, QKeySequence, QKeyEvent, QAction, QMouseEvent, QResizeEvent
 from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot
 
 from typing import List, Tuple
 from functools import reduce, partial
 
 from DatabaseModules import ComicFile
-from dds_utils import LLNode
+from dds_utils import Image_Framing, LLNode
 
 class ComicPanel(QFrame):
     """
@@ -96,7 +96,7 @@ class ComicPanel(QFrame):
         self.setMouseTracking(True)
         self.setLayout(self.gridLayout)
 
-        self.openComicSignal.connect(ComicPanel.MAIN_WINDOW_REF.comicPanelSelection)
+        self.openComicSignal.connect(ComicPanel.MAIN_WINDOW_REF.openComicFile) # NOTE: Figure out better way
 
     def enterEvent(self, event:QMouseEvent) -> None:
         self.setStyleSheet("QFrame {background-color: #555}")
@@ -109,7 +109,7 @@ class ComicPanel(QFrame):
         self.openComicSignal.emit(self.ref)
 
     def mousePressEvent(self, event):
-        print(f"click occurred on img {self.ref}")
+        print(f"Click occurred on img {self.ref}")
 
 
 class ComicReader(QScrollArea):
@@ -130,6 +130,7 @@ class ComicReader(QScrollArea):
         # Pages stacked on each other
         self.comicFileList = comicFileList
         self.stackPagesWidget = QStackedWidget()
+        
 
         self.pageWidgets = LLNode.CreateLinkedList([QLabel() for page in range(ComicFile.PREFETCH_DEFAULT)], circular=True) # list of pages
         self.currPageNum = initialPageNum # current displayed page
@@ -139,19 +140,24 @@ class ComicReader(QScrollArea):
         self.currPageWidget:LLNode = self.pageWidgets[0]
         # print(self.currPageWidget)
 
-        # NOTE: need custom logic for edge cases, 0 & pageCount
+        self.verticalCacheRatio = 1
 
+        # NOTE: need custom logic for edge cases, 0 & pageCount
         for idx in range(ComicFile.PREFETCH_DEFAULT):
             l_page_num = initialPageNum + idx
             qimg = self.getComicFileByPage(l_page_num).getPage(l_page_num, noPrefetch=False)
             # TODO: Since you're likely to open a tab then switch to it THEN read, might wanna prefetch on a thread
-            self.currPageWidget.val.setPixmap(QPixmap.fromImage(qimg)) # TODO: Work out scaling rules based on image details
+            # self.currPageWidget.val.setPixmap(QPixmap.fromImage(qimg)) # TODO: Work out scaling rules based on image details
             self.currPageWidget.val.setAlignment(Qt.AlignmentFlag.AlignHCenter)
             self.stackPagesWidget.addWidget(self.currPageWidget.val)
+            self.resizePage(self.currPageWidget.val, qimg)
             self.currPageWidget = self.currPageWidget[1] # Move forward by 1
 
+        
         # NOTE: Handle width resizing in the mainWindow class, not here        
         self.setWidget(self.stackPagesWidget)
+        # self.stackPagesWidget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.stackPagesWidget.setStyleSheet('QLabel {background-color: #355918AA}')
 
         # TODO: Turn off auto-complete (note forgot why I typed this)
         self.nextPageAction = QAction(self)
@@ -170,10 +176,46 @@ class ComicReader(QScrollArea):
         self.addActions([self.nextPageAction, self.prevPageAction])
         
         
+    def resizeEvent(self, re:QResizeEvent) -> None:
+        """
+        This event is triggered when scrollarea is added or when centerWindow is changed
+        ScrollArea should always match the centerTabWindow
+        """
+        print("Comic reader scrollarea resize")
+        if self.parentWidget():
+            self.resize(self.parentWidget().size())
+            # resize all current widgets
+        else:
+            return super().resizeEvent(re)
 
     # def keyPressEvent(self, event:QKeyEvent):
     #     "Key handler"
     #     print(f"Recieved event {event}")
+
+    # NOTE: Formalize resizing when the page is edited
+
+    def resizePage(self, qlabel:QLabel, qimg:QImage):
+        """
+        Called when image is loaded & displayed.  (and on RESIZE (but maybe scale image instead of redrawing))
+        If the image is vertical or square, make QImage max width the current viewbox. (image is already centered)
+        If horizontal, allow image to scale horizontally relative to previous img ratio
+        """
+        img_ratio = qimg.width() / qimg.height()
+        # self.stackPagesWidget is parentWidget
+        stackedPageWidget = qlabel.parentWidget()
+        print(f"ComicReader resize: {img_ratio}, {stackedPageWidget.objectName()} @ {stackedPageWidget.size()}")
+
+        if img_ratio < Image_Framing.SQUARE:
+            width = stackedPageWidget.width() # NOTE: Remove scrollbar width
+            qlabel.setFixedWidth(width)
+            qlabel.setMaximumHeight(9999)
+            qlabel.setPixmap(QPixmap.fromImage(qimg).scaledToWidth(width, Qt.TransformationMode.SmoothTransformation))
+        else:
+            height = stackedPageWidget.height() # NOTE: Check if we have cached ratio, else do this
+            qlabel.setFixedHeight(height)
+            qlabel.setMaximumWidth(9999)
+            qlabel.setPixmap(QPixmap.fromImage(qimg).scaledToHeight(height, Qt.TransformationMode.SmoothTransformation))
+
 
     def changePage(self, forwards=True):
         """
@@ -182,7 +224,7 @@ class ComicReader(QScrollArea):
 
         dir = 1 if forwards else -1
         displayPageIdx = self.currPageNum + dir
-        print(f"Change page {self.currPageNum} {'->' if forwards else '<-'} {displayPageIdx}")
+        print(f"Change page: {self.currPageNum} {'->' if forwards else '<-'} {displayPageIdx}. ")
 
         if displayPageIdx < 0 or displayPageIdx > self.pageCount:
             print(f"Page out of range")
@@ -191,21 +233,24 @@ class ComicReader(QScrollArea):
         # Logic: show widget in move direction
         self.currPageWidget = self.currPageWidget[dir]
         self.stackPagesWidget.setCurrentWidget(self.currPageWidget.val)
-        self.verticalScrollBar().setValue(0)
+        self.verticalScrollBar().setValue(0) # reset to top
 
         # Change page number
         self.currPageNum += dir
         preloadPageNum = self.currPageNum + dir # keep following the same dir
-        print(f"Now page {self.currPageNum} Preloading page {preloadPageNum}")
 
         # NOTE: Weird edge case when at limits, I cant wrap to the other side but I since I don't keep track of the case, 
         # I just have to ignore preload during that case.
         
         # NOTE: Preload next widget in the opposite that been shown
         if self.currPageNum > 0 and self.currPageNum < self.pageCount-1:
+            print(f"Preloading page {preloadPageNum}")
             lastPageWidget = self.currPageWidget[dir]
             qimg = self.getComicFileByPage(preloadPageNum).getPage(preloadPageNum, noPrefetch=False)
-            lastPageWidget.val.setPixmap(QPixmap.fromImage(qimg))
+            self.resizePage(lastPageWidget.val, qimg)
+            # lastPageWidget.val.setPixmap(QPixmap.fromImage(qimg))
+        else: # TODO: Better logic
+            print("")
 
     def getComicFileByPage(self, page_num) -> ComicFile:
         """

@@ -1,7 +1,14 @@
+from tkinter import HORIZONTAL, VERTICAL
 from typing import Iterable, Tuple
 
+class Image_Framing(object):
+    VERTICAL = 0.8
+    SQUARE = 1.4
+    HORIZONTAL = 2
 
-class Image_Formats(object):
+class File_Formats(object):
+    UNKNOWN = None
+
     WEBP = 'webp'
     PNG = 'png'
     JPG = 'jpg'
@@ -10,9 +17,18 @@ class Image_Formats(object):
     BMP = 'bmp' # Dont use this actually, its here for completeness
     SVG = 'svg' # Dont use this either, best used for icons
 
-    UNKNOWN = None
-
     IMAGE_SET = set([WEBP, PNG, JPG, JPEG])
+
+    GIF = 'gif'
+    MP4 = 'mp4'
+
+    MOVIE_SET = set([GIF, MP4])
+
+    ZIP = 'zip'
+    RAR = 'rar'
+    _7ZIP = '7z'
+
+    ARCHIVE_SET = set([ZIP, RAR, _7ZIP])
 
 def getFileExtension(file_name:str, throwError=True):
     period_pos = file_name.rfind('.')

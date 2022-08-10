@@ -1,48 +1,64 @@
 # Database Modules (data)
 
-import sys
-from os import listdir, scandir
+from os import listdir, scandir, getcwd, environ
+
+# import sys
 from os.path import join as path_join
-from tkinter import Image
+from os.path import abspath
 from typing import List, Tuple
-from zipfile import ZipFile
 from PyQt6.QtGui import QImage
-from PyQt6.QtCore import QByteArray
-from dds_utils import Image_Formats, getFileExtension
+from zipfile import ZipFile
+# NOTE: Need to explicitly set since I'm bundling the file
+import ext_lib.rarfile as rarfile
+# from rarfile import RarFile
+rarfile.UNRAR_TOOL = abspath(r"ext_lib\UnRAR.exe") # Relative to main app location
+
+from dds_utils import File_Formats, getFileExtension
+
+def GetComicObject(filepath):
+    "Alias"
+    return ComicFile.GetComicObject(filepath)
 
 class ComicFile(object):
     """
     Abstract class to implementate file access
     """
     ABSTRACT = "ABSTRACT"
-    ZIP_FILE = "zip"
-    RAR_FILE = "rar"
+
+    ZIP_FILE = "ZIP"
+    RAR_FILE = "RAR"
     FOLDER = "FOLDER"
-    # GIF = "GIF"
+    
+    # Both act like movies
+    GIF = "GIF"
     MOVIE = "MOVIE"
-    SOLO = "SOLO" # Individual image
+
+    IMG = "IMG" # Individual image in the parent folder
 
     PREFETCH_DEFAULT = 3
 
     # Static helper function
-    def GetComicObject(filename):
+    def GetComicObject(filepath):
         """
         Return the correct object based on type
         """
-        file_ext = getFileExtension(filename, throwError=False)
+        file_ext = getFileExtension(filepath, throwError=False)
         try:
-            if file_ext == 'zip':
-                return ComicZipFile(filename)
-            elif file_ext in Image_Formats.IMAGE_SET:
+            if file_ext == File_Formats.RAR:
+                # Using the unrar exe with rarfile
+                return ComicZipFile(filepath, rar=True)
+            elif file_ext == File_Formats.ZIP:
+                return ComicZipFile(filepath)
+            elif file_ext in File_Formats.IMAGE_SET:
                 pass # TODO: Create class for this
             elif file_ext == None:
-                return ComicFolderFile(filename)
+                return ComicFolderFile(filepath)
             else:
                 # Invalid file_type was passed
-                print(f"An invalid filetype was passed {filename}, ignoring")
+                print(f"An invalid filetype was passed {filepath}, ignoring")
                 return None
         except Exception as e:
-            print(f"An unknown error occurred while parsing the file: {filename}.")
+            print(f"An unknown error occurred while parsing the file: {filepath}. {e}")
             return None
             # NOTE: Skip
             # raise e
@@ -50,10 +66,11 @@ class ComicFile(object):
         raise Exception(f"File_ext was {file_ext} but nothing was returned")
         # return None
 
-    def __init__(self, filename, prefetch=PREFETCH_DEFAULT):
+    def __init__(self, filepath, prefetch=PREFETCH_DEFAULT):
         super().__init__()
         self.type = ComicFile.ABSTRACT
-        self.filename = filename
+        self.filepath = filepath
+        self.filename = filepath.split("\\")[-1]
         
         # Open file
         # self.source = None # File or directory to reference from
@@ -73,7 +90,7 @@ class ComicFile(object):
         """Return list of files in this directory 
         If not directory/zip, return the singular file in an array
         """
-        pass
+        raise NotImplementedError("Abstract class doesn't contain a file to source")
 
     def getPage(self, page_num:int, noPrefetch=False, cacheOnly=False) -> QImage:
         """
@@ -128,24 +145,24 @@ class ComicFile(object):
 class ComicZipFile(ComicFile):
     """
     This reads a zipfile and provides qimage objects to make images with
+    Handles rar files using the rarfile library
     """
     
-    def __init__(self, filename, prefetch:int=ComicFile.PREFETCH_DEFAULT):
-        self.source = ZipFile(filename, mode='r')
-        super().__init__(filename, prefetch)
+    def __init__(self, filepath, prefetch:int=ComicFile.PREFETCH_DEFAULT, rar=False):
+        self.source = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
+        super().__init__(filepath, prefetch)
 
         self.zipInfo = self.source.infolist() # NOTE: Might not need this
-        self.type = ComicFile.ZIP_FILE
+        self.type = ComicFile.ZIP_FILE if not rar else ComicFile.RAR_FILE
 
     def getDirectoryList(self) -> List[str]:
         """
         Returns list of image files with the archive
-        NOTE: ZIP files do not require nesting as namelist shows all relative paths
+        NOTE: ZIP files do not require nesting as namelist is flattened
         """
-        namelist = [file_name for file_name in self.source.namelist() if getFileExtension(file_name, throwError=False) in Image_Formats.IMAGE_SET]
+        namelist = [file_name for file_name in self.source.namelist() 
+            if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_SET]
         namelist.sort()
-        # TODO: Filter out non-images using util class
-        # TODO: If zip contains directories, this should be flattened*?
         return namelist
 
     def loadPage(self, page_num:int) -> QImage:
@@ -154,6 +171,10 @@ class ComicZipFile(ComicFile):
         img_file_ext = getFileExtension(self.directoryList[page_num])
         img_bytes = self.source.read(self.directoryList[page_num])
         return QImage.fromData(img_bytes, img_file_ext)
+
+    def __del__(self):
+        "Close Zip file just in case as a destructor"
+        self.source.close()
 
 class ComicFolderFile(ComicFile):
     """
@@ -168,7 +189,6 @@ class ComicFolderFile(ComicFile):
         
     def getDirectoryList(self) -> List[str]:
         "Returns list of image files in the folder"
-        # file_list = []
 
         def nested_scan(source):
             n_filelist = []
@@ -176,18 +196,12 @@ class ComicFolderFile(ComicFile):
                 file_ext = getFileExtension(file_entry.name, throwError=False)
                 if file_ext == None:
                     n_filelist.extend([path_join(source,filename) for filename in nested_scan(path_join(source, file_entry.name))])
-                elif file_ext in Image_Formats.IMAGE_SET:
+                elif file_ext in File_Formats.IMAGE_SET:
                     n_filelist.append(file_entry.name)
             return n_filelist
         
         file_list = nested_scan(self.source)
-        # for file_entry in scandir(self.source):
-        #     file_ext = getFileExtension(file_entry.name, throwError=False)
-        #     # NOTE: Flattening directories
-        #     if file_ext == None:
-        #         file_list.extend([source+'' for filenamenested_scan in 
-        #     elif file_ext in Image_Formats.IMAGE_SET:
-        #         file_list.append(file_entry.name)
+        # TODO: Test this nested logic (also might be unnecessary)
         file_list.sort() # alphabetical order
         return file_list
 

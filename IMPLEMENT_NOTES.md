@@ -3,6 +3,63 @@
 Putting assumptions/schema here so goals/features is not cluttered.  
 Contains code stuff and class explanations, will remove most of these as I write and implement the classes and write comments there.
 
+# Complete:
+
+Startup
+- Threaded startup
+
+Minor Main Menu Setup
+Library View
+- Grid display
+- double=click ComicPanels open comics
+
+ComicReader
+- Prelim scaling
+
+
+
+# TODO List:
+
+Startup
+- Optimize startup thread (GUI freezes when multiple updates go in a row)
+- Read from file database* for fast load
+
+Left Sidebar (Activity)
+- 
+
+Main View
+- Create Flow Layout (height determined automatically, width is per image based)
+    Layout dynamically based on image width
+- icons & better labels on left sidebar
+- add right side bar
+- add search bar (drop down from top of Main/Search on left sidebar) (see database)
+- Key shortcut and icon for closing tabs (not Home)
+
+Database
+- RAR file support
+  - unar works but rarfile cant read stuff
+- Movie support for gifs
+- formalize loadPage, loadPageNum & getPage differences
+- Write ComicData object (for data outside file)
+- Search
+  - Create objects for tracking parsing
+  - Create simple parser
+  - NOTE: Major time save if I keep track of objects parsed by index. Then I can do a string comparison first
+
+ComicReader
+- Add curr_page num
+- Debug (show loaded pages)
+- Title
+- Add Mouse Controls
+- Full Screen Comic Reader
+
+
+Logging
+- Need a better logging system
+- Has to show important details in the python console
+- Hide debug details but write to file
+- Timestamp everything
+
 
 # Main Window
 3 Bars*
