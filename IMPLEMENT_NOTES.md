@@ -3,127 +3,103 @@
 Putting assumptions/schema here so goals/features is not cluttered.  
 Contains code stuff and class explanations, will remove most of these as I write and implement the classes and write comments there.
 
-# Complete:
-
-Startup
-- Threaded startup
-
-Minor Main Menu Setup
-Library View
-- Grid display
-- double=click ComicPanels open comics
-
-ComicReader
-- Prelim scaling
-
-
-
 # TODO List:
 
-Startup
-- Optimize startup thread (GUI freezes when multiple updates go in a row)
-- Read from file database* for fast load
+### Startup
+- [ ] Threaded startup
+  - [x] basic threading
+  - [ ] Optimize startup thread (GUI freezes when multiple updates go in a row)
+- [ ] Read from file database* for fast load
+- [ ] Settings to remember last opened tabs
 
-Left Sidebar (Activity)
-- 
+### Overall/Main Window
+- [ ] Styling for the whole app
+- [ ] Remove top window thing, (the header)
+- [ ] Add status bar
+  - [ ] Update the status by adding to the text unless a clear comes in.
 
-Main View
-- Create Flow Layout (height determined automatically, width is per image based)
-    Layout dynamically based on image width
-- icons & better labels on left sidebar
-- add right side bar
-- add search bar (drop down from top of Main/Search on left sidebar) (see database)
-- Key shortcut and icon for closing tabs (not Home)
+### Left Sidebar (Activity)
+- [ ] Home icon should switch to Home tab
+- [ ] Better icons & labels on left sidebar
+- [ ] Shelves (List) Lists
+  - [ ] Add collapsable list widget
+  - [ ] Add + widget to shelf
 
-Database
-- RAR file support
-  - unar works but rarfile cant read stuff
-- Movie support for gifs
-- formalize loadPage, loadPageNum & getPage differences
-- Write ComicData object (for data outside file)
-- Search
-  - Create objects for tracking parsing
-  - Create simple parser
-  - NOTE: Major time save if I keep track of objects parsed by index. Then I can do a string comparison first
+### CenterTabs (Contains library, comicReader & options)  
+  <sub>Prob swap to custom tab + stack widget so I can scroll the tabs without moving stuff</sub>
+- [x] Display comicReader
+- [ ] Override all the key inputs (Ctrl+tab/Ctrl+Shift+Tab can stay)
+- [ ] Tabbar tweaks
+  - [ ] Scroll only scrolls bar, doesn't switch tabs
+  - [ ] Put button on right to show all opened comics in a dropdown
+- [ ] Home tab should not be closeable?
+- [ ] Search bar (pin this either at left toolbar or below tab bar)
 
-ComicReader
-- Add curr_page num
-- Debug (show loaded pages)
-- Title
-- Add Mouse Controls
-- Full Screen Comic Reader
+### Library
+- [ ] Layout
+  - [x] Grid Layout
+  - [ ] Create Flow Layout (height determined automatically, width is per image based)  
+      <sub>Layout dynamically based on image width, height is fixed based on icons</sub>
+- [ ] Right-click should open Details sidebar/other
 
+### Options
+- [ ] TODO: Provide options here
 
-Logging
-- Need a better logging system
-- Has to show important details in the python console
-- Hide debug details but write to file
-- Timestamp everything
+### Right Sidebar (Details)
+- [ ] Add comic book details in form
+- [ ] Add page editor/viewer
+- [ ] Add volume links
 
+### Database & data stuff
+- [x] RAR file support
+  - [x] unar works but rarfile cant read stuff (using UnRar + modified rarfile.py)
+- [ ] Movie support for gifs
+- [ ] formalize loadPage, loadPageNum & getPage differences
+- [ ] Write ComicData object (for data outside file)
+- [ ] Search
+  - [ ] Create objects for tracking parsing
+  - [ ] Create simple parser  
+    <sub>Major time save if I keep track of objects parsed by index. Then I can do a string comparison first</sub>
 
-# Main Window
-3 Bars*
-Left-Sidebar: Icons + extra information
-- Library - Return to library icon
-- List of manual lists
-- Stats: Comics open, Running Tasks, 
+### ComicPanel
+- [x] Generate sizes
+  - [x] Med Icon size
+  - [ ] Large Icon
+  - [ ] List view
+- [x] Show scaled image
+- [ ] Scale horizontal images to height
+- [ ] Show comic details
+  - [ ] Show tags / tag colours
+  - [ ] Add title
+- [ ] Tooltip showing tags, artist name and extra
 
-Center: Holds different tabs. 
-Later the fullscreen of this should enter a different mode
-- Library- Tiles of cover pages  
-    shows rating, num_pages, title. maybe tag colours  
-    can also be different lists from the sidebar
-- Options & Preferences  
-    add list of options here
-- Tabs of individual comics
-
-Right sidebar: Collapsable Drawer or positioned above via absolute
-- Comic: Show page thumbnails, name & page count. One stop for all details. Page display options
-- Library: Create smart lists, search bar + filters. Sort options
-- Volume: Change volume settings
-- Comic/Volume: Swap between volume & comics
-
-
-
-
-
-
-
-# Startup 
-Open program, begin loading all thumbnails & database.  
-Database:
- - Check the libraries (folders) for .ddb files (madeup format)
- - Load all the comics listed and send to viewer (or send at least 25-50 to fill viewer temporarily)
- - 
-
-Library View:
-- Start loading thumbnails in a background thread
-- Load enough thumbnails to fill the default scrollarea.
-- Create all panels or fake panels without images
+### ComicReader
+- [ ] Add curr_page num
+- [ ] Debug (show loaded pages)
+- [ ] Title
+- [ ] Add Mouse Controls
+- [ ] Full Screen Comic Reader 
+  - [ ] (note details should still be available?)
+- [ ] Indicate read direction
 
 
+###  Logging
+- [ ] Output to console and to file
+  - [ ] File is debug, console is warning+
+- [ ] Timestamp everything
 
 
+# Descriptions
 
+More descriptive text for stuff that doesnt fit well in checklists or need to be explained
 
-
-
-
-# Terms
+## Terms
 Comic: list of pictures that make up a single comic  
 Page:  Single image/gif. (Pamphlet? page is a bad name)  
-Volume: list of comics that make up a volume  
+Volume: list of comics that make up a volume  (collection?)
 
 Library: List of comics within a folder.
 Shelf:   List of comics defined either by the user or a search function.
-
-# Library / X List (AKA. Shelf)
-
-Shows a grid of comics with minor details about them. Can display different ways.
-Focusing on Med Icon for now
-  - Med Icon: Med Icon, right side (page_num, tags_icon, rank). bottom title.
-  - Large Icon: Large Icon, bottom: page_num, rank. tags; artist; title
-  - List: Small Icon, artist, title, page_num, tags, rank. (like file directory)
 
 ## Search
 A realtime search is available for any library/list by searching all values of the comic/volume in the current library/shelf.
@@ -151,27 +127,46 @@ Here's the syntax for entering and searching stuff.
 - `>`/`<`/`>=`/`<=`: typical int comparisons (date/int) only
 
 ### Logical statements
-- `&`/`|` : and/or to join multiple statements
+- `&`/`|` : and/or to join multiple statements (could also use and/or but since these are keywords, it might mess up titles)
 
-
-# Viewer
-
-A tab/fullscreen widget that displays either a comic or volume of comics in order.
-Eventually this will have keyboard support and a bunch of display options, but for now I just display the picture at native resolution.
-
-## Other Features
-
-Seeded with a comicfile object but this can be replaced with a list of comicfile objects.
-
-Reader should also accept a comic info so it can have other features to add, like page_num or comic title.
-read direction.
 
 ### Overlay
 page_num: bottom right
 page_percentage: bottom bar?
 comic_name: transparent, top
 
-## Features that are not "look at picture" 
+# Features 
+
+## Image sizes
+
+Comic books tend to be A4-ish aspect ratios around 1:1.4, but this differs a lot per book and per page. A consistent way to handle this is necessary.
+Pages are catergorized as such: 
+Ultra-vertial: (unclear) but manga thats very tall/long
+Vertical : 1:1.4 size, manga pages
+Square : 1:1 or 1.3:1 size. Most square-ish
+Horizontal : 1.8:1 or more. Usually for spreads or banners
+
+### Panel
+By default most pages are in "vertical" format. Panels are formatted for vertical by default, the default height is based on this. 
+
+Vertical: Match height with aspect ratio  
+Square: In flow layout, match height w/ aspect  
+Horizontal: In flow, keep layout until 1:2.8 width. Then cutoff  
+Ultra-vertical: Draw with 1:0.5 aspect ratio. Fade out lower part
+
+### ComicReader
+The overall comics might be vertical, but an individual comic can have different formats, if not various formats. Priority is to display the page horizontally centered without exceeding certain width limits.
+
+However horizontal pages should be treated differently if all content is this size (Western comics). So
+If majority of content is vertical, horizontal pages take the same ratio.
+If a majority of content is horizontal, set to max width.
+
+And of course there will be manual overrides for all of the above.
+
+Vertical: set size to min(curr, 1280 * 1.2)
+Square: set size to max width
+Horizontal: vertical majority (ratio), otherwise max width
+
 
 Eventually:
   - Change the page width based on the native res
@@ -191,24 +186,11 @@ Esc: Close viewer
 0/Numpad 0: Return to the first page
 Numpad 1/2: Switch tabs
 
-Don't really want to support the mouse cause its limiting, but might put some buttons on screen to get around that.
-The wheel is move convienent for navigation though
-
 Mouse:
 Mouse wheel/click: scroll
 Left/right: next/prev page
 
-## Info
-
-
-
-
-
-
-
-
-
-# Volume vs. Comic explanation
+## Volume vs. Comic explanation
 
 Simply, Volume is a group of Comics.  
 Comic represents a single chapter/story.   
@@ -232,6 +214,14 @@ Volume-Physical is just Volume-Virtual but you skip the comic-link resolution & 
 Note: since the order should be stored in the comic, just gonna store [start_page, num_pages]
 
 
+## ComicFile vs Comic
+
+Cause of comics/volumes, a folder/zip =/= 1 comic. So the objects are separate.
+Comic file-links to a ComicFile using the filename + pages_range (empty page range means entire file)
+Volume links to a single/multiple comics which can link to one or multiple ComicFiles that are loaded from the ComicReader.
+
+
+
 
 
 
@@ -240,7 +230,14 @@ Note: since the order should be stored in the comic, just gonna store [start_pag
 
 # Schema
 
-Comic
+## ComicFile
+``` YAML
+  filename: string  # name of folder/zip
+  filepath: string   # library is the file path
+  page_count: integer
+```
+
+## Comic
 ``` YAML
  filename: string
  file_type : enum # (Folder, zip, 7z, gif)
@@ -269,7 +266,7 @@ Comic
     create_date: date
 ```
 
-Volume
+## Volume
 ``` YAML
   volume_title: string
   page_num: integer # computed from comic_ids

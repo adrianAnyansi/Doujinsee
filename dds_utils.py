@@ -1,5 +1,7 @@
-from tkinter import HORIZONTAL, VERTICAL
 from typing import Iterable, Tuple
+import logging
+
+utilLogger = logging.getLogger(__name__)
 
 class Image_Framing(object):
     VERTICAL = 0.8
@@ -39,7 +41,10 @@ def getFileExtension(file_name:str, throwError=True):
             raise Exception(f"No file extension was found in {file_name}")
         return None
     else:
-        return file_name[period_pos+1:len(file_name)].lower()
+        return file_name[period_pos+1:].lower()
+
+def CreateLinkedList(iterable:Iterable, circular=False) -> "LLNode":
+    return LLNode.CreateLinkedList(iterable, circular)
 
 class LLNode(object):
     """
@@ -66,10 +71,14 @@ class LLNode(object):
     
     def transverseN(self, steps) -> "LLNode":
         "Take N steps from current node. Negative numbers return self"
-        node = self
-        while steps > 0 and node.next:
-            node = node.next
-            steps -= 1
+        # node = self
+        # while steps > 0 and node.next:
+        #     node = node.next
+        #     steps -= 1
+        nodeIter = LLNodeIterator(self, True)
+        node = next(nodeIter)
+        for i in range(steps):
+            node = next(nodeIter)
         return node
 
     def transReverseN(self, steps) -> "LLNode":
@@ -82,15 +91,16 @@ class LLNode(object):
         """
 
         # create a stack and use list reading
-        queue = [self]
-        visited = set([self])
-        node = self.next
+        # queue = [self]
+        # visited = set([self])
+        # node = self.next
 
-        while node and node not in visited:
-            visited.add(node)
-            queue.append(node)
-            node = node.next
+        # while node and node not in visited:
+        #     visited.add(node)
+        #     queue.append(node)
+        #     node = node.next
 
+        queue = [node for node in LLNodeIterator(self)]
         return queue[steps]
 
     def __getitem__(self, num) -> "LLNode":
@@ -104,14 +114,14 @@ class LLNode(object):
     def __len__(self):
         "Get linked list length"
 
-        print("len called")
-        len = 1
-        node = self
-        while node.next:
-            len += 1
-            node = node.next
+        utilLogger.debug("LLNode len called")
+        # len = 1
+        # node = self
+        # while node.next:
+        #     len += 1
+        #     node = node.next
 
-        return len
+        return len([node for node in self])
 
     def __bool__(self):
         """
@@ -124,33 +134,64 @@ class LLNode(object):
         """
         Informal repr of model
         """
-        node:LLNode = self.next
-        valList = [self.val]
-        visited = set([self])
+        # node:LLNode = self.next
+        # valList = [self.val]
+        # visited = set([self])
+        circularFlag = ""
 
-        while node:
-            if node not in visited:
-                visited.add(node)
-                valList.append(node.val)
-                node = node.next
-            else:
-                valList.append(f"{node.val}*")
-                break
+        nodeIter = iter(self)
+        valList = [node.val for node in nodeIter]
+
+        if valList[-1].next:
+            # circular list
+            valList.append(f"{valList[-1].next.val}*")
 
         return "->".join([str(val) for val in valList])
 
     def __repr__(self) -> str:
-        node:LLNode = self.next
-        valList = [self.val]
-        visited = set([self])
+        """
+        NOTE: Do not return what this links to
+        """
+        # node:LLNode = self.next
+        # valList = [self.val]
+        # visited = set([self])
 
-        while node:
-            if node not in visited:
-                visited.add(node)
-                valList.append(node.val)
-                node = node.next
-            else:
-                valList.append(f"{node.val}*")
-                break
+        # while node:
+        #     if node not in visited:
+        #         visited.add(node)
+        #         valList.append(node.val)
+        #         node = node.next
+        #     else:
+        #         valList.append(f"{node.val}*")
+        #         break
 
-        return f"{valList}"
+        return f"{[node.val for node in self]}"
+
+    def __iter__(self) -> "LLNodeIterator":
+        return LLNodeIterator(self)
+
+class LLNodeIterator(Iterable):
+    "Separate iterator class for Linked List"
+
+    def __init__(self, node:LLNode, loop=False):
+        "Take LLNode and create iterator"
+        self.currNode = node
+        self.loop = loop
+        self.visited = set()
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.currNode:
+            if not self.loop:
+                if self.currNode not in self.visited:
+                    self.visited.add(self.currNode)
+                else:
+                    raise StopIteration(self.currNode)
+            checkedNode = self.currNode
+            self.currNode = self.currNode.next
+            return checkedNode
+        else:
+            raise StopIteration()
+            

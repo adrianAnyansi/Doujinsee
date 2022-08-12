@@ -3,6 +3,7 @@
 from os import listdir, scandir, getcwd, environ
 
 # import sys
+import logging
 from os.path import join as path_join
 from os.path import abspath
 from typing import List, Tuple
@@ -14,6 +15,8 @@ import ext_lib.rarfile as rarfile
 rarfile.UNRAR_TOOL = abspath(r"ext_lib\UnRAR.exe") # Relative to main app location
 
 from dds_utils import File_Formats, getFileExtension
+
+intl_logger = logging.getLogger(__name__)
 
 def GetComicObject(filepath):
     "Alias"
@@ -37,6 +40,8 @@ class ComicFile(object):
 
     PREFETCH_DEFAULT = 3
 
+    classLogger = logging.getLogger(__name__)
+
     # Static helper function
     def GetComicObject(filepath):
         """
@@ -55,10 +60,10 @@ class ComicFile(object):
                 return ComicFolderFile(filepath)
             else:
                 # Invalid file_type was passed
-                print(f"An invalid filetype was passed {filepath}, ignoring")
+                ComicFile.classLogger.error(f"An invalid filetype was passed {filepath}, ignoring")
                 return None
         except Exception as e:
-            print(f"An unknown error occurred while parsing the file: {filepath}. {e}")
+            ComicFile.classLogger.error(f"An unknown error occurred while parsing the file: {filepath}. {e}")
             return None
             # NOTE: Skip
             # raise e
