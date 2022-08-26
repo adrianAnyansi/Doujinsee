@@ -1,5 +1,7 @@
 import unittest
 from dds_utils import *
+from UIModules import *
+from DatabaseModules import *
 
 class UtilsMethodTest(unittest.TestCase):
     """
@@ -77,6 +79,61 @@ class UtilsMethodTest(unittest.TestCase):
         # The linear list should stop early, but the infinte one continues.
         # self.assertEqual(len(nodeIterList), len(startList))
         self.assertEqual(len(nodeCircleIterList), len(startList)*2)
+
+
+    # NOTE: There's no easy way to unit-test Qt so leaving this for later
+    # Most likely I'd want to split the Qt functions somewhat for python
+
+    # Also the Database Module requires RAR/ZIP files to check against, which is not useful
+
+    def test_05_ComicReader(self):
+        "Test Comic Reader Stuff"
+
+        fakeCF = FakeComicFile('testFilePath', File_Formats.ZIP)
+        ComicFile
+        pass
+
+    def test_06_fileParser(self):
+        "Test file parsing stuff"
+
+        from dds_utils import parseDoujinshiFileName
+        # test_dir = 'example_comics/'
+
+        filename =  '(C69) [Takemure Sesshu (Chotto Dake Aru Yo.)] POSTGIRL San Wa Furumukanai  [English].zip'
+        comic_details = parseDoujinshiFileName(filename)
+
+        self.assertEqual(comic_details["location"], "C69")
+        self.assertEqual(comic_details["artist"], "Chotto Dake Aru Yo.")
+        self.assertEqual(comic_details["group"], "Takemure Sesshu")
+        self.assertEqual(comic_details["title"], "POSTGIRL San Wa Furumukanai")
+
+        filename2 = '[waterwheel (Shirota Dai)] Watashi wa Motto H ga Shitai (Boku wa Tomodachi ga Sukunai) [desudesu].rar'
+        comic_details2 = parseDoujinshiFileName(filename2)
+
+        self.assertEqual(comic_details2["location"], "")
+        self.assertEqual(comic_details2["artist"], "Shirota Dai")
+        self.assertEqual(comic_details2["group"], "waterwheel")
+        self.assertEqual(comic_details2["title"], "Watashi wa Motto H ga Shitai")
+        self.assertEqual(comic_details2["parody"], "Boku wa Tomodachi ga Sukunai")
+
+class FakeComicFile(ComicFile):
+
+    dirList = [f'{n:0=2}.png' for n in range(20)]
+    imgList = []
+
+    def __init__(self, filepath, type, prefetch=False):
+        super().__init__(filepath, prefetch)
+
+        self.type = type
+
+    def getDirectoryList(self) -> List[str]:
+        return self.dirList
+
+    def loadPage(self, page_name: str) -> QImage:
+        # NOTE: Pre compute imgs
+        qimg = QImage(10, 10, QImage.Format.Format_RGB32)
+        # Make some hash from page_name to img for checking
+        return qimg
 
 if __name__ == '__main__':
     unittest.main()

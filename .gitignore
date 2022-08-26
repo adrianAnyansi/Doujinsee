@@ -5,3 +5,5 @@ cover_pages/*
 test/*
 */__pycache__/*
 Reference_Lib.png
+ext_lib/UnRAR.exe
+SmallRef_Lib.PNG

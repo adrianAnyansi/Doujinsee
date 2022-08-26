@@ -6,9 +6,10 @@ Contains code stuff and class explanations, will remove most of these as I write
 # TODO List:
 
 ### Startup
-- [ ] Threaded startup
+- [x] Threaded startup
   - [x] basic threading
-  - [ ] Optimize startup thread (GUI freezes when multiple updates go in a row)
+  - [x] Optimize startup thread (GUI freezes when multiple updates go in a row)
+  - [x] Swap to QRunnable/ThreadPool to be more flexible
 - [ ] Read from file database* for fast load
 - [ ] Settings to remember last opened tabs
 
@@ -36,10 +37,12 @@ Contains code stuff and class explanations, will remove most of these as I write
 - [ ] Search bar (pin this either at left toolbar or below tab bar)
 
 ### Library
+- [ ] Move to its own class
 - [ ] Layout
   - [x] Grid Layout
   - [ ] Create Flow Layout (height determined automatically, width is per image based)  
       <sub>Layout dynamically based on image width, height is fixed based on icons</sub>
+  - [ ] Widget should fit width but scale dynamically in height
 - [ ] Right-click should open Details sidebar/other
 
 ### Options
@@ -61,6 +64,13 @@ Contains code stuff and class explanations, will remove most of these as I write
   - [ ] Create simple parser  
     <sub>Major time save if I keep track of objects parsed by index. Then I can do a string comparison first</sub>
 
+### Scripts
+- [ ] Make script icon and tab (class)
+- [ ] Make script to generate comics based on unlinked comicFiles
+- [ ] Make thumbnails based on current comics
+- [ ] Generate titles/artists based on filename
+- [ ] Make it able to read from file
+
 ### ComicPanel
 - [x] Generate sizes
   - [x] Med Icon size
@@ -72,21 +82,26 @@ Contains code stuff and class explanations, will remove most of these as I write
   - [ ] Show tags / tag colours
   - [ ] Add title
 - [ ] Tooltip showing tags, artist name and extra
+- [ ] Styling when comic is selected
 
 ### ComicReader
+- [x] Show pages in order
 - [ ] Add curr_page num
 - [ ] Debug (show loaded pages)
 - [ ] Title
 - [ ] Add Mouse Controls
 - [ ] Full Screen Comic Reader 
-  - [ ] (note details should still be available?)
+  - [ ] (note details sidebar should still be available?)
 - [ ] Indicate read direction
+- [ ] Use minimized scrollbar
 
 
 ###  Logging
-- [ ] Output to console and to file
-  - [ ] File is debug, console is warning+
-- [ ] Timestamp everything
+- [x] Output to console and to file
+  - [x] File is debug, console is warning+
+- [x] Timestamp everything
+- [ ] Log rotation for testing?
+- [ ] Capture libpng & other C-library warnings
 
 
 # Descriptions
@@ -101,7 +116,7 @@ Volume: list of comics that make up a volume  (collection?)
 Library: List of comics within a folder.
 Shelf:   List of comics defined either by the user or a search function.
 
-## Search
+# Search
 A realtime search is available for any library/list by searching all values of the comic/volume in the current library/shelf.
 By typing a string that is dynamically parsed, the visible comics in the list will be reduced. The same syntax for searching is also used for creating auto-shelves.
 
@@ -129,11 +144,52 @@ Here's the syntax for entering and searching stuff.
 ### Logical statements
 - `&`/`|` : and/or to join multiple statements (could also use and/or but since these are keywords, it might mess up titles)
 
+## Index
+Here IndexTerm is any word that can be indexed aka artist/tag/group
+Check: terms are unique across groupings, an artist:term =/= a tag:term??
+Check: Should terms include spaces? No reason we should treat blah blah = blahblah
 
-### Overlay
-page_num: bottom right
-page_percentage: bottom bar?
-comic_name: transparent, top
+For search, I need to have a class that can be compared case-insensitively but can store the Camel Case version for Fuzzy Searching
+
+So for the grouping termSet & booksByTerm, each term is stored in the termSet.
+When a new book is added/changed, the term is converted into the IndexTerm, meaning the comparison is case-insensitive. A helper function then checks the termSet and retrieves the most up to date term or stores the Term if not existing.
+
+When searching for a term, the entire Set can be searched in order or an exact match can be made in O(1). 
+
+Ok I have to start rolling this into a class since its getting complex. Set does not have O(1) retrieval, only O(1) checking.
+
+So index must be
+1) Case-insensitive and hashable including the indexFlag
+2) Terms and Indexed values should be retrievable in O(1) via the hash 
+3) Terms should be listable for searching
+
+1) Special class for hash + replaceable key
+2) dict {key:key} for the O(1) term retrieval
+2.5) dict {key:set(comic_id)} for the O(1) term retrieval
+3) dict.keys for key iteration
+
+```YAML
+  indexTerm : {
+    true_str: str,
+    hash_str: str,
+    hash: int
+  }
+```
+
+FLOW-ADD
+ComicReadable gets added
+Indexes are generated/retrieved on the ComicReadable
+When ComicReadable is added to library, indexes are updated
+
+FLOW-MODIFY
+ComicReadable indexes get saved to buffer before edit
+When modify complete, 
+  - generate removed indexes
+  - retrieve new indexes
+
+
+
+
 
 # Features 
 
@@ -187,8 +243,9 @@ Esc: Close viewer
 Numpad 1/2: Switch tabs
 
 Mouse:
-Mouse wheel/click: scroll
-Left/right: next/prev page
+Mouse wheel: scroll
+Left/right of img: next/prev page
+top 100px: return to 0
 
 ## Volume vs. Comic explanation
 
@@ -196,31 +253,13 @@ Simply, Volume is a group of Comics.
 Comic represents a single chapter/story.   
 Volume can be a either: a sequel of similar stories or an anthology of stories.
 
-When accessing panels, you can open a comic or volume. Opening a volume acts like opening multiple comics in sequence, but you edit individual comics. Editing the volume data is in a stacked tab.
-You can go seemlessly up and down if there's a volume/comic link.  
-You can also hide/show only volumes in library view.
+When accessing panels, you can open a comic or volume. Opening a volume acts like opening multiple comics in sequence, but you edit individual comics. Editing the volume data is in a stacked tab. You can go seemlessly between a volume and the comics it edits, and you can also hide/show only volumes in library view.
 
-Physical Links  
-When fetching files, it can refer to a physical file (p-link= file N images) or virtual link (v-link= file-link [st_pg, num_pages]). A Volume can be a single p-link with comic links, or a v-link with multiple p-links.  
+### FileLink
 
-Technical  
-Comic - physical: Unzip file and display all pages  
-Comic - virtual:  Look at referenced zip and display all pages  
-Volume - physical: Unzip file and display pages. When browsing, based on the comic  
-Volume - virtual: Unzip all files in comic link & display pages in order. When viewing pages, display details for that comic link.  
-
-Volume-Physical is just Volume-Virtual but you skip the comic-link resolution & merge stage. Same with comic, so its gonna be implemented like that.
-
-Note: since the order should be stored in the comic, just gonna store [start_page, num_pages]
-
-
-## ComicFile vs Comic
-
-Cause of comics/volumes, a folder/zip =/= 1 comic. So the objects are separate.
-Comic file-links to a ComicFile using the filename + pages_range (empty page range means entire file)
-Volume links to a single/multiple comics which can link to one or multiple ComicFiles that are loaded from the ComicReader.
-
-
+`{comicFile, [start_idx, end_idx]}` end is exclusive
+Cause of comics/volumes, 1 folder/zip =/= 1 comic. So this goes comic -> Comicfile
+Comics hold the page order so it's not included here
 
 
 
@@ -231,49 +270,87 @@ Volume links to a single/multiple comics which can link to one or multiple Comic
 # Schema
 
 ## ComicFile
+This is the representation of the file on disk
 ``` YAML
-  filename: string  # name of folder/zip
-  filepath: string   # library is the file path
-  page_count: integer
-```
-
-## Comic
-``` YAML
- filename: string
- file_type : enum # (Folder, zip, 7z, gif)
- torrent:
+  type: enum          # File type
+  filename: string    # name of folder/zip
+  fileath: string     # library is the file path
+  # comicFile: ComicFile # ComicFile for File Type
+  pageCount: integer  # Number of files
+  prefetch: int       # num images to prefetch when retrieving a page
+  directoryList: [string] # names of images in alphabetical order
+  loadedPages: [qimg]
+  loadedIdx: [int]
+  fileHash: sha1_hexdigest
+  torrent: # torrent file link
     filename: string
     hashStr: hash
     name: string
- volume: boolean
- declare_type: (virtual/physical) # This is a file on disk or a collection/chapter
+```
+
+## Database
+Singleton of the current database
+> comicId is a incremental string id assigned to each comic/volume
+>     c_## is comic, v_## is volume.
+> fileHash is the SHA1 hash of the entire file.
+> Comic_id/volume_id exists for writing, 
+``` YAML
+  comic_list: {comicId: Comic} 
+  volume_list: {volumeId: Volume}
+  nextComicId: int
+  nextVolumeId: int
+  smartShelfList: [
+    {
+      title: string
+      query: searchQuery,
+      hidden: [read_id],
+      hideVolumeByDefault: boolean
+     } : SmartShelf
+  ],
+```
+
+## Index
+
+
+## Comic
+A single ComicBook and data about it
+``` YAML
+ comic_id: string (formatted as c_###)
+#  filename: string
+#  file_type : enum # (Folder, zip, 7z, gif)
+ volumeLink: [Volume]
+ comicFile: ComicFile
+ pageRange: PageRange(st_idx, pageCount) 
 #  chapters: [{name, start_page, end_page}]
- cover_page: integer
- hidden_pages: [integer]
- page_num: integer # computed
- skip_cover: boolean
- read_history: [date] # Expire after 14 days
- download_date: date
- details:
+ coverPageIdx: integer
+ hiddenPages: [integer] # Less storage
+ pageList: [integer] # NOTE: Keep this or keep hiddenPages
+ pageCount: integer # computed
+ skipCover: boolean
+ readHistory: [date] # Expire after 14 days
+ downloadDate: date
+ details: # internal details for the comic, not digital
     title: string
-    japanese_title: string
-    artist: string
-    group: string
-    tags: [string]
-    characters: [string]
-    series: [string]
+    jpnTitle: string
+    artistList: [term]
+    group: [term]
+    tags: [term]
+    characters: [term]
+    series: [term]
     language: enum
+    scanlator: term # Might not keep this
     create_date: date
 ```
 
 ## Volume
 ``` YAML
+  volume_id: int
   volume_title: string
   page_num: integer # computed from comic_ids
   comic_links: [comic_ids] # ordered
   volume_type: enum # Story, Antology
   details: {
-    artists: [] # computed
-    cover_page: string
+    artists: [], # computed
+    coverPageIdx: int
   }
 ```
