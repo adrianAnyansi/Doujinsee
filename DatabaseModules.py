@@ -6,7 +6,7 @@ import logging
 from os.path import join as path_join
 from os.path import abspath
 from typing import Any, List, Tuple, Set, Dict, Iterable
-from PyQt6.QtGui import QImage
+from PyQt6.QtGui import QImage, QPixmap
 from zipfile import ZipFile
 from datetime import datetime
 # NOTE: Need to explicitly set since I'm bundling the file
@@ -37,7 +37,7 @@ class ComicFile(object):
 
     # FIXME: Remove prefetch unless Im able to load multiple pages at once.
     # Comic Reader and other modules can easily loop to load everything without hogging the main thread
-    PREFETCH_DEFAULT = 0
+    PREFETCH_DEFAULT = 1
 
     classLogger = logging.getLogger(__name__)
 
@@ -115,14 +115,22 @@ class ComicFile(object):
         if page_idx >= self.pageCount:
             raise IndexError("Page out of bounds")
 
-        if not cacheOnly:
-            for loadPageIdx in range(page_idx, min(self.pageCount, page_idx+self.prefetch)):
-                if not self.loadedPages[loadPageIdx]:
-                    self.loadPageToCache(loadPageIdx)
-                if noPrefetch:
-                    break
+        if not cacheOnly and not self.hasPage(page_idx):
+            self.loadPageToCache(page_idx)
+        
+        # if not cacheOnly: # Removing prefetch logic
+        #     for loadPageIdx in range(page_idx, min(self.pageCount, page_idx+1+self.prefetch)):
+        #         if not self.loadedPages[loadPageIdx]:
+        #             self.loadPageToCache(loadPageIdx)
+        #         if noPrefetch:
+        #             break
             
         return self.loadedPages[page_idx]
+
+    def unloadPage(self, page_idx) -> None:
+        "Free memory used by QImage"
+        self.classLogger.debug(f"Unloaded qimg from cache {page_idx}")
+        self.loadedPages[page_idx] = None
 
     def loadAllPages(self) -> QImage:
         "Load all content from the source at once into cache"
@@ -185,7 +193,14 @@ class ComicZipFile(ComicFile):
         self.classLogger.debug(f"Load {page_idx} from {self.type} file")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
         img_bytes = self.source.read(self.directoryList[page_idx])
-        return QImage.fromData(img_bytes, img_file_ext)
+        qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
+        if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
+            self.classLogger.warning("Invalid image parsed")
+            qimg = QImage.fromData(img_bytes)
+        return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
+        # qpixmap = QPixmap()
+        # qpixmap.loadFromData(img_bytes)
+        # return qpixmap
 
     def __del__(self):
         "Close Zip file just in case as a destructor"
@@ -225,7 +240,14 @@ class ComicFolderFile(ComicFile):
         self.classLogger.debug(f"Load page {page_idx} from folder")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
         img_bytes = open(rf"{self.source}\{self.directoryList[page_idx]}", mode="rb", buffering=0).read()
-        return QImage.fromData(img_bytes, img_file_ext)
+        qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
+        if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
+            self.classLogger.warning("Invalid image parsed")
+            qimg = QImage.fromData(img_bytes)
+        return qimg.convertToFormat(QImage.Format.Format_RGB32)
+        # qpixmap = QPixmap()
+        # qpixmap.loadFromData(img_bytes)
+        # return qpixmap
 
 
 # ==============================================================================================================
@@ -470,8 +492,9 @@ class ComicReadable(object):
         self.id:str = id
         self.isVolume:bool = self.id.startswith('v_') # NOTE: Make these props so you cant set these*
         self.isComic:bool = not self.isVolume
-        # self.title:str = title
         self.pageMapping = None # Mapping of page to comicFile index
+        self.pageCount = None # Number of pages
+        self.details = None
 
     def mapToComicFileAndFileIdx(self, page_idx:int) -> Tuple[ComicFile, int]:
         """
@@ -500,6 +523,11 @@ class ComicReadable(object):
         "Check page exists within apprioriate comicFile cache"
         comicFile, page_idx = self.mapToComicFileAndFileIdx(page_idx)
         return comicFile.hasPage(page_idx)
+
+    def unloadPage(self, page_idx:int) -> None:
+        "Unload page from ComicFile to free memory"
+        comicFile, page_idx = self.mapToComicFileAndFileIdx(page_idx)
+        comicFile.unloadPage(page_idx)
 
 class Comic(ComicReadable):
     """

@@ -116,6 +116,39 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(comic_details2["title"], "Watashi wa Motto H ga Shitai")
         self.assertEqual(comic_details2["parody"], "Boku wa Tomodachi ga Sukunai")
 
+    def test_07_searchParser(self):
+        "Test search parser"
+
+        # from dds_utils import parseSearchString
+
+        obj = 'lol'
+        prop = 'maker'
+        compr = '>'
+        value = '22'
+        logc = '&'
+
+        searchString = f"{prop} {compr} {value}"
+        searchOutput:List[SearchExp] = parseSearchString(searchString)
+
+        self.assertEqual(searchOutput[0].prop, prop)
+        self.assertEqual(searchOutput[0].compareOp, compr)
+        self.assertEqual(searchOutput[0].value, value)
+
+        query2 = {'prop':'name', 'compareOp':'~', 'value':'beauty'}
+        searchString2 = f"{obj}.{prop}{compr}{value}{logc}{query2['prop']}{query2['compareOp']}{query2['value']}"
+        searchOutput2:List[SearchExp] = parseSearchString(searchString2)
+
+        self.assertEqual(searchOutput2[0].prop, prop)
+        self.assertEqual(searchOutput2[0].compareOp, compr)
+        self.assertEqual(searchOutput2[0].value, value)
+
+        self.assertEqual(searchOutput2[1], logc)
+
+        for attr in query2:
+            self.assertEqual(getattr(searchOutput2[2], attr), query2[attr])
+
+        
+
 class FakeComicFile(ComicFile):
 
     dirList = [f'{n:0=2}.png' for n in range(20)]

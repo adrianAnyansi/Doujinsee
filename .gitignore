@@ -7,3 +7,4 @@ test/*
 Reference_Lib.png
 ext_lib/UnRAR.exe
 SmallRef_Lib.PNG
+.vscode/*

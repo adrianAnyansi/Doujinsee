@@ -1,9 +1,29 @@
 # Implementation/Schema Notes
 
 Putting assumptions/schema here so goals/features is not cluttered.  
-Contains code stuff and class explanations, will remove most of these as I write and implement the classes and write comments there.
+Contains code stuff and class explanations, will remove most of these as I write and implement the classes and write comments there instead.
 
 # TODO List:
+
+## Current work (This para will get constantly updated)
+
+Search
+  Search box has to be good but also extendable for the index addition
+  
+Better comicPanel stuff
+  Use QPainter?
+
+Better Library Layout
+
+ComicReader:
+  Proper lazy-load & unload
+  Defer page resize, cause like wtf are you dumb
+
+  Not doing QMovie's atm, that requires a decent amount of restructuring
+
+Still investigating image resize- slow down is caused by non-RGB32 formats but dunno if this affects image quality for grayscale?
+
+
 
 ### Startup
 - [x] Threaded startup
@@ -16,8 +36,8 @@ Contains code stuff and class explanations, will remove most of these as I write
 ### Overall/Main Window
 - [ ] Styling for the whole app
 - [ ] Remove top window thing, (the header)
-- [ ] Add status bar
-  - [ ] Update the status by adding to the text unless a clear comes in.
+- [x] Add status bar
+  - [x] Update the status by adding to the text unless a clear comes in.
 
 ### Left Sidebar (Activity)
 - [ ] Home icon should switch to Home tab
@@ -57,10 +77,10 @@ Contains code stuff and class explanations, will remove most of these as I write
 - [x] RAR file support
   - [x] unar works but rarfile cant read stuff (using UnRar + modified rarfile.py)
 - [ ] Movie support for gifs
-- [ ] formalize loadPage, loadPageNum & getPage differences
-- [ ] Write ComicData object (for data outside file)
+- [x] formalize loadPage, loadPageNum & getPage differences
+- [x] Write ComicData object (for data outside file)
 - [ ] Search
-  - [ ] Create objects for tracking parsing
+  - [x] Create objects for tracking parsing
   - [ ] Create simple parser  
     <sub>Major time save if I keep track of objects parsed by index. Then I can do a string comparison first</sub>
 
@@ -78,22 +98,25 @@ Contains code stuff and class explanations, will remove most of these as I write
   - [ ] List view
 - [x] Show scaled image
 - [ ] Scale horizontal images to height
-- [ ] Show comic details
+- [x] Show comic details
   - [ ] Show tags / tag colours
-  - [ ] Add title
+  - [x] Add title
 - [ ] Tooltip showing tags, artist name and extra
 - [ ] Styling when comic is selected
 
 ### ComicReader
 - [x] Show pages in order
-- [ ] Add curr_page num
 - [ ] Debug (show loaded pages)
-- [ ] Title
+  - [x] Title
+  - [x] Add curr_page num
+  - [x] Show loaded pages
 - [ ] Add Mouse Controls
 - [ ] Full Screen Comic Reader 
   - [ ] (note details sidebar should still be available?)
 - [ ] Indicate read direction
 - [ ] Use minimized scrollbar
+- [ ] If resized vertically, scrollbar does not adapt to internal container
+- [ ] Unload all pages when tab is closed
 
 
 ###  Logging
@@ -143,6 +166,7 @@ Here's the syntax for entering and searching stuff.
 
 ### Logical statements
 - `&`/`|` : and/or to join multiple statements (could also use and/or but since these are keywords, it might mess up titles)
+
 
 ## Index
 Here IndexTerm is any word that can be indexed aka artist/tag/group
@@ -213,27 +237,22 @@ Ultra-vertical: Draw with 1:0.5 aspect ratio. Fade out lower part
 ### ComicReader
 The overall comics might be vertical, but an individual comic can have different formats, if not various formats. Priority is to display the page horizontally centered without exceeding certain width limits.
 
-However horizontal pages should be treated differently if all content is this size (Western comics). So
-If majority of content is vertical, horizontal pages take the same ratio.
-If a majority of content is horizontal, set to max width.
 
-And of course there will be manual overrides for all of the above.
+If majority of content is vertical:
+  And current page is around double the aspect ratio, display as spread, meaning use vertical aspect ratio and set position to left/top scrollbar
+  Else display as max width because this is likely a banner
+If majority of content is horizontal:
+  Display as max width
+
+
+And of course there will be manual overrides for the above per page.
 
 Vertical: set size to min(curr, 1280 * 1.2)
 Square: set size to max width
 Horizontal: vertical majority (ratio), otherwise max width
 
-
-Eventually:
-  - Change the page width based on the native res
-    If there's a page that's wider than other pages, display 
-      1) the left/right side as 2 pages 
-      2) a double spread that fills the screen
-
-  - Change scroll speed top/bottom
-
-  - Switch to a particular volume without losing position in the current reader
-  - Support the mouse-wheel click
+- Switch to a particular volume without losing position in the current reader
+- Support the mouse-wheel click
 
 Keyboard Keys:
 up/down:    scroll page
@@ -261,11 +280,28 @@ When accessing panels, you can open a comic or volume. Opening a volume acts lik
 Cause of comics/volumes, 1 folder/zip =/= 1 comic. So this goes comic -> Comicfile
 Comics hold the page order so it's not included here
 
+Filelink is deprecated, instead Comic uses
+comicFile:  file-link to file of pages
+pageRange:  start_idx, pageCount. The range that's considered the comic's juristiction
+pageMapping: [...idx] ordered page_indexes. User can change order/remove
+
+Volumes just link to Comics so it overrides their getPage functions
+There might be a case where a volume wants to override the pageMapping, there it would be easier to override the pageMapping during the getPage function than other stuff.
 
 
+### Prefetch
 
+The initial idea was the file-like-object would handle preloading images, so you would just fetch whatever page you wanted while file handled memory. 2 things complicated this
+1) Objects like ComicPanel only want 1 page, and ComicReader wants to load images on its own time without prefetching and locking the GUI thread.
+2) Using thread lazy-loading, you want to define how much you prefetch so it can be done in parallel instead of synchronous
+3) The main issue seems to be not file-IO but displaying, so it might not matter
 
+For those reasons, I'm removing prefetch logic from ComicFile. ComicPanel can schedule the cover_page load manually and lazy-load, ComicReader can do the same. Prefetch can become something managed by the UI and not the file.
+Also the edge case- you can open multiple files, close them and comicFile will not free that memory. The UI has to know that the file is no longer needed and unload it. Also the UI can keep a reference while the comicFile unloads it (though prob just a QPixmap).
 
+### Other
+
+Take a look at libjpeg-turbo for faster JPEG decompression
 
 # Schema
 
