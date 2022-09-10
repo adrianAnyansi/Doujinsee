@@ -1,6 +1,7 @@
 from PyQt6.QtWidgets import QApplication, QWidget, QMainWindow, \
     QPushButton, QGraphicsItem, QLabel, QDockWidget, QMenu, QGridLayout, \
-        QVBoxLayout, QTabWidget, QScrollArea, QSizePolicy, QFrame, QStyle
+    QVBoxLayout, QTabWidget, QScrollArea, QSizePolicy, QFrame, QStyle, QHBoxLayout
+        
 from PyQt6.QtGui import QImage, QPixmap, QAction, QIcon, QKeyEvent, QResizeEvent, QKeySequence
 from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QObject, QThread, QRunnable, QThreadPool
 
@@ -189,16 +190,6 @@ class MainWindow(QMainWindow):
         # Center panel
         # TODO: Move all this to the UI class
         self.centerTabWidget.setStyleSheet("""QTabWidget::pane { background-color: #F33 }""")
-        
-        def LibSAResizeHandler(resizeEvent:QResizeEvent):
-            self.logger.debug(f"Resize event for SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
-            # Send resize to lib container widget
-            self.libContainerWidget.resize(resizeEvent.size())
-        
-        def libraryWidgetResizeHandler(resizeEvent:QResizeEvent):
-            "Resize handler"
-            self.logger.debug(f"Resize event for the libContainerWidget {resizeEvent.size()} {resizeEvent.oldSize()}")
-            
 
         # Generate home/library tab. TODO: Change to flow layout
         self.librarySAWidget:ReadableLibrary = ReadableLibrary(self.DB_Manager)
@@ -258,8 +249,14 @@ class MainWindow(QMainWindow):
 
         # Lower status bar
         self.statusBar().setSizeGripEnabled(False)
+        # self.statusBar().setLayout(QHBoxLayout())
         self.statusBarLabel = QLabel("Status Bar")
-        self.statusBar().addWidget(self.statusBarLabel)
+        self.statusBarLabel2nd = QLabel("Status Bar 2")
+        self.statusBar().addPermanentWidget(self.statusBarLabel, 1)
+        self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 1)
+        # self.statusBar().layout().addWidget(self.statusBarLabel)
+        # self.statusBar().layout().addWidget(self.statusBarLabel2nd)
+        # self.statusBar().addWidget(self.statusBarLabel)
         self.statusBar().setStyleSheet("QStatusBar { background: darkblue; color: white; } QLabel { color: white; font-weight: bold }")
 
         # Finalize threads and variables
@@ -270,7 +267,9 @@ class MainWindow(QMainWindow):
 
         self.imageLoadQueue = Queue()
         self.imageReqCallbackFns = {}
-        self.req_id = 0
+        self.req_id = 0 # Needs to be a lock
+
+        self.comicPanelTracker = {'dict':{}, 'total':0, 'processed':0}
 
         self.pageLoadThread = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue)
         self.pageLoadThread.setAutoDelete(False)
@@ -286,30 +285,33 @@ class MainWindow(QMainWindow):
         """
 
         if not comicReadable.hasPage(page_idx):
-            self.req_id = self.req_id + 1 % 99999999 # Cycle between this numbers
+            self.req_id = self.req_id + 1 % 2**16 # 131,072 slots
             self.imageReqCallbackFns[self.req_id] = (callbackFn, comicReadable.id, page_idx) # TODO: Put this into a class so it doesn't suck
             self.imageLoadQueue.put((self.req_id, *comicReadable.mapToComicFileAndFileIdx(page_idx)))
             # self.logger.debug(f"Schedule req {self.req_id} page load {page_idx} for comic {comicReadable}")
         else:
             callbackFn()
+        
+        return self.req_id
 
     def resolvePageLoad(self, req_id):
-        "Handler for page loading"
+        "Handler for readable page loading"
         # Find the callbackFn from the list of requests
         callbackFn, comic_id, page_idx = self.imageReqCallbackFns[req_id]
         del self.imageReqCallbackFns[req_id]
         # self.logger.debug(f"Resolving request {req_id} for page load {page_idx}/{comic_id} on mainThread")
-        self.statusBarLabel.setText(f"Loaded {comic_id}")
+        self.statusBarLabel2nd.setText(f"Loaded {comic_id}.{page_idx}")
         callbackFn()
-        if comic_id == self.DB_Manager.comicObjList[-1].comic_id:
+
+        # Yup its complex but its secure
+        if req_id in self.comicPanelTracker:
+            del self.comicPanelTracker['dict'][req_id]
+            self.comicPanelTracker['processed'] += 1
+        
+        if self.comicPanelTracker['processed'] == self.comicPanelTracker['total']:
             self.logger.info(f"Finished loading all *thumbnails {self.timing.readWatchMs('startup')}")
-        # self.libContainerWidget.update()
-        # childrenNum = self.librarySAWidget.containerWidget.layout().count()
-        # if childrenNum > 10:
-        #     child = self.librarySAWidget.containerWidget.layout().itemAt(5).widget()
-        #     self.logger.info(f"Hiding: {child.readable.details.title}")
-        #     child.hide()
-        QApplication.processEvents()
+        
+        # QApplication.processEvents()
         
 
     def comicFilesLoadedSlot(self):
@@ -325,7 +327,7 @@ class MainWindow(QMainWindow):
         "Resolve comicReadables have been added"
         self.logger.info(f"Finished loading and generating {len(self.DB_Manager.comicObjList)} comics")
 
-        self.librarySAWidget.updateStringList([comic.details.title for comic in self.DB_Manager.comicObjList])
+        # self.librarySAWidget.updateStringList([comic.details.title for comic in self.DB_Manager.comicObjList])
         
         self.timing.startWatch("comic_thumbnail_scheduler")
 
@@ -334,6 +336,7 @@ class MainWindow(QMainWindow):
         # self.logger.debug(self.timing.stopWatchMsStr('panelCreation'))
 
         # TODO: Need to play around with different orders to get responsively loading
+        self.comicPanelTracker['total'] = len(self.DB_Manager.comicObjList)
 
         for idx, comic in enumerate(self.DB_Manager.comicObjList):
         # for comicPanel in comicPanels:
@@ -343,17 +346,17 @@ class MainWindow(QMainWindow):
             self.timing.startWatch('schedulerLoad')
             # comic.getPage(0, cacheOnly=False)
             # comicPanel.showImage(0)
-            self.schedulePageLoad(comicPanel.readable, 0, partial(comicPanel.showImage, 0))
+            req_id = self.schedulePageLoad(comicPanel.readable, 0, partial(comicPanel.showImage, 0))
+            self.comicPanelTracker['dict'][req_id] = True
             self.logger.debug(self.timing.stopWatchMsStr('schedulerLoad'))
             # panel_row_span = 1
             # QApplication.processEvents() # This one prob unnecessary
             # self.librarySAWidget.gLayout.addWidget(comicPanel, *self.librarySAWidget.placeCell(panel_row_span), 1, panel_row_span)
             self.timing.startWatch('panelPlace')
-            self.librarySAWidget.placePanel(comicPanel) # Placing the panel takes a lot of time
+            self.librarySAWidget.placePanel(comicPanel) # Placing the panel takes a lot of time SOMETIMES
             self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
             # self.librarySAWidget.update()
             # self.timing.startWatch('processEvents')
-            # if idx < 20 or idx%10 == 0:
             QApplication.processEvents() # Slows draw but shows panels as they load
             # self.logger.debug(self.timing.stopWatchMsStr('processEvents'))
 
@@ -363,9 +366,6 @@ class MainWindow(QMainWindow):
         #     self.schedulePageLoad(comic, 0, partial(comicPanel.showImage, 0))
 
         # self.librarySAWidget.update()
-        # intrlWidget, scrollAreaWidget = self.libContainerWidget, self.libraryScrollArea
-        # intrl_width = scrollAreaWidget.width()
-        # intrlWidget.resize(intrl_width, intrlWidget.height())
         self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
         # Outputting the indexes for testing
         # self.logger.debug(f"{self.DB_Manager.bookByArtist}")
@@ -419,12 +419,15 @@ class MainWindow(QMainWindow):
             if event.key() == Qt.Key.Key_Tab:
                 self.cycleTabs()
 
-    def openComicFile(self, comicReadable:ComicReadable):
+    def openComicFile(self, comicReadable:ComicReadable, switchTab=False):
         "Open this comic in a new tab"
         # TODO: If not readable (movie), do something different
+        # self.logger.info(f"open comic with switchTab={switchTab}")
         self.timing.startWatch("comic_tab_open")
         newComicTab = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=9)
         self.centerTabWidget.addTab(newComicTab, comicReadable.details.title)
+        if switchTab:
+            self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
         self.statusBarLabel.setText(f"Comic Open took {self.timing.stopWatchMs('comic_tab_open'):.3f}ms")
 
     def cycleTabs(self, forwards=True):

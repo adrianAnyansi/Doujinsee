@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Iterable, Tuple, List
+from typing import Iterable, Tuple, List, Union
 import logging
 import time
 
@@ -159,7 +159,7 @@ def parseDoujinshiFileName(filename:str):
 
 
 
-def getTilNextBracket(string, start_pointer):
+def getTilNextBracket(string:str, start_pointer:int):
     """
     Advance pointer until a bracket/end of string is reached
     Return bracket_pt (or end of string)
@@ -170,7 +170,7 @@ def getTilNextBracket(string, start_pointer):
     
     return start_pointer
 
-def skipSpaces(string, start_pointer):
+def skipSpaces(string:str, start_pointer:int):
     "Continue advancing pointer until non-space character or last index"
     SPACE = ' '
     last_idx = len(string) - 1
@@ -185,10 +185,22 @@ class SearchExp(object):
     Search Term is an enum of keywords/values
     """
 
+    # Illegal WIN filename chars, < > : " / \ | ? *
+
     class Term(object):
         "Enum like class"
 
+        def __init__(self, term:"SearchExp.Term", leftExp=None):
+            self.term = term
+            self.leftExp:SearchExp = leftExp
+            self.rightExp:SearchExp = None
+
+        @property
+        def valid(self):
+            return self.leftExp and self.leftExp.valid and self.rightExp and self.rightExp.valid
+
         class SearchObject(object):
+            "Case-insentive"
             Comic = 'comic'
             Volume = 'volume'
             Shelf = 'shelf'
@@ -200,17 +212,22 @@ class SearchExp(object):
             GreaterEquals = '>='
             LessThan = '<'
             LessEquals = '<='
+            
             And = '&'
-            Or = '|'
-            # Not = ';!'
-            NotEquals = '!='
+            Or = '^'
 
+            EqualsShortcut = ':'
+            ApproxShortcut = '~'
+            NotEquals = '!='
+            
             COMPARISON = set([Equals, Approx, GreaterEquals, GreaterThan, LessEquals, LessThan])
             LOGICAL = set([And, Or])
             ALL = set.union(COMPARISON, LOGICAL)
+
     
         DoubleQuote = '"'
         Period = '.'
+        Space = ' '
     
     def __init__(self) -> None:
         "Init props and valid value"
@@ -219,11 +236,17 @@ class SearchExp(object):
         self.compareOp = None
         self.value = None
 
-        self.__valid = False
 
     @property
     def valid(self):
-        return self.__valid
+        return (self.prop and self.compareOp and self.value)
+
+    # Class object    
+    attrStrings = ['obj', 'prop', 'compareOp', 'value']
+
+    @property
+    def attrOrder(self):
+        return [self.obj, self.prop, self.compareOp, self.value]
 
     def __repr__(self) -> str:
         if self.obj:
@@ -232,106 +255,150 @@ class SearchExp(object):
             fullProp = f".{self.prop}"
         return f"{fullProp} {self.compareOp} {self.value}"
 
+# See implementation notes for full details
 
-def parseSearchString(search_string:str) -> Tuple[str]:
+def parseSearchString(search_string:str) -> Tuple[Tuple[SearchExp], List[List[Union[int,int]]]]:
+    """
+    Search String parser, returns a Tuple of SearchExpressions
+    Also returns a type-hint so the string can be styled
+    """
     # Oh look, another parser
-    # This parses a string into smaller searchExp
-    # Term here is either a detail.prop or a searchable value
-    # operator is a comparison op like =, <, etc.
-
-    # Gonna put implementation details in here
-    # Assume (prop-op-value)-op... syntax
-    # Brackets are currently not supported
-
-    # Double Quotes are brackets for values
-
-    # Prop syntax
-    # Comic.prop, volume.prop where prop is any searchable/indexable property
-
+    # TODO: Brackets, Double Quotes, edge cases are not supported
     # Search string returns best match and will ignore failures
 
+    if len(search_string) == 0:
+        return [], []
 
     class ReadMode(Enum):
-        Unknown = 1
+        # Unknown = 1
         Comparison = 2
         Prop = 3
         Value = 4
-        Operator = 5
-
+        Logical = 5
+        Pre_Prop = 6
+        Pre_Value = 7
     
-    readMode = ReadMode.Prop # start looking for a prop
-    # TODO: Do cases where invalid searchExp start with operators
+    readMode = ReadMode.Pre_Prop # start looking for a prop
+    EOL = '\v' #vertical tab is EOL
+    search_string += EOL
 
-    track_pt = 0
-    lt_pt = 0
-    deferLetterMovement = False
+    track_pt = 0 # Start of word pointer
+    lt_pt = skipSpaces(search_string, 0) # End word pointer; Skip leading spaces
+    deferLetterMovement = False # switch to new readMode without advancing lt pointer
 
     string_len = len(search_string)
+    spaceOffset = 0 # keep track of trailing spaces
 
     retVal:List[SearchExp] = [] # NOTE: SearchExp include Op
-    retVal.append(SearchExp())
+    typeHint:List[Tuple[int,int]] = [] # NOTE: Only parsed values
 
     def changeMode(rm:ReadMode):
-        nonlocal readMode, deferLetterMovement
+        nonlocal readMode, deferLetterMovement, spaceOffset, track_pt, lt_pt
         readMode = rm
         deferLetterMovement = True
+        # spaceOffset = 0
+        track_pt = lt_pt
 
     while (lt_pt < string_len):
-        if readMode == ReadMode.Prop:
-            if search_string[lt_pt] == SearchExp.Term.Period:
-                # TODO: Use searchObj enum
-                retVal[-1].obj = search_string[track_pt:lt_pt-1] # exclude period
-                track_pt = lt_pt+1 # no defer flag means period gets skipped
-            elif search_string[lt_pt] in SearchExp.Term.Operator.COMPARISON:
-                # TODO: ignore trailing spaces without editing strings
-                retVal[-1].prop = search_string[track_pt:lt_pt].strip()
-                changeMode(ReadMode.Comparison)
-                track_pt = lt_pt # +1 increment goes to comparison op
+        s_lt = search_string[lt_pt] if lt_pt < string_len else EOL
+        # NOTE: Python treats 0 as falsy
+        # lastLetterBuffer = 1 if lt_pt == (string_len-1) else 0
         
-        elif readMode == ReadMode.Comparison: # Cannot switch to this without finding 1 comparison lt
-            # track_pt is already comparison op[0]
-            if search_string[lt_pt] not in SearchExp.Term.Operator.COMPARISON:
-                searchComp = search_string[track_pt:lt_pt]
-                retVal[-1].compareOp = searchComp
-                changeMode(ReadMode.Value)
-                track_pt = lt_pt
+        str_end = lt_pt  - spaceOffset
+        op_end = lt_pt
+        # op= lt_pt or lt_pt+buffer (lt is always excluded)
+        # non-char= lt_pt-space or lt_pt-space+buffer
 
-        elif readMode == ReadMode.Value: # Get til logical
-            if search_string[lt_pt] in SearchExp.Term.Operator.LOGICAL:
-                # trailing spaces thing
-                retVal[-1].value = search_string[track_pt:lt_pt]
-                changeMode(ReadMode.Operator)
-                track_pt = lt_pt
-                retVal[-1].__valid = True
-
-        elif readMode == ReadMode.Operator:
-            if search_string[lt_pt] not in SearchExp.Term.Operator.LOGICAL:
-                searchOp = search_string[track_pt:lt_pt]
-
-                retVal.append(searchOp)
+        if readMode in [ReadMode.Pre_Prop, ReadMode.Pre_Value]: # Looking for prop or value
+            
+            if s_lt in SearchExp.Term.Operator.COMPARISON:
+                if len(retVal) > 1 and isinstance(retVal[-2], SearchExp.Term):
+                    retVal[-2].rightExp = retVal[-1]
                 retVal.append(SearchExp())
-                track_pt = lt_pt
-                changeMode(ReadMode.Prop)
+                changeMode(ReadMode.Comparison)
+            
+            elif s_lt in SearchExp.Term.Operator.LOGICAL:
+                changeMode(ReadMode.Logical)
+
+            elif s_lt != SearchExp.Term.Space: # word found
+                nextStringReadMode = ReadMode.Prop if readMode == ReadMode.Pre_Prop else ReadMode.Value
+                if readMode == ReadMode.Pre_Prop:
+                    if len(retVal) > 1 and isinstance(retVal[-2], SearchExp.Term):
+                        retVal[-2].rightExp = retVal[-1]
+                    retVal.append(SearchExp())
+                changeMode(nextStringReadMode)
+
+
+        elif readMode == ReadMode.Prop: # Object+Property
+            if s_lt == SearchExp.Term.Period: # Get obj
+                # TODO: Use searchObj enum
+                if lt_pt-track_pt > 0: # only add if object str > 0
+                    retVal[-1].obj = search_string[track_pt:str_end] # exclude period
+                    typeHint.append([track_pt, str_end])
+                track_pt = skipSpaces(search_string, lt_pt+1) # no defer flag and skip period char
+
+            elif s_lt==EOL or s_lt in SearchExp.Term.Operator.COMPARISON:
+                retVal[-1].prop = search_string[track_pt:str_end]
+                typeHint.append([track_pt, str_end])
+                changeMode(ReadMode.Comparison)
+        
+        elif readMode == ReadMode.Comparison: # Comparison operator
+            if s_lt==EOL or s_lt not in SearchExp.Term.Operator.COMPARISON:
+                searchComp = search_string[track_pt:op_end] # TODO: Use Enum or class?
+                retVal[-1].compareOp = searchComp
+                typeHint.append([track_pt, op_end])
+                lt_pt = skipSpaces(search_string, lt_pt)
+                changeMode(ReadMode.Pre_Value)
+
+        elif readMode == ReadMode.Value: # Value 
+            if s_lt==EOL or s_lt in SearchExp.Term.Operator.LOGICAL:
+                retVal[-1].value = search_string[track_pt:str_end]
+                typeHint.append([track_pt, str_end])
+                changeMode(ReadMode.Logical)
+
+        elif readMode == ReadMode.Logical: # Logical operator
+            if s_lt==EOL or s_lt not in SearchExp.Term.Operator.LOGICAL:
+                searchOp = search_string[track_pt:op_end]
+                
+                leftVal = retVal[-1] if len(retVal) > 0 and isinstance(retVal[-1], SearchExp) else None
+                retVal.append(SearchExp.Term(searchOp, leftVal))
+                typeHint.append([track_pt, op_end])
+
+                lt_pt = skipSpaces(search_string, lt_pt)
+                changeMode(ReadMode.Pre_Prop)
+
+        if s_lt == SearchExp.Term.Space:
+            spaceOffset += 1
+        else:
+            spaceOffset = 0
+
+        if s_lt==EOL:
+            break # defer logic will cause infinite loop otherwise
                 
         if deferLetterMovement:
             deferLetterMovement = False
         else:
             lt_pt += 1 # Advance
 
-    # While loop has ended. Close current readMode
-    if readMode == ReadMode.Prop:
-        retVal[-1].prop = search_string[track_pt:].strip()
-    elif readMode == ReadMode.Value:
-        retVal[-1].value = search_string[track_pt:].strip()
-        retVal[-1].__valid = True
-    elif readMode == ReadMode.Comparison:
-        retVal[-1].compareOp = search_string[track_pt:].strip()
-    elif readMode == ReadMode.Operator:
-        retVal.append(search_string[track_pt:].strip())
-
-    return retVal
+    return retVal, typeHint
 
 
+
+def fuzzyMatcher(input_str:str, matchList:List[str], retLen=None) -> List[str]:
+    "This takes a string, returns a sorted list of matches based on a score"
+
+    retHeap = [] # Sorted return list
+    
+    for string in matchList:
+        score = 0
+        letterMatch = [None] * len(string)
+
+        for idx, lt in enumerate(input_str):
+            # search for lt in string
+            pass
+
+        if string[0] != input_str[0]:
+            score -= 3
 
 
 class AppTiming(object):
@@ -380,7 +447,7 @@ class LLNode(object):
     Single Linked List (Node). 
     """
 
-    def CreateLinkedList(iterable:Iterable, circular=False) -> "LLNode":
+    def CreateLinkedList(iterable:Iterable, circular:bool=False) -> "LLNode":
         head = None
         lastNode = None
 
@@ -394,11 +461,11 @@ class LLNode(object):
         
         return head
 
-    def __init__(self, value, next=None):
+    def __init__(self, value, next:"LLNode"=None):
         self.val = value
-        self.next = next
+        self.next:LLNode = next
     
-    def transverseN(self, steps) -> "LLNode":
+    def transverseN(self, steps:int) -> "LLNode":
         "Take N steps from current node. Negative numbers return self"
         nodeIter = LLNodeIterator(self, True)
         node = next(nodeIter)
@@ -406,7 +473,7 @@ class LLNode(object):
             node = next(nodeIter)
         return node
 
-    def transReverseN(self, steps) -> "LLNode":
+    def transReverseN(self, steps:int) -> "LLNode":
         """
         Get N nodes from end. 
         0 is the looping/None node 
@@ -418,7 +485,7 @@ class LLNode(object):
         queue = [node for node in LLNodeIterator(self)]
         return queue[steps]
 
-    def __getitem__(self, num) -> "LLNode":
+    def __getitem__(self, num:int) -> "LLNode":
         if num < 0:
             return self.transReverseN(num)
         else:
@@ -445,8 +512,8 @@ class LLNode(object):
         Informal repr of model
         """
 
-        nodeIter = iter(self)
-        valList = [node.val for node in nodeIter]
+        nodeIter:Iterable = iter(self)
+        valList:List[LLNode] = [node.val for node in nodeIter]
 
         if valList[-1].next:
             # circular list

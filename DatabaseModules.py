@@ -132,6 +132,12 @@ class ComicFile(object):
         self.classLogger.debug(f"Unloaded qimg from cache {page_idx}")
         self.loadedPages[page_idx] = None
 
+    def unloadAllPages(self) -> None:
+        "Free memory by freeing all resources"
+        self.classLogger.debug(f"Unload all {len(self.loadedPages)} from cache")
+        for page_idx in range(len(self.loadedPages)):
+            self.loadedPages[page_idx] = None
+
     def loadAllPages(self) -> QImage:
         "Load all content from the source at once into cache"
         raise NotImplementedError("Function not implemented")
@@ -253,9 +259,9 @@ class ComicFolderFile(ComicFile):
 # ==============================================================================================================
 
 class IndexTermFlag(object):
-        artistFlag = "A#"
-        groupFlag = "G#"
-        tagFlag = "TG#"
+        artistFlag = "A:"
+        groupFlag = "G:"
+        tagFlag = "TG:"
 
 class IndexTerm(object):
     """
@@ -267,7 +273,7 @@ class IndexTerm(object):
         self.true_str = string
         self.flag = flag
         self.hash_str = flag+string.lower()
-        self.hash_val = hash(self.hash_str) # Use python's sipHash function
+        self.hash_val = hash(self.hash_str) # Using python's sipHash function
 
     def __str__(self) -> str:
         return self.true_str
@@ -424,7 +430,6 @@ class DB_Manager(object):
     def addComicToShelf(new_comic):
         "Add comic manually to shelf"
         raise NotImplementedError()
-        pass
 
 
 
@@ -492,9 +497,11 @@ class ComicReadable(object):
         self.id:str = id
         self.isVolume:bool = self.id.startswith('v_') # NOTE: Make these props so you cant set these*
         self.isComic:bool = not self.isVolume
-        self.pageMapping = None # Mapping of page to comicFile index
-        self.pageCount = None # Number of pages
-        self.details = None
+
+        self.comicFileList:Tuple[ComicFile] = tuple()
+        self.pageMapping:List[int] = None # Mapping of page to comicFile index
+        self.pageCount:int = None # Number of pages
+        self.details:Comic.ComicDetails = None
 
     def mapToComicFileAndFileIdx(self, page_idx:int) -> Tuple[ComicFile, int]:
         """
@@ -504,9 +511,13 @@ class ComicReadable(object):
 
     def mapToFileIdx(self, page_idx:int) -> int:
         """
-        Interal function to map comic/volume page_idx to the ordered file on disk
+        Return the mapping of the page_idx to the page_idx on disk/comicFile
         """
         raise NotImplementedError("Abstract ComicReadable doesn't implement page mapping")
+
+    def getAllComicFiles(self) -> Tuple[ComicFile]:
+        "Return the list of comicFiles* in order"
+        return self.comicFileList
 
     def getPage(self, page_idx:int, cacheOnly=True) -> QImage:
         """
@@ -524,10 +535,16 @@ class ComicReadable(object):
         comicFile, page_idx = self.mapToComicFileAndFileIdx(page_idx)
         return comicFile.hasPage(page_idx)
 
+    # NOTE: If multiple comics have a CF open, they shouldn't overstep when unloading a resource
     def unloadPage(self, page_idx:int) -> None:
         "Unload page from ComicFile to free memory"
         comicFile, page_idx = self.mapToComicFileAndFileIdx(page_idx)
         comicFile.unloadPage(page_idx)
+
+    def unloadAllPages(self) -> None:
+        "Unload all pages from all ComicFiles"
+        pass
+
 
 class Comic(ComicReadable):
     """
@@ -552,6 +569,7 @@ class Comic(ComicReadable):
         
         # Reference to physical page
         self.comicFile:ComicFile = comicFile
+        self.comicFileList:Tuple[ComicFile] = tuple([comicFile])
         self.pageRange:ComicReadable.PageRange = pageRange
         if not pageRange:
             self.pageRange = ComicReadable.PageRange(self.comicFile.pageCount)

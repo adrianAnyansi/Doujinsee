@@ -2,6 +2,9 @@ import unittest
 from dds_utils import *
 from UIModules import *
 from DatabaseModules import *
+from random import randint
+
+ascii_chars = [chr(i) for i in range(65,94)]
 
 class UtilsMethodTest(unittest.TestCase):
     """
@@ -120,34 +123,145 @@ class UtilsMethodTest(unittest.TestCase):
         "Test search parser"
 
         # from dds_utils import parseSearchString
-
-        obj = 'lol'
-        prop = 'maker'
-        compr = '>'
-        value = '22'
-        logc = '&'
+        test_dict = {
+            "obj" : 'lol',
+            "prop" : 'maker',
+            "compareOp" : '>',
+            "value" : '23',
+            "logc" : '&'
+        }
+        obj = test_dict['obj']
+        prop = test_dict['prop']
+        compr = test_dict['compareOp']
+        value = test_dict['value']
+        logc = test_dict['logc']
 
         searchString = f"{prop} {compr} {value}"
-        searchOutput:List[SearchExp] = parseSearchString(searchString)
+        searchOutput, typeHint = parseSearchString(searchString)
 
-        self.assertEqual(searchOutput[0].prop, prop)
-        self.assertEqual(searchOutput[0].compareOp, compr)
-        self.assertEqual(searchOutput[0].value, value)
+        for attr in ['compareOp', 'prop', 'value']:
+            self.assertEqual(getattr(searchOutput[0], attr), test_dict[attr])
+
+        searchString = f"{prop}{compr}{value}   "
+        searchOutput, typeHint = parseSearchString(searchString)
+
+        for attr in ['compareOp', 'prop', 'value']:
+            self.assertEqual(getattr(searchOutput[0], attr), test_dict[attr])
+
+        # Case-insentivity test
+        for n in range(100):
+            searchString = f"{' '*randint(0,5)}{obj}{' '*randint(0,5)}.{' '*randint(0,5)}{prop}{' '*randint(0,5)}{compr}{' '*randint(0,5)}{value}{' '*randint(0,5)}"
+            searchOutput, typeHint = parseSearchString(searchString)
+
+            for attr in ['compareOp', 'prop', 'value']:
+                self.assertEqual(getattr(searchOutput[0], attr), test_dict[attr])
 
         query2 = {'prop':'name', 'compareOp':'~', 'value':'beauty'}
         searchString2 = f"{obj}.{prop}{compr}{value}{logc}{query2['prop']}{query2['compareOp']}{query2['value']}"
-        searchOutput2:List[SearchExp] = parseSearchString(searchString2)
+        searchOutput2, typeHint = parseSearchString(searchString2)
 
-        self.assertEqual(searchOutput2[0].prop, prop)
-        self.assertEqual(searchOutput2[0].compareOp, compr)
-        self.assertEqual(searchOutput2[0].value, value)
+        for attr in ['prop', 'obj', 'compareOp', 'value']:
+            self.assertEqual(getattr(searchOutput2[2], attr), query2.get(attr))
 
-        self.assertEqual(searchOutput2[1], logc)
+        self.assertEqual(searchOutput2[1].term, logc)
 
         for attr in query2:
             self.assertEqual(getattr(searchOutput2[2], attr), query2[attr])
 
-        
+    def test_08_ParserIncomplete(self):
+        "Testing bad search parser strings"
+
+        # Testing all the edge cases in the manual
+        list_comp = list(SearchExp.Term.Operator.COMPARISON)
+        list_log = list(SearchExp.Term.Operator.LOGICAL)
+
+        test_dicts = [{
+            'obj':   ''.join(ascii_chars[randint(0, len(ascii_chars)-1)] for i in range(7)),
+            'prop':  ''.join(ascii_chars[randint(0, len(ascii_chars)-1)] for i in range(5)),
+            'value': ''.join(ascii_chars[randint(0, len(ascii_chars)-1)] for i in range(3)),
+            'compareOp': list_comp[randint(0,len(list_comp)-1)]
+        } for i in range(20)]
+
+        # One letter prop name
+        propName = ascii_chars[2]
+        searchOutput, typeHint = parseSearchString(f'{propName}')
+        self.assertEqual(searchOutput[0].prop, propName)
+
+        # Only comparison
+        compareOp = test_dicts[2]["compareOp"]
+        searchOutput, typeHint = parseSearchString(f'{compareOp}')
+        self.assertEqual(searchOutput[0].compareOp, compareOp)
+
+        compareOp = '<'
+        searchOutput, typeHint = parseSearchString(f'{compareOp}')
+        self.assertEqual(searchOutput[0].compareOp, compareOp)
+
+        # Only logical
+        logc = list_log[randint(0,1)]
+        searchOutput, typeHint = parseSearchString(f'{logc}')
+        self.assertEqual(searchOutput[0].term, logc)
+
+        # Incomplete prop comparison op
+        for test_dict in test_dicts:
+            searchOutput, typeHint = parseSearchString(f'{test_dict["prop"]} {test_dict["compareOp"]}')
+            self.assertEqual(searchOutput[0].prop, test_dict["prop"])
+            self.assertEqual(searchOutput[0].compareOp, test_dict["compareOp"])
+
+        # Incomplete prop compare value operator
+        for test_dict in test_dicts:
+            logc = list_log[randint(0,1)]
+            [searchOutput, typeHint] = parseSearchString(f'{test_dict["obj"]}   .  {test_dict["prop"]} {test_dict["compareOp"]} {test_dict["value"]} {logc}')
+            self.assertEqual(searchOutput[0].prop, test_dict["prop"])
+            self.assertEqual(searchOutput[0].obj, test_dict["obj"])
+            self.assertEqual(searchOutput[0].compareOp, test_dict["compareOp"])
+            self.assertEqual(searchOutput[0].value, test_dict["value"])
+            self.assertEqual(searchOutput[1].term, logc)
+
+        for i in range(10):
+            logc1 = list_log[randint(0,1)]
+            logc2 = list_log[randint(0,1)]
+            so, th = parseSearchString(f'{logc1} {logc2}')
+            self.assertEqual(so[0].term, logc1)
+            self.assertEqual(so[1].term, logc2)
+
+    def test_09_typeHintTesting(self):
+        "Validating type hint stuff"
+
+        list_comp = list(SearchExp.Term.Operator.COMPARISON)
+        list_log = list(SearchExp.Term.Operator.LOGICAL)
+
+        test_dicts = [{
+            'obj':   ''.join(ascii_chars[randint(0, len(ascii_chars)-1)] for i in range(7)),
+            'prop':  ''.join(ascii_chars[randint(0, len(ascii_chars)-1)] for i in range(5)),
+            'value': ''.join(ascii_chars[randint(0, len(ascii_chars)-1)] for i in range(3)),
+            'compareOp': list_comp[randint(0,len(list_comp)-1)]
+        } for i in range(20)]
+
+        for n in range(100):
+            test_dict = test_dicts[randint(0,19)]
+            searchString = f"{' '*randint(0,5)}{test_dict['obj']}{' '*randint(0,5)}.{' '*randint(0,5)}{test_dict['prop']}{' '*randint(0,5)}{test_dict['compareOp']}{' '*randint(0,5)}{test_dict['value']}{' '*randint(0,5)}"
+            searchOutput, typeHintArr = parseSearchString(searchString)
+
+            typeObjs = [test_dict['obj'], test_dict['prop'], test_dict['compareOp'], test_dict['value']]
+            hint_pt = 0
+            for typeHint in typeHintArr:
+                self.assertEqual(searchString[typeHint[0]:typeHint[1]], typeObjs[hint_pt])
+                hint_pt += 1
+
+            hint_pt = 0
+            for searchTerm in searchOutput:
+                if isinstance(searchTerm, SearchExp):
+                    for attr in SearchExp.attrStrings:
+                        if getattr(searchTerm, attr, None):
+                            typeHint = typeHintArr[hint_pt]
+                            self.assertEqual(getattr(searchTerm, attr), searchString[typeHint[0]:typeHint[1]])
+                            hint_pt += 1
+                elif isinstance(searchTerm, SearchExp.Term):
+                    typeHint = typeHintArr[hint_pt]
+                    self.assertEqual(searchTerm.term, searchString[typeHint[0]:typeHint[1]])
+                    hint_pt += 1
+                            
+
 
 class FakeComicFile(ComicFile):
 
