@@ -3,174 +3,6 @@
 Putting assumptions/schema here so goals/features is not cluttered.  
 Contains code stuff and class explanations, will remove most of these as I write and implement the classes and write comments there instead.
 
-
-
-# TODO List:
-
-So a little stuck on what to do next. There are a few things to note
-
-Code cleanup- everything's in 3 classes now and its hella confusing
-Search - separate searchbox to module, emit event when typing
-Suggestion - Show suggestions for certain indexes
-Library - Rewrite layout so I can animate it and scale it properly
-ComicReader - cleanup on styling & controls
-Details - Add detail view and editing for comics
-Options - Have to track adding comicFiles & etc in scripts tab
-
-So I think the main thing is I need the DB up and running so I can start to save and work with indexes. Then I should make thumbnails so I can get the main app running faster
-
-## Current work (This para will get constantly updated)
-
-Search
-  Split search box away from stuff
-  Have slot to handle searchExp changes  
-
-Suggestion Box (split from search)
-  Suggestion box will be reusable by all widgets as an auto-fill tooltip
-  I need to write both the fuzzy-search and then the floating widget
-
-Better comicPanel stuff
-  Use QPainter?
-  Figure out fixed size
-
-Better Library Layout
-  Since Layout's dont provide the animation I want, need to write my own which takes time
-
-Details
-  Need to have editable fields, prob not for testing
-  Need another TextEdit that has different logic from the search box thing
-
-ComicReader:
-  Not doing QMovie's atm, that requires a decent amount of restructuring
-
-Still investigating image resize- slow down is caused by non-RGB32 formats but dunno if this affects image quality for grayscale?
-
-
-# Style checklist
-So for obvious reasons I'm not doing styling for a while. However not only does styling have functional visual use, it also kind of looks nice. So keeping a list of things to update is helpful.
-
-I like the purple theme. Could be dark purple too
-
-### Left Sidebar: 
-  - Make flush with left margin
-  - Change layout and colouring to be lighter version of current background. 
-  - Move layout to collapse stuff at the top
-  - Make it scrollable so stuff doesn't break btw
-
-### Middle-Tabs:
-  - Redo tab format to look more like this https://res.cloudinary.com/practicaldev/image/fetch/s--gp6es5jm--/c_imagga_scale,f_auto,fl_progressive,h_420,q_auto,w_1000/https://dev-to-uploads.s3.amazonaws.com/uploads/articles/ncta1kr2fjynh3dvto1o.jpeg 
-  - tab titles have minimum width and ... and tooltips on their titles?
-  - tab titles have x for closing, and x get hidden during run-off
-  - Fix borders to make stuff flush with content
-
-### Comic Panel:
-  - Formalize icon/list sizes
-  - QPainter stuff? to draw geometric shapes and such
-
-### Startup
-- [x] Threaded startup
-  - [x] basic threading
-  - [x] Optimize startup thread (GUI freezes when multiple updates go in a row)
-  - [x] Swap to QRunnable/ThreadPool to be more flexible
-- [ ] Read from file database* for fast load
-- [ ] Settings to remember last opened tabs
-
-### Overall/Main Window
-- [ ] Styling for the whole app
-- [ ] Remove or style window header
-- [x] Add status bar
-  - [x] Update the status by adding to the text unless a clear comes in.
-
-### Left Sidebar (Activity)
-- [x] Home icon should switch to Home tab
-- [ ] Better icons & labels on left sidebar
-- [ ] Shelves (List) Lists
-  - [ ] Add collapsable list widget
-  - [ ] Add + widget to shelf
-
-### CenterTabs (Contains library, comicReader & options)  
-  <sub>Prob swap to custom tab + stack widget so I can scroll the tabs without moving stuff</sub>
-
-- [x] Display comicReader
-- [ ] Override all the key inputs (Ctrl+tab/Ctrl+Shift+Tab can stay)
-- [ ] Tabbar tweaks
-  - [ ] Put button on right to show all opened comics in a dropdown
-- [x] Home tab should not be closeable?
-- [ ] Search bar (pin this either at left toolbar or below tab bar)
-- [ ] Right-click on TabBar for context menu
-- [ ] Drag & Drop tab order
-
-### Library
-- [x] Move to its own class
-- [ ] Layout
-  - [x] Grid Layout
-  - [ ] Create Flow Layout (height determined automatically, width is per image based)  
-      <sub>Layout dynamically based on image width, height is fixed based on icons</sub>
-  - [ ] Widget should fit width but scale dynamically in height
-- [x] Middle click opens without switching
-- [ ] Right-click should open Details sidebar/other
-
-### Options
-- [ ] TODO: Provide options here
-
-### Right Sidebar (Details)
-- [ ] Add comic book details in form
-- [ ] Add page editor/viewer
-- [ ] Add volume links
-
-### Database & data stuff
-- [x] RAR file support
-  - [x] unar works but rarfile cant read stuff (using UnRar + modified rarfile.py)
-- [ ] Movie support for gifs
-- [x] formalize loadPage, loadPageNum & getPage differences
-- [x] Write ComicData object (for data outside file)
-- [ ] Search
-  - [x] Create objects for tracking parsing
-  - [x] Create simple parser  
-
-### Scripts
-- [ ] Make script icon and tab (class)
-- [ ] Make script to generate comics based on unlinked comicFiles
-- [ ] Make thumbnails based on current comics
-- [ ] Generate titles/artists based on filename
-- [ ] Make it able to read from file
-
-### ComicPanel
-- [x] Generate sizes
-  - [x] Med Icon size
-  - [ ] Large Icon
-  - [ ] List view
-- [x] Show scaled image
-- [ ] Scale horizontal images to height
-- [x] Show comic details
-  - [ ] Show tags / tag colours
-  - [x] Add title
-- [ ] Tooltip showing tags, artist name and extra
-- [ ] Styling when comic is selected
-
-### ComicReader
-- [x] Show pages in order
-- [ ] Debug (show loaded pages)
-  - [x] Title
-  - [x] Add curr_page num
-  - [x] Show loaded pages
-- [x] Add Mouse Controls
-- [ ] Full Screen Comic Reader 
-  - [ ] (note details sidebar should still be available?)
-- [ ] Indicate read direction
-- [x] Use minimized scrollbar
-- [ ] If resized vertically, scrollbar does not adapt to internal container
-- [ ] Unload all pages when tab is closed
-
-
-###  Logging
-- [x] Output to console and to file
-  - [x] File is debug, console is warning+
-- [x] Timestamp everything
-- [ ] Log rotation for testing?
-- [ ] Capture libpng & other C-library warnings
-
-
 # Descriptions
 
 More descriptive text for stuff that doesnt fit well in checklists or need to be explained
@@ -185,7 +17,6 @@ Shelf:    List of comics defined either by the user or a search function.
 Panel:    Viewable Tile with comic/volume details in a shelf/library
 
 Index:  Searchable property on a readable object
-
 
 # Search
 
@@ -265,7 +96,7 @@ The Lewd Pink Girl is for NTR as I Expected  -> Lewd NTR, Girl Lewd NTR, Pink Gi
 Diary of a Vixen -> Vixen, Vixen Diary, Diary Vixen
 Welcome to the Demi-Human Medical Center -> Demi Human, Medical Demi-Human, Medical Human
 
-Yuriko-san no Ninkatsu Kiroku -> 
+Yuriko-san no Ninkatsu Kiroku -> yuri, yukiko
 
 So order shouldn't matter in checking then.
 For Japanese names, makes sense to emphasize same word letter matching over English words due to constant mispelling
@@ -352,6 +183,12 @@ Square: In flow layout, match height w/ aspect
 Horizontal: In flow, keep layout until 1:2.8 width. Then cutoff  
 Ultra-vertical: Draw with 1:0.5 aspect ratio. Fade out lower part
 
+- Thumbnails - Thumbnails should be generated in the background; So it makes sense to generate that thumbnail as the comic is created or when its needed.
+  If I do it on comic creation/details edited, then it should always be ready for use.
+  HOWEVER loading all thumbnails into memory when library isnt open (also lazy-loading) means that I preload a LOT into memory, so Library should load it. WHICH MEANS threading time...
+
+Ok side note: thumbnails should get loaded by the library/shelf using it. So once stuff gets loaded, I open the Library Tab and then it can load thumbnails. On a thread. Based on whats viewable probably.
+
 ### ComicReader
 The overall comics might be vertical, but an individual comic can have different formats, if not various formats. Priority is to display the page horizontally centered without exceeding certain width limits.
 
@@ -384,6 +221,49 @@ Mouse wheel: scroll
 Left/right of img: next/prev page
 top 100px: return to 0
 
+
+# File/Comic/Database structure
+
+ComicFile -> Comic -> Volume.
+This data is stored separately, so a ComicFile can be edited independently to its Comic, etc. Seems to be the best way to indirectly tie files to comic representations.
+
+## ComicFile
+
+Represents file/folder on disk. Since this represents the content, its important to track this link to the Comic. Also this should be recoverable if the directory is moved or renamed. All the object is responsible for is getting data.
+
+So the unique id for the ComicFile is filename > md5_hash > filepath+(approx filename). 
+  - Because Folders cannot be hashed, the folder is zipped and then hashed
+
+Its rare for filenames/contents to be edited, so when the file is not found, all libraries are searched for matches in filename, hash, approx filename. If not found, then the comicFile is considered missing and the user should either update Comics pointing to it or create a new file to match it.
+
+## Database
+
+In order to prevent import losses, a copy of the Comic Database is located on disk in the location of the comics under the `.dd_db` folder. (Comic Database is just ComicFile+Comic+Volume info without user settings)
+This is where the ComicFile->Comic binding is and where the thumbnails will be saved.
+
+Ok lets clarify this: There's startup/folder import which are very similar.
+
+1. read the database if exists, get all Readable data
+2. For comicFiles not in database, import comicFile and create Comic object (auto-import flag)
+3. For Comics that have no CF, try to find it or flag as missing
+
+- Note: when comics are imported, auto-generate cover_page thumbnails for panels
+I think its best to generate this as the Comic is created so ComicPanel doesn't have to load images
+
+## Comic_id
+So comic_id was supposed to be a unique number but imports ruin that. So what do I do about this? I feel like I have to use namespaces per folder, but then Volume comic_ids dont carry over multiple folders which again defeats the point. 
+
+Solution: When the database is written, both the folder-local & main files are written, they're given a namespace flag. Comic_ids are therefore unnecessary except to keep stuff organized, and due to how importing works I should treat imported comics as new comics and give them new ids.
+
+Having said that, gonna write a main-file and leave import logic for later. I need to resolve the problem of Comic comparison (but you know it has no solution. Just use a ComicFile+approx(pagelist+Name) and let the user resolve it.
+(There are so many edge cases please save me)
+
+Better explanation:
+Comic_ids represent a permanent reference to a comic object. Regardless of any contents, link, etc, a Comic reference should remain the same as editing a Comic should edit the object not the reference.
+When exporting the DB, comic_ids are only necessary for linking to volumes. So for the Root Database which is considered the main(master copy), those ids are loaded back in and the comic/volume ids are set. Essentially, comic_ids are trusted.
+But with importing folders, we discard the ids BUT keep the references. This is what namespaces is for, to keep references when the comic_id cannot be trusted.
+
+
 ## Volume vs. Comic explanation
 
 Simply, Volume is a group of Comics.  
@@ -392,13 +272,10 @@ Volume can be a either: a sequel of similar stories or an anthology of stories.
 
 When accessing panels, you can open a comic or volume. Opening a volume acts like opening multiple comics in sequence, but you edit individual comics. Editing the volume data is in a stacked tab. You can go seemlessly between a volume and the comics it edits, and you can also hide/show only volumes in library view.
 
-### FileLink
+### ComicReadable -> ComicFile
 
-`{comicFile, [start_idx, end_idx]}` end is exclusive
-Cause of comics/volumes, 1 folder/zip =/= 1 comic. So this goes comic -> Comicfile
-Comics hold the page order so it's not included here
+ComicFile are purely file on disk access, the Comic object represents both what pages are accessed in what order. Thus Comic object contains
 
-Filelink is deprecated, instead Comic uses
 comicFile:  file-link to file of pages
 pageRange:  start_idx, pageCount. The range that's considered the comic's juristiction
 pageMapping: [...idx] ordered page_indexes. User can change order/remove
@@ -474,12 +351,9 @@ Singleton of the current database
 A single ComicBook and data about it
 ``` YAML
  comic_id: string (formatted as c_###)
-#  filename: string
-#  file_type : enum # (Folder, zip, 7z, gif)
  volumeLink: [Volume]
  comicFile: ComicFile
  pageRange: PageRange(st_idx, pageCount) 
-#  chapters: [{name, start_page, end_page}]
  coverPageIdx: integer
  hiddenPages: [integer] # Less storage
  pageList: [integer] # NOTE: Keep this or keep hiddenPages

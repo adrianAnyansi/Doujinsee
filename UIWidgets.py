@@ -18,7 +18,7 @@ class TransparentScrollBar(QScrollBar):
         width: 0px;
     }
     QScrollBar::handle {
-        background: black;
+        background: pink;
     }
     QScrollBar:vertical, QScrollBar:horizontal
     {
@@ -73,3 +73,155 @@ class TransparentScrollBar(QScrollBar):
         if self.autoHide:
             self.hoverFade.setDirection(QAbstractAnimation.Direction.Backward)
             self.hoverFade.start()
+
+
+# FIXME: Moving this for cleanup, finish testing
+class IndexSearchWidget(QWidget):
+    "N"
+    propFmt:QTextCharFormat = None
+    objFmt:QTextCharFormat = None
+    compareFmt:QTextCharFormat = None
+    valueFmt:QTextCharFormat = None
+    operatorFmt:QTextCharFormat = None
+
+    def setCharFormats(logger:logging.Logger):
+        "Set class formats"
+        ReadableLibrary.propFmt = QTextCharFormat()
+        ReadableLibrary.propFmt.setForeground(QBrush(QColor('orange')))
+
+        ReadableLibrary.objFmt = QTextCharFormat()
+        ReadableLibrary.objFmt.setForeground(QBrush(QColor('darkorange')))
+        
+        ReadableLibrary.compareFmt = QTextCharFormat()
+        ReadableLibrary.compareFmt.setForeground(QBrush(QColor('lightblue')))
+
+        ReadableLibrary.valueFmt = QTextCharFormat()
+        ReadableLibrary.valueFmt.setForeground(QBrush(QColor('teal')))
+
+        ReadableLibrary.operatorFmt = QTextCharFormat()
+        ReadableLibrary.operatorFmt.setForeground(QBrush(QColor('white')))
+
+        logger.info("Set char formats for syntax")
+
+    def stuff():
+        # Create and set search bar
+        self.searchWidget = QWidget(parent=self)
+        self.searchWidget.setLayout(QVBoxLayout())
+        self.searchTextEdit = QTextEdit()
+
+        self.searchTextEdit.setPlaceholderText("Search...")
+        self.searchTextEdit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.searchTextEdit.setCursorWidth(2)
+        self.searchTextEdit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        height = self.searchTextEdit.fontMetrics().height()
+        # self.searchTextEdit
+        self.searchTextEdit.setFixedHeight(self.searchTextEdit.document().size().height()+3)
+        # self.searchTextEdit.setMaximumHeight(30) # Use FontMetrics class for font sizes if necessary
+        # TODO: Add X button
+        self.searchWidget.setStyleSheet('color: snow; background-color: rgba(20,20,20,70%); font-weight: 800; white-space: pre')
+        self.searchWidget.layout().addWidget(self.searchTextEdit)
+        self.searchWidget.setFixedWidth(250)
+        self.searchWidget.move(self.width()-self.searchWidget.width(), 0) # move this on resize
+        
+        self.searchTextEdit.setStyleSheet('color: lightgray; background-color: rgba(70,20,20,70%)')
+        self.searchTextEdit.textChanged.connect(self.handleSearchTextStr)
+        self.searchTextEdit.cursorPositionChanged.connect(self.handleCursorPosChange)
+        self.searchTextEdit.superKeyPressEvent = self.searchTextEdit.keyPressEvent
+        self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
+
+        # self.searchList:QWidget = QWidget(parent=self.searchWidget)
+        # self.searchList.setLayout(QVBoxLayout())
+        # self.searchList.layout().setSpacing(0)
+        # self.searchList.layout().setContentsMargins(0,0,0,0)
+
+              # for obj in range(6):
+        #     qlabel = QLabel(f"obj {obj}")
+        #     # qlabel.setContentsMargins(0,0,0,0)
+        #     # qlabel.setMargin(0)
+        #     # qlabel.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.MinimumExpanding)
+        #     # self.logger.info(f"{qlabel.contentsRect()} {qlabel.size()}")
+        #     self.searchList.layout().addWidget(qlabel)
+
+        # # self.searchList.setStyleSheet('color: snow; background: purple; border-color: red;\
+        # #     padding-bottom:0px; padding-top:0px; margin-top: 0px; margin-bottom: 0px')
+        # self.searchList.move(10,30)
+        # self.searchList.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        # self.searchList.setMinimumHeight(150)
+        # self.searchList.layout().setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
+
+    def highlightSearchString(self, search_string:str):
+        "Highlight search string by encasing html within text"
+
+        # TODO: Use QTextCharFormat for highlighting instead of HTML
+
+        searchArr, textHintArr = parseSearchString(search_string)
+        hint_pt = 0
+
+        cursorPos:int = self.searchTextEdit.textCursor().position()
+        currCursor:QTextCursor = self.searchTextEdit.textCursor()
+
+        propFmt = QTextCharFormat()
+        propFmt.setForeground(QBrush(QColor('orange')))
+        hint_pt = 0
+        linkFmt = {
+            'obj': ReadableLibrary.operatorFmt,
+            'prop': ReadableLibrary.propFmt,
+            'value': ReadableLibrary.valueFmt,
+            'compareOp': ReadableLibrary.compareFmt
+        }
+
+        # self.logger.info(f'string text is {search_string}')
+
+        self.searchTextEdit.blockSignals(True)
+
+        for searchTerm in searchArr:
+            if isinstance(searchTerm, SearchExp):
+                for attr in SearchExp.attrStrings:
+                    if getattr(searchTerm, attr, None):
+                        textHint = textHintArr[hint_pt]
+                        currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
+                        currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
+                        currCursor.setCharFormat(linkFmt[attr])
+                        hint_pt += 1
+            elif isinstance(searchTerm, SearchExp.Term):
+                textHint = textHintArr[hint_pt]
+                currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
+                currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
+                currCursor.setCharFormat(ReadableLibrary.operatorFmt)
+                hint_pt += 1
+        
+        currCursor.setPosition(cursorPos, QTextCursor.MoveMode.MoveAnchor)
+
+        self.searchTextEdit.setTextCursor(currCursor)
+        self.searchTextEdit.blockSignals(False)
+
+    def handleSearchTextStr(self):
+        "Handle syntax highlighting of text when changed"
+
+        # self.logger.info('text got changed')
+
+        text_str = self.searchTextEdit.toPlainText()
+        
+        self.highlightSearchString(text_str)
+
+    def handleCursorPosChange(self):
+        """Handle text suggestions and etc when cursor position gets changed
+        Note this happens before textChange
+        """
+        # self.logger.info('cursor pos got changed')
+        pass
+        # NOTE: Triggered when text is inserted/deleted
+        # NOTE: Handles index selection when mouse used
+
+        cursorPosition = self.searchTextEdit.textCursor().position()
+        # self.logger.info(f"Triggers when text is inserted")
+
+    def handleSearchKeyPress(self, keyEvent:QKeyEvent):
+        "Do any special handling on keys for searching"
+
+        # self.logger.info(f'key {keyEvent.key()}')
+        if keyEvent.key() == Qt.Key.Key_Return:
+            # self.logger.info('ignoring enter press')
+            pass
+        else:
+            self.searchTextEdit.superKeyPressEvent(keyEvent)

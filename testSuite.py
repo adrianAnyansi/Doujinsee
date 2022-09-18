@@ -261,6 +261,46 @@ class UtilsMethodTest(unittest.TestCase):
                     self.assertEqual(searchTerm.term, searchString[typeHint[0]:typeHint[1]])
                     hint_pt += 1
                             
+    def test_10_randomStringTest(self):
+        "Validating some utils stuff"
+
+        for strlen in range(0,100):
+            str1 = genRandomStr(strlen)
+            self.assertIsInstance(str1, str)
+            self.assertEqual(len(str1), strlen)
+            
+    def test_11_databaseWriter(self):
+        "Using files in TestComic"
+
+        # read_obj:List[ComicReadable] = []
+        # cf_obj:List[ComicFile] = []
+        path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
+        test_db = path.joinpath('test.dds')
+        # cf = path.iterdir()[0]
+        DB_Manager.clearDatabase()
+
+        for comicpath in path.iterdir():
+            cf = GetComicObject(comicpath)
+            if not DB_Manager.isComicFileValid(cf, logging.getLogger('_'), filepath=comicpath):
+                continue
+            DB_Manager.addComicFile(cf)
+            n_comic = Comic(f'c_{randint(1,100)}', cf, comic_details=parseDoujinshiFileName(cf.filename))
+            DB_Manager.addComic(n_comic)
+        
+        self.assertTrue(DB_Manager.writeRootDatabase(test_db))
+
+        # from copy import deepcopy
+        cf_dict = {key:DB_Manager.comicFileDict[key] for key in DB_Manager.comicFileDict}
+        # comic_list = deepcopy(DB_Manager.comicObjList)
+
+        DB_Manager.clearDatabase()
+        DB_Manager.loadRootDatabase(test_db)
+
+        for cf_key in cf_dict:
+            self.assertIn(cf_key, DB_Manager.comicFileDict)
+        
+        # HOW TO DO COMIC COMPARISONS AAAAAA
+        
 
 
 class FakeComicFile(ComicFile):

@@ -1,267 +1,27 @@
 # Database Modules (data)
+from ast import In
+from io import BufferedWriter
 from os import listdir, scandir, getcwd, environ
 
 # import sys
-import logging
+import logging, json
 from os.path import join as path_join
 from os.path import abspath
+from pathlib import Path
+from types import MethodType
 from typing import Any, List, Tuple, Set, Dict, Iterable
 from PyQt6.QtGui import QImage, QPixmap
-from zipfile import ZipFile
+from PyQt6.QtCore import Qt
 from datetime import datetime
-# NOTE: Need to explicitly set since I'm bundling the file
-import ext_lib.rarfile as rarfile
-# from rarfile import RarFile
-rarfile.UNRAR_TOOL = abspath(r"ext_lib\UnRAR.exe") # Relative to main app location
 
-from dds_utils import File_Formats, getFileExtension, ComicLanguageEnum
-
-intl_logger = logging.getLogger(__name__)
+from ComicFileSystem import ComicFile, GetComicObject
 
 
-class ComicFile(object):
-    """
-    Abstract class to implementate file access
-    """
-    ABSTRACT = "ABSTRACT"
-
-    ZIP_FILE = "ZIP"
-    RAR_FILE = "RAR"
-    FOLDER = "FOLDER"
-    
-    # Both act like movies
-    GIF = "GIF"
-    MOVIE = "MOVIE"
-
-    IMG = "IMG" # Individual image in the parent folder
-
-    # FIXME: Remove prefetch unless Im able to load multiple pages at once.
-    # Comic Reader and other modules can easily loop to load everything without hogging the main thread
-    PREFETCH_DEFAULT = 1
-
-    classLogger = logging.getLogger(__name__)
-
-    # Static helper function
-    def _getComicObject(filepath, prefetch=PREFETCH_DEFAULT) -> "ComicFile":
-        """
-        Return the correct object based on type
-        """
-        file_ext = getFileExtension(filepath, throwError=False)
-        try:
-            if file_ext == File_Formats.RAR:
-                return ComicZipFile(filepath, prefetch, rar=True) # Using the unrar & rarfile
-            elif file_ext == File_Formats.ZIP:
-                return ComicZipFile(filepath, prefetch, rar=False) # zip file
-            elif file_ext in File_Formats.IMAGE_SET:
-                pass # TODO: Create class for this, individual image
-            elif file_ext == None:
-                return ComicFolderFile(filepath, prefetch)
-            else:
-                # Invalid file_type was passed
-                ComicFile.classLogger.error(f"An invalid filetype was passed {filepath}, ignoring")
-                return None
-        except Exception as e:
-            ComicFile.classLogger.error(f"An unknown error occurred while parsing the file: {filepath}. {e}")
-            return None
-            # NOTE: Skip
-            # raise e
-
-        raise Exception(f"File_ext was {file_ext} but nothing was returned")
-        # return None
-
-    def __init__(self, filepath, prefetch=0):
-        super().__init__()
-        self.type = ComicFile.ABSTRACT
-        self.filepath = filepath
-        self.filename = filepath.split("\\")[-1]
-        
-        # Open file
-        # self.source = None # File or directory to reference from
-        self.prefetch = prefetch # How many images to pre-fetch when asked for number N
-
-        # NOTE: By definition, directory & page order must be alphabetically sorted.
-        # Zip can provide arbitary order.
-        #NOTE: If no images exist, return an empty file
-        self.directoryList = self.getDirectoryList()
-        self.pageCount = len(self.directoryList)
-
-        # NOTE: Could use a sparse representation instead?
-        self.loadedPages = [None] * self.pageCount # Ref to qimage file
-        self.loadedIdxs = [] # Queue of loaded indexes
-
-    def setPrefetch(self, prefetch):
-        self.prefetch = prefetch
-
-    def getDirectoryList(self) -> List[str]:
-        """Return list of files in this directory 
-        If not directory/zip, return the singular file in an array
-        """
-        raise NotImplementedError("Abstract class doesn't contain a file to source")
-
-    def hasPage(self, page_idx) -> bool:
-        """
-        Return True if page is loaded in the cache
-        """
-        return self.loadedPages[page_idx] != None
-
-    def getPage(self, page_idx:int, noPrefetch=True, cacheOnly=False) -> QImage:
-        """
-        Return page from cache or load first.
-        If prefetch > 1, get other pages ahead of it 
-        noPrefetch flag prevents look-ahead
-        cacheOnly prevents load from file
-        """
-
-        if page_idx >= self.pageCount:
-            raise IndexError("Page out of bounds")
-
-        if not cacheOnly and not self.hasPage(page_idx):
-            self.loadPageToCache(page_idx)
-        
-        # if not cacheOnly: # Removing prefetch logic
-        #     for loadPageIdx in range(page_idx, min(self.pageCount, page_idx+1+self.prefetch)):
-        #         if not self.loadedPages[loadPageIdx]:
-        #             self.loadPageToCache(loadPageIdx)
-        #         if noPrefetch:
-        #             break
-            
-        return self.loadedPages[page_idx]
-
-    def unloadPage(self, page_idx) -> None:
-        "Free memory used by QImage"
-        self.classLogger.debug(f"Unloaded qimg from cache {page_idx}")
-        self.loadedPages[page_idx] = None
-
-    def unloadAllPages(self) -> None:
-        "Free memory by freeing all resources"
-        self.classLogger.debug(f"Unload all {len(self.loadedPages)} from cache")
-        for page_idx in range(len(self.loadedPages)):
-            self.loadedPages[page_idx] = None
-
-    def loadAllPages(self) -> QImage:
-        "Load all content from the source at once into cache"
-        raise NotImplementedError("Function not implemented")
-
-    def loadPage(self, page_num:int) -> QImage:
-        "Load page from source without any cache im. Implemented by subclass"
-        raise NotImplementedError("Function not implemented")
-        
-    def loadPageToCache(self, page_idx:int) -> None:
-        """
-        Load the QImage representing an image at index {page_num} from cache or from file.
-        Stores QImage in cache and trims cache
-        Use getPage if you want the cache or do prefetch
-        """
-        self.loadedPages[page_idx] = self.loadPage(page_idx) # load single page
-
-        if self.prefetch > 1:      # trim cache func
-            self.loadedIdxs.append(page_idx)
-            while len(self.loadedIdxs) > self.prefetch:
-                self.loadedPages[self.loadedIdxs[0]] = None # Remove from cache
-                page_idx = self.loadedIdxs.pop(0)
-                self.classLogger.debug(f"Unloaded qimg from cache {page_idx}, limit {self.prefetch}")
-        # NOTE: Maybe manage the image directly as that ref needs to be deleted?
-
-
-
-# NOTE: This gets baked into the function, use variable if you want to set prefetch
-def GetComicObject(filepath, prefetch=ComicFile.PREFETCH_DEFAULT) -> ComicFile:
-    "Alias for ComicFile._getComicObject"
-    return ComicFile._getComicObject(filepath, prefetch)
-
-
-class ComicZipFile(ComicFile):
-    """
-    This reads a zipfile and provides qimage objects to make images with
-    Handles rar files using the rarfile library
-    """
-    
-    # TODO: default variables get baked in function calls
-    def __init__(self, filepath, prefetch:int, rar=False):
-        self.source = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
-        super().__init__(filepath, prefetch)
-
-        self.zipInfo = self.source.infolist() # NOTE: Might not need this
-        self.type = ComicFile.ZIP_FILE if not rar else ComicFile.RAR_FILE
-
-    def getDirectoryList(self) -> List[str]:
-        """
-        Returns list of image files with the archive
-        NOTE: ZIP files do not require nesting as namelist is flattened
-        """
-        namelist = [file_name for file_name in self.source.namelist() 
-            if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_SET]
-        namelist.sort()
-        return namelist
-
-    def loadPage(self, page_idx:int) -> QImage:
-        "Loads and returns page as QImage from zip archive"
-        self.classLogger.debug(f"Load {page_idx} from {self.type} file")
-        img_file_ext = getFileExtension(self.directoryList[page_idx])
-        img_bytes = self.source.read(self.directoryList[page_idx])
-        qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
-        if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
-            self.classLogger.warning("Invalid image parsed")
-            qimg = QImage.fromData(img_bytes)
-        return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
-        # qpixmap = QPixmap()
-        # qpixmap.loadFromData(img_bytes)
-        # return qpixmap
-
-    def __del__(self):
-        "Close Zip file just in case as a destructor"
-        self.source.close()
-
-class ComicFolderFile(ComicFile):
-    """
-    This reads a folder and provides qimage objects based on that
-    """
-
-    def __init__(self, folder, prefetch:int):
-        self.source = folder
-        super().__init__(folder, prefetch)
-
-        self.type = ComicFile.FOLDER
-        
-    def getDirectoryList(self) -> List[str]:
-        "Returns list of image files in the folder"
-
-        def nested_scan(source):
-            n_filelist = []
-            for file_entry in scandir(source):
-                file_ext = getFileExtension(file_entry.name, throwError=False)
-                if file_ext == None:
-                    n_filelist.extend([path_join(source,filename) for filename in nested_scan(path_join(source, file_entry.name))])
-                elif file_ext in File_Formats.IMAGE_SET:
-                    n_filelist.append(file_entry.name)
-            return n_filelist
-        
-        file_list = nested_scan(self.source)
-        # TODO: Test this nested logic (also might be unnecessary)
-        file_list.sort() # alphabetical order
-        return file_list
-
-    def loadPage(self, page_idx) -> QImage:
-        "Loads and returns page as qimage from folder"
-        self.classLogger.debug(f"Load page {page_idx} from folder")
-        img_file_ext = getFileExtension(self.directoryList[page_idx])
-        img_bytes = open(rf"{self.source}\{self.directoryList[page_idx]}", mode="rb", buffering=0).read()
-        qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
-        if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
-            self.classLogger.warning("Invalid image parsed")
-            qimg = QImage.fromData(img_bytes)
-        return qimg.convertToFormat(QImage.Format.Format_RGB32)
-        # qpixmap = QPixmap()
-        # qpixmap.loadFromData(img_bytes)
-        # return qpixmap
+from dds_utils import File_Formats, IconSettings, ProgramSettings, genRandomStr, getFileExtension, ComicLanguageEnum, parseDoujinshiFileName
 
 
 # ==============================================================================================================
-
-class IndexTermFlag(object):
-        artistFlag = "A:"
-        groupFlag = "G:"
-        tagFlag = "TG:"
+        
 
 class IndexTerm(object):
     """
@@ -269,7 +29,14 @@ class IndexTerm(object):
     artists/groups/tags need different display & hashable strings
     """
 
-    def __init__(self, string, flag) -> None:
+    class Flag(object):
+        "Flags/namespaces for the index"
+        generic = "Z:"
+        artistFlag = "A:"
+        groupFlag = "G:"
+        tagFlag = "TG:"
+
+    def __init__(self, string:str, flag:"IndexTerm.Flag") -> None:
         self.true_str = string
         self.flag = flag
         self.hash_str = flag+string.lower()
@@ -288,9 +55,40 @@ class IndexTerm(object):
     def __eq__(self, other:"IndexTerm") -> bool:
         return self.hash_val == other.hash_val
 
+class IndexSet(object):
+    "Helper object to control the validating of indexes"
+
+    def __init__(self, indexFlag:IndexTerm.Flag, indexList:List[IndexTerm]=[], strList:List[str]=[]):
+        "Note indexList out prioritizes strList"
+        
+        self.indexFlag = indexFlag
+        self.strList = strList
+        if indexList:
+            indexList = DB_Manager.retrieveIndexTerms(indexList, indexFlag)
+        self.indexSet = set(indexList)
+
+    def validateIndexes(self):
+        "Given strList, place indexes in DB_Manager and build a valid indexSet"
+        if self.indexSet:
+            return
+        else:
+            indexList = DB_Manager.retrieveIndexTerms(self.strList, self.indexFlag)
+            self.indexSet = set(indexList)
+
+    def __str__(self):
+        "Return str representation for JSON encoder"
+        return str(self.indexSet)
+
+    def __iter__(self):
+        # TODO: Figure out how set iterator objects
+        return self.indexSet.__iter__()
+
+    def toJSON(self):
+        return self.indexSet
+
 class DB_Manager(object):
     """
-    The global management object for the system.
+    The global management object for the Doujinsee Database system.
     Most variables are class variables to prevent duplication 
     Contains the list for ComicFiles, Comics, Volumes, Shelves & etc
     Tracks comic_id/volume_ids
@@ -298,23 +96,31 @@ class DB_Manager(object):
     Has a serializer for saving database information
     """
 
+    cls_logger = logging.getLogger("DBManager")
+
     save_version:int = 0
+
+    root_location:Path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
+    root_db_filename:Path = root_location.joinpath(ProgramSettings.ROOT_DB)
+
+    monitoredFolders:Set[Path] = set()
 
     # TODO: Add lock for comic_id/volume_id
     comic_seed:int = 1
     volume_seed:int = 1
 
     comicFileSet:Set[ComicFile] = set() # All comic-files
+    comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
     comicObjList:List["Comic"] = [] # All comics
     # volumeObjList:List["Volume"] = [] # All volumes
     # shelfObjList:List["Shelf"] = [] # All shelf objects
 
-    # IndexTerm sets
-    artistSet: Set[str] = set()
-    groupSet: Set[str] = set()
-    artistGroupSet: Set[str] = set() # Might do union if its not slow
-    titleSet: Set[str] = set()
-    tagSet: Set[str] = set()
+    # IndexTerm sets NOTE: Might not need this and use dict.keys
+    artistIndexSet: Set[str] = set()
+    groupIndexSet: Set[str] = set()
+    # artistGroupIndexSet: Set[str] = set() # Might do union if its not slow
+    titleIndexSet: Set[str] = set()
+    tagIndexSet: Set[str] = set()
 
     # Indexing by book
     bookByArtist: Dict[IndexTerm, Set] = {}
@@ -326,24 +132,138 @@ class DB_Manager(object):
     fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
 
     # mapping set to booking
-    artistIndexGrouping = (artistSet, bookByArtist)
-    groupIndexGrouping = (groupSet, bookByGroup)
-    tagIndexGrouping = (tagSet, bookByTag)
+    class IndexBook(object):
+        "Map propertyName -> indexSet -> Dict mapping"
+        pass
+        # TODO: Finish this implementation
+
+    artistIndexGrouping = (artistIndexSet, bookByArtist)
+    groupIndexGrouping = (groupIndexSet, bookByGroup)
+    tagIndexGrouping = (tagIndexSet, bookByTag)
 
     def __init__(self):
         "Solely here to throw warning if you dare to init"
         raise Exception()
 
-    def setDatabase() -> None:
-        """
-        Only use for setting database
-        """
-        # TODO: Implement
-        pass
+    def clearDatabase():
+        "Only use for testing. Removes all data from database as if new"
+        DB_Manager.save_version:int = 0
 
-    def writeDatabase():
-        "Write database to file"
-        pass
+        DB_Manager.root_location:Path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
+        DB_Manager.root_db_filename = DB_Manager.root_location.joinpath(ProgramSettings.ROOT_DB)
+
+        DB_Manager.monitoredFolders:Set[Path] = set()
+
+        # TODO: Add lock for comic_id/volume_id
+        DB_Manager.comic_seed:int = 1
+        DB_Manager.volume_seed:int = 1
+
+        DB_Manager.comicFileSet:Set[ComicFile] = set() # All comic-files
+        DB_Manager.comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
+        DB_Manager.comicObjList:List["Comic"] = [] # All comics
+        # volumeObjList:List["Volume"] = [] # All volumes
+        # shelfObjList:List["Shelf"] = [] # All shelf objects
+
+        # IndexTerm sets NOTE: Might not need this and use dict.keys
+        DB_Manager.artistIndexSet: Set[str] = set()
+        DB_Manager.groupIndexSet: Set[str] = set()
+        # artistGroupIndexSet: Set[str] = set() # Might do union if its not slow
+        DB_Manager.titleIndexSet: Set[str] = set()
+        DB_Manager.tagIndexSet: Set[str] = set()
+
+        # Indexing by book
+        DB_Manager.bookByArtist: Dict[IndexTerm, Set] = {}
+        DB_Manager.bookByGroup: Dict[IndexTerm, Set] = {}
+        DB_Manager.bookByTitle: Dict[IndexTerm, Set] = {}
+        DB_Manager.bookByTag: Dict[IndexTerm, Set] = {}
+
+        # Super list of all index terms
+        DB_Manager.fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
+        DB_Manager.cls_logger.warning("Internal database was cleared.")
+
+
+    def loadRootDatabase(db_save_filename=None) -> Dict:
+        """
+        Load root database from file
+        This will overwrite all current values so only use on startup
+        Returns a dict verifying if file was found & doc was loaded
+        """
+        if not db_save_filename:
+            db_save_filename = DB_Manager.root_db_filename
+
+        logger = logging.getLogger('DBManager:RootDBLoad')
+            
+        # TODO: Formalize errors, do try-catch, throw fileNotFound error?
+        loadedDB = {'load':False, 'file':False}
+        try:
+            with open(db_save_filename, mode='r', encoding='utf8') as root_db_file: # read-only
+                loadedDB['file'] = True
+                json_text = root_db_file.read()
+                json_obj = json.loads(json_text)
+
+                for cf_json in json_obj[ProgramSettings.COMIC_FILE_DB]:
+                    cf = ComicFile.BuildComicFile(cf_json)
+                    DB_Manager.addComicFile(cf)
+                
+                for c_json in json_obj[ProgramSettings.READABLE_DB]:
+                    # DB_Manager.getComicId() NOTE: Comic id is trusted here
+                    c_comic = Comic.BuildComic(c_json['comic_id'], DB_Manager, c_json)
+                    DB_Manager.addComic(c_comic)
+
+                # FIXME: Implement everything else
+
+                loadedDB['load'] = True
+        except FileNotFoundError as fne:
+            logger.warning(f"Root database. File not found {fne}")
+        except Exception as e:
+            logger.warning(f"Generic exception {DB_Manager.root_db_filename} as {e}")
+
+        return loadedDB
+
+    def writeRootDatabase(db_save_filename=None) -> bool:
+        """
+        Write database to file. 
+        Create a valid JSON UTF8 string and write to file.
+        """
+        logger = logging.getLogger('DBManager:RootDBWrite')
+        if not db_save_filename:
+            db_save_filename = DB_Manager.root_db_filename
+        logger.debug(f"Writing down the root database to {db_save_filename}")
+
+        namespace = genRandomStr(26)
+
+        root_obj = {ProgramSettings.COMIC_FILE_DB:[],
+                    ProgramSettings.READABLE_DB: [],
+                    "namespace":namespace,
+                    "authority":"MAIN"}
+        # Write all comicFiles
+        comicRef:List = root_obj[ProgramSettings.COMIC_FILE_DB]
+        for comicFile in DB_Manager.comicFileSet:
+            comicRef.append(comicFile)
+        
+        # TODO: Write all readables
+        readableRef:List = root_obj[ProgramSettings.READABLE_DB]
+        for comic in DB_Manager.comicObjList:
+            readableRef.append(comic)
+
+        # TODO: Write program settings
+
+        # TODO: Write to temp file before overwriting
+
+        # TODO: Make the write individual folder stuff
+
+        try:
+            json_str = json.dumps(root_obj, ensure_ascii=False, cls=ComicJSONEncoder)
+            root_db_file:BufferedWriter = open(db_save_filename, mode='w', encoding='utf8')
+            root_db_file.write(json_str)
+            root_db_file.close()
+        except Exception as e:
+            logger.warning(f"Error occurred writing root db {e}")    
+            return False
+
+        logger.debug(f"Finished the root db to {db_save_filename}")
+        return True
+        
 
     def getComicId():
         "TODO: Not thread-safe"
@@ -356,23 +276,34 @@ class DB_Manager(object):
         DB_Manager.volume_seed += 1
         return f"v_{vol_id}"
 
-    def addIndexToFullList(indexTerm):
-        "Note may not use this when addIndexTerm does this"
-        DB_Manager.fullIndexDict[indexTerm] = indexTerm
+    # def addIndexToFullList(indexTerm):
+    #     "Note may not use this when addIndexTerm does this"
+    #     DB_Manager.fullIndexDict[indexTerm] = indexTerm
+
+    def addComicFile(comicFile:ComicFile) -> bool:
+        "ComicFiles should be unique to the file on disk"
+        if comicFile not in DB_Manager.comicFileSet:
+            DB_Manager.comicFileSet.add(comicFile)
+            DB_Manager.comicFileDict[comicFile.filepath] = comicFile
+            return True
+        return False
 
     def addComic(comic:"Comic"):
-        "Add comic to Library* Set, then update all search indexes"
+        "Add comic to Library* Set, then update all search indexes."
         DB_Manager.comicObjList.append(comic) # Add to total library set
-        
         DB_Manager.addComicToIndex(comic) # Update indexes
+
+    def retrieveComicFile(filepath:str) -> ComicFile:
+        "Retrieve a comicFile from the set, return None if DNE"
+        return DB_Manager.comicFileDict.get(filepath, None)
 
     def getIndexGroup(flag) -> Tuple[Set[IndexTerm], Dict[IndexTerm, Set]]:
         "Helper function to retrieve indexGrouping by indexFlag"
-        if flag == IndexTermFlag.artistFlag:
+        if flag == IndexTerm.Flag.artistFlag:
             return DB_Manager.artistIndexGrouping
-        elif flag == IndexTermFlag.groupFlag:
+        elif flag == IndexTerm.Flag.groupFlag:
             return DB_Manager.groupIndexGrouping
-        elif flag == IndexTermFlag.tagFlag:
+        elif flag == IndexTerm.Flag.tagFlag:
             return DB_Manager.tagIndexGrouping
         else:
             raise Exception("Invalid flag")
@@ -385,7 +316,7 @@ class DB_Manager(object):
         DB_Manager.getIndexGroup(indexTerm.flag)[0].add(indexTerm)
         DB_Manager.fullIndexDict[indexTerm] = indexTerm
 
-    def retrieveIndexTerm(string:str, flag:IndexTermFlag):
+    def retrieveIndexTerm(string:str, flag:IndexTerm.Flag):
         """
         Given an string, either retrieve the index from the list
         Return if exists else return
@@ -398,20 +329,22 @@ class DB_Manager(object):
             # DB_Manager.addIndexTerm(indexTerm)
             return indexTerm # return indexTerm as is
 
-    def retrieveIndexTerms(string_iter:Iterable, flag:IndexTermFlag):
+    def retrieveIndexTerms(string_iter:Iterable, flag:IndexTerm.Flag):
         "Create multiple index terms at once"
-        return [DB_Manager.retrieveIndexTerm(string, flag) for string in string_iter]
+        return [DB_Manager.retrieveIndexTerm(str(string), flag) for string in string_iter]
 
     def addComicToIndex(comic:"Comic"):
         """
         Go through every index, add to fullList and relevant indexSet
+        NOTE: Every index on a readable is assumed valid. Do not create indexes without validation
         """
 
         c_details = comic.details
-        indexes = [c_details.artists, c_details.groups, c_details.tags]
+        indexes = c_details.indexList
 
         # compare artist to index and add
         for indexList in indexes:
+            indexList.validateIndexes()
             for ind_index in indexList:
                 DB_Manager.addIndexTerm(ind_index) # add to index list
                 indexRef = DB_Manager.getIndexGroup(ind_index.flag)[1] 
@@ -432,8 +365,126 @@ class DB_Manager(object):
         raise NotImplementedError()
 
 
+    def ingestDirectoryDatabase(dir_path:Path, logger:logging.Logger=None) -> Set[ComicFile]:
+        """
+        Given an directory path, find the database file and ingest CF & Readable data
+        Then return the CF set of the ingested set for ingested the rest of the directory
+        """
+        retSet = set()
+        if dir_path.exists() and dir_path.is_dir():
+            logger = logger or logging.getLogger("DB_Manager:IngestDir")
+            db_dir = dir_path.joinpath(ProgramSettings.DB_FOLDER)
 
-# ================================================================================
+            if not db_dir.exists():
+                logger.info(f"DB directory {db_dir} does not exist")
+                return retSet
+            
+            logger.info(f"Importing DB directory at {db_dir}")
+
+            # Generate CFs and add to DB
+            comicDBPath = db_dir.joinpath(ProgramSettings.LIBRARY_DB)
+            if not comicDBPath.exists():
+                logger.info(f"File {comicDBPath} does not exist")
+                return retSet
+            
+            comicJson = json.loads(comicDBPath)
+            comicFileJson = comicJson[ProgramSettings.COMIC_FILE_DB]
+            readableJson = comicJson[ProgramSettings.READABLE_DB]
+
+            for comicFileDict in comicFileJson: 
+                # comicFileDBInfo = ComicFile.BuildComicFile(**comicFileDict)
+                comicFile = ComicFile.BuildComicFile(comicFileDict)
+                # If not comicFile or not pageCount, do error checking or smth
+                # comicFile.md5_hash = comicFileDBInfo.md5_hash
+                DB_Manager.comicFileSet.add(comicFile)
+                retSet.add(comicFile)
+
+            logger.info(f"Added {len(comicFileJson)} ComicFiles to the DB_Manager")
+
+            for readableDict in readableJson:
+                pass
+                # readable = ComicReadable.createFromJson(readableDict)
+                # if comic/volume, add with correct stuff
+                # TODO: Finish this
+                # add to DB
+
+            logger.info(f"Added {len(readableJson)} Readables to the DB_Manager")
+
+        return retSet
+
+    def ingestDirectoryItems(dir_path:Path, ignoreCFSet:Set[ComicFile], logger:logging.Logger=None) -> None:
+        """
+        Ingest all files in the directory. If auto-import, create Comics and import those
+        Assumed to be run after the directory db has been read
+        """
+        comicFileSet = set()
+        logger = logger or logging.getLogger('DBManager:DirFile')
+        logger.debug(f"Ingesting directory {dir_path} for comicFiles, ignoring db {len(ignoreCFSet)}")
+
+        for comicFilePath in dir_path.iterdir():
+            comicFile:ComicFile = GetComicObject(comicFilePath)
+            if not DB_Manager.isComicFileValid(comicFile, logger, filepath=comicFilePath):
+                continue
+            # if not comicFile or comicFile.pageCount == 0:
+            #     logger.debug(f"File {comicFilePath} was unparsable or no valid pages")
+            #     continue
+            if comicFile in ignoreCFSet:
+                logger.debug(f"File is in ignore set {comicFilePath}")
+                continue
+            addedCF = DB_Manager.addComicFile(comicFile)
+            if addedCF:
+                comicFileSet.add(comicFile)
+        
+        logger.debug(f"All {len(comicFileSet)} comicFiles from {dir_path} loaded")
+
+        # FIXME: If auto-import, create dummy comics
+        logger = logging.getLogger("DBManager:DirReader")
+        logger.debug(f"Generating Comics from {len(comicFileSet)} comicFiles")
+
+        comicList = []
+        for comicFile in comicFileSet:
+            comic_details = parseDoujinshiFileName(comicFile.filename)
+            comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
+            DB_Manager.addComic(comic)
+            comic.generateCoverThumbnail() # Generate thumbnail on creation
+            comicList.append(comic)
+
+        logger.debug(f"Created {len(comicList)} comics and generated thumbnail images")
+        
+    
+    def isComicFileValid(comicFile:ComicFile, logger:logging.Logger, filepath:str) -> bool:
+        "Helper func to return if comicFile is valid to be displayed*"
+
+        if comicFile == None:
+            logger.debug(f"Filename {filepath} was unparsable")
+            return False
+        elif comicFile.pageCount == 0:
+            logger.debug(f"Filename {comicFile.filepath} has no valid pages")
+            return False
+        return True
+
+# ====================================================================================
+
+class ComicJSONEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if getattr(obj, 'toJSON', None):
+            return obj.toJSON()
+        elif isinstance(obj, ComicReadable.ComicDetails):
+            return obj.__dict__
+        elif isinstance(obj, MethodType):
+            return obj()
+        elif isinstance(obj, IndexTerm):
+            return obj.true_str
+        elif isinstance(obj, set):
+            return list(obj)
+        elif isinstance(obj, Comic.PageRange):
+            return [obj.startIdx, obj.range]
+        elif isinstance(obj, Path):
+            return str(obj)
+        elif isinstance(obj, QImage):
+            return 'qimage'
+        
+        return json.JSONEncoder.default(self, obj)
 
 class ComicReadable(object):
     "Superclass for Comic / Volume"
@@ -445,6 +496,9 @@ class ComicReadable(object):
             self.startIdx = start_idx
             self.range = range
 
+        def toJSON(self):
+            return [self.range, self.startIdx]
+
     class ComicDetails(object):
         """
         Details object for a Comic
@@ -452,10 +506,18 @@ class ComicReadable(object):
         NOTE: not thread-safe as indexes do not validate in order
         """
 
+        INDEX_MAPPING = {
+            'artists': IndexTerm.Flag.artistFlag,
+            'groups': IndexTerm.Flag.groupFlag,
+            'tags': IndexTerm.Flag.tagFlag
+        }
+
         @property
         def indexList(self):
             "Return current valid index list"
             return [self.artists, self.groups, self.tags]
+
+        
 
         def __init__(self, title, artistList=[], groupList=[], tagList=[], characters=[], parodySet=[],
             language=ComicLanguageEnum.ENGLISH, createDate=None, jpnTitle="", **kwargs) -> None:
@@ -467,9 +529,13 @@ class ComicReadable(object):
             self.jpnTitle:str = jpnTitle
 
             # indexed terms
-            self.artists:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(artistList, IndexTermFlag.artistFlag)
-            self.groups:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(groupList, IndexTermFlag.groupFlag)
-            self.tags:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(tagList, IndexTermFlag.tagFlag)
+            # TODO: Should make a class called IndexSet that handles validating and string formats
+            self.artists:IndexSet = IndexSet(IndexTerm.Flag.artistFlag, strList=artistList)
+            self.groups:IndexSet = IndexSet(IndexTerm.Flag.groupFlag, strList=groupList)
+            self.tags:IndexSet = IndexSet(IndexTerm.Flag.tagFlag, strList=tagList)
+            # self.artists:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(artistList, IndexTerm.Flag.artistFlag)
+            # self.groups:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(groupList, IndexTerm.Flag.groupFlag)
+            # self.tags:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(tagList, IndexTerm.Flag.tagFlag)
             
             # Ignore these indexes for now
             self.characters:Set[IndexTerm] = characters 
@@ -481,14 +547,31 @@ class ComicReadable(object):
             
             self.indexValidFlag = False # check that indexes have been updated correctly
 
+        def BuildComicDetails(comic_detail_dict:Dict):
+            "Build comic details object based on dictionary"
+
+            comicDetails = ComicReadable.ComicDetails('')
+
+            for key in comic_detail_dict:
+                setattr(comicDetails, key, comic_detail_dict[key])
+
+            # set all the indexes 
+            # TODO: Make this more programmatic in matching index to flag
+            comicDetails.artists = IndexSet(IndexTerm.Flag.artistFlag, strList=comicDetails.artists)
+            comicDetails.groups = IndexSet(IndexTerm.Flag.groupFlag, strList=comicDetails.groups)
+            comicDetails.tags = IndexSet(IndexTerm.Flag.tagFlag, strList=comicDetails.tags)
+            
+            return comicDetails
+
+        # TODO: Move index validation away from this function into DB_Manager
         def validateIndexes(self):
             """
             Validate all current indexes against the Index database, replacing Indexes already stored in the DB
             """
 
-            self.artists = DB_Manager.retrieveIndexTerms(self.artists, IndexTermFlag.artistFlag)
-            self.groups = DB_Manager.retrieveIndexTerms(self.groups, IndexTermFlag.groupFlag)
-            self.tags = DB_Manager.retrieveIndexTerms(self.tags, IndexTermFlag.tagFlag)
+            self.artists = DB_Manager.retrieveIndexTerms(self.artists, IndexTerm.Flag.artistFlag)
+            self.groups = DB_Manager.retrieveIndexTerms(self.groups, IndexTerm.Flag.groupFlag)
+            self.tags = DB_Manager.retrieveIndexTerms(self.tags, IndexTerm.Flag.tagFlag)
             self.indexValidFlag = True
 
             # TODO: Validate/set all index terms in their own function
@@ -503,13 +586,24 @@ class ComicReadable(object):
         self.pageCount:int = None # Number of pages
         self.details:Comic.ComicDetails = None
 
+    def toJSON(self):
+        json_obj = {
+            "id": self.id,
+            "isVolume": self.isVolume,
+            "isComic": self.isComic,
+            "pageMapping": self.pageMapping,
+            "details": self.details.__dict__
+        }
+
+        return json_obj
+
     def mapToComicFileAndFileIdx(self, page_idx:int) -> Tuple[ComicFile, int]:
         """
         Return the right comicFile and page_idx based on the page & volume mapping
         """
         raise NotImplementedError("Abstract ComicReadable doesn't implement")
 
-    def mapToFileIdx(self, page_idx:int) -> int:
+    def mapToPageCFIdx(self, page_idx:int) -> int:
         """
         Return the mapping of the page_idx to the page_idx on disk/comicFile
         """
@@ -543,18 +637,20 @@ class ComicReadable(object):
 
     def unloadAllPages(self) -> None:
         "Unload all pages from all ComicFiles"
-        pass
+        for comicFile in self.comicFileList:
+            comicFile.unloadAllPages()
+        
 
+
+# ========================== COMIC =====================================================
 
 class Comic(ComicReadable):
     """
     This represents a single comic to be read.
     It is linked to a ComicFile object and has a list of pages to view.
     """
-    
-    # ========================== COMIC =====================================================
 
-    def __init__(self, comic_id, comicFile:ComicFile=None, pageRange:ComicReadable.PageRange=None, comic_details={}):
+    def __init__(self, comic_id:str, comicFile:ComicFile=None, pageRange:ComicReadable.PageRange=None, comic_details={}):
         """
         Create Comic object with id
         This is a default to create Comic with simple details and comicFile link
@@ -571,16 +667,25 @@ class Comic(ComicReadable):
         self.comicFile:ComicFile = comicFile
         self.comicFileList:Tuple[ComicFile] = tuple([comicFile])
         self.pageRange:ComicReadable.PageRange = pageRange
-        if not pageRange:
+        if not pageRange and self.comicFile:
             self.pageRange = ComicReadable.PageRange(self.comicFile.pageCount)
-        
-        # Set default values for reading
-        self.coverPageIdx:int = self.pageRange.startIdx
-        self.pageMapping:List[int] = [p_idx for p_idx in range(self.pageRange.startIdx, 
-                self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
+
         self.hiddenPages = []
-        self.pageCount:int = self.comicFile.pageCount
+        self.pageMapping:List[int] = []
+        self.pageCount:int = 0
+
+        if self.comicFile:
+            self.pageMapping:List[int] = [p_idx for p_idx in range(self.pageRange.startIdx, 
+                    self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
+            self.pageCount:int = self.comicFile.pageCount
+
+        # Set cover pages & etc
         self.skipCover:bool = False
+        self.coverPageTrueIdx:int = None
+        if self.pageRange:
+            self.coverPageTrueIdx = self.pageRange.startIdx
+        self.coverImage:QImage = None
+        self.coverImageFileName:str = None
 
         self.readHistory:List[datetime] = []
         self.downloadDate:datetime = None # TODO: Implement this; self.comicFile.source.modifiedDate
@@ -592,38 +697,132 @@ class Comic(ComicReadable):
             }
         self.details = ComicReadable.ComicDetails(**comic_details)
 
-    def mapToFileIdx(self, page_idx: int) -> int:
+    def mapToPageCFIdx(self, page_idx: int) -> int:
         "Map page_idx of overall Comic to internal ComicFile"
         if page_idx >= len(self.pageMapping): raise IndexError("Page out of bounds")
         return self.pageMapping[page_idx]
 
     def mapToComicFileAndFileIdx(self, page_idx: int) -> Tuple[ComicFile, int]:
         "Fixed comicFile so return that"
+        if page_idx >= len(self.pageMapping): raise IndexError("Page out of bounds")
         return (self.comicFile, self.pageMapping[page_idx])
 
-    def getPage(self, page_idx, cacheOnly=True) -> QImage:
+    def getPage(self, page_idx:int, cacheOnly=True) -> QImage:
         "Return QImage/QMovie depending on Comic mapping to comicFile"
-        n_page_idx = self.mapToFileIdx(page_idx)
+        n_page_idx = self.mapToPageCFIdx(page_idx)
         return self.comicFile.getPage(n_page_idx, noPrefetch=True, cacheOnly=cacheOnly)
 
-    def loadPageToCache(self, page_idx):
+    def loadPageToCache(self, page_idx:int) -> None:
         "Load QImage/QMoive without returning value"
-        n_page_idx = self.mapToFileIdx(page_idx)
+        n_page_idx = self.mapToPageCFIdx(page_idx)
         return self.comicFile.loadPageToCache(n_page_idx, noPrefetch=True)
 
-    def BuildComic(comic_id, comicFile:ComicFile, pageRange:ComicReadable.PageRange, comic_details:Dict):
+    def BuildComic(comic_id:str, DB:DB_Manager, comicJSON:Dict) -> "Comic":
         """
-        Build a Comic object from a written database. All values are expected to exist.
+        Build a Comic object from a written database (dict). Core values are expected to exist
+        ComicFile is expected to be already imported.
         """
 
-        new_comic = Comic()
-        new_comic.__init__(comic_id, comic_details.get('title'))
+        cf:ComicFile = DB.retrieveComicFile(comicJSON["comicFile"])
 
-        new_comic.comic_id:str = comic_id
-        new_comic.volumeLink:List["Volume"] = volumeLink
-        # FIXME: Implement the rest of this
+        if not cf:
+            return None
+
+        new_comic = Comic(comic_id, comicFile=cf)
+        # TODO: if pageRange changes, it will be overriden by set values
+        # new_comic.id = comic_dict['id']
+        # new_comic.comic_id = comic_dict['comic_id']
+        new_comic.isVolume = comicJSON['isVolume']
+        new_comic.isComic = comicJSON['isComic']
+
+        new_comic.coverPageTrueIdx = comicJSON['coverPageTrueIdx']
+        new_comic.coverImageFileName = comicJSON['coverImageFileName']
+        # TODO: Submit coverImage to loadImageQueue?
+        
+        new_comic.skipCover = comicJSON.get('skipCover')
+        new_comic.readHistory = comicJSON['readHistory']
+        new_comic.downloadDate = comicJSON['downloadDate']
+
+        new_comic.pageRange = ComicReadable.PageRange(*comicJSON['pageRange'])
+        new_comic.pageMapping = comicJSON['pageMapping']
+        # new_comic.pageCount = comicJSON.get('pageCount')
+        new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
+        new_comic.hiddenPages = comicJSON.get('hiddenPages')
+
+        # TODO: Clean up links here
+        # new_comic.comicFileList = 
+        new_comic.volumeLink = comicJSON.get('volumeLink')
+        new_comic.details = ComicReadable.ComicDetails.BuildComicDetails(comicJSON["details"])
+
+        # Doing some cleanup
+
+        return new_comic
+
 
     def __repr__(self) -> str:
         "Not intended to recreate the Comic object, only print for debug"
-
         return f"Comic({self.comic_id}:{self.details.title})"
+
+    def generateCoverThumbnail(self, page_idx:int=None) -> QImage:
+        """
+        Generates a thumbnail image, writes it to file, updates variable and returns
+        If the coverImg exists or filename exists, load that and return
+        """
+
+        if (self.coverImage):
+            return self.coverImage
+        
+        if (self.coverImageFileName):
+            self.coverImage = QImage(self.coverImageFileName).convertToFormat(QImage.Format.Format_RGB32)
+            return self.coverImage
+        
+        logging.getLogger("Comic").info("Generating new thumbnail")
+        # Generate image and set variables
+        # NOTE: Cover page should be defineable outside the comic file, by filename string or smth
+        coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
+        coverImg:QImage = coverImgFull.scaledToWidth(IconSettings.MED_ICON_W, mode=Qt.TransformationMode.SmoothTransformation)
+        
+        thumbnail_loc = ProgramSettings.ROOT_LOC.joinpath(ProgramSettings.THUMBNAIL_FOLDER)
+        if not thumbnail_loc.exists():
+            thumbnail_loc.mkdir(exist_ok=False)
+        
+        attempts = 0
+        while attempts < 100: # NOTE: Need lock for getting this random-str
+            self.coverImageFileName = thumbnail_loc.joinpath(f"{genRandomStr(10)}.{ProgramSettings.IMG_SAVE_FORMAT}")
+            if not self.coverImageFileName.exists():
+                break
+        if not (attempts < 100):
+            raise Exception("Couldnt generate unqiue thumbnail name")
+        
+        self.coverImage = coverImg
+        coverImg.save(str(self.coverImageFileName), ProgramSettings.IMG_SAVE_FORMAT, quality=100)
+
+    def toJSON(self) -> object:
+        "Return JSON representation of identifying info"
+
+        superJson = super().toJSON()
+
+        json_obj = {
+            'id': self.id,
+            'comic_id': self.comic_id,
+            'pageMapping': self.pageMapping,
+            'pageRange': self.pageRange,
+            'details': self.details,
+            'comicFile': self.comicFile.filepath,
+            'coverPageTrueIdx': self.coverPageTrueIdx,
+            'coverImageFileName': self.coverImageFileName,
+            'hiddenPages': self.hiddenPages,
+            'readHistory': self.readHistory,
+            'downloadDate': self.downloadDate
+        }
+
+        return json_obj | superJson
+
+class Volume(ComicReadable):
+    """
+    Represents a bunch of readable comics together
+    """
+
+    # TO BE IMPLEMENTED, I JUST WANT TO LOSE THE WARNING
+
+    pass

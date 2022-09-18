@@ -3,7 +3,7 @@ from PyQt6.QtWidgets import QApplication, QWidget, QMainWindow, \
     QVBoxLayout, QTabWidget, QScrollArea, QSizePolicy, QFrame, QStyle, QHBoxLayout
         
 from PyQt6.QtGui import QImage, QPixmap, QAction, QIcon, QKeyEvent, QResizeEvent, QKeySequence
-from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QObject, QThread, QRunnable, QThreadPool
+from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QObject, QThread, QRunnable, QThreadPool, QMessageLogger
 
 import sys, time, logging
 
@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dds_utils import File_Formats, getFileExtension, parseDoujinshiFileName, AppTiming
 from UIModules import ComicPanel, ComicReader, ReadableLibrary
 from DatabaseModules import ComicFile, ComicReadable, DB_Manager, GetComicObject, Comic
+from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileCreator, ComicFileImageLoader, QR_LoadRootDatabase
 
 # TODO: Use path objects instead of string concat
 dir = r"C:\Users\Tobe\Videos\Doujinsee\cover_pages"
@@ -28,112 +29,10 @@ hdd_comics = r"D:\HGST\bin" # SSD test
 
 
 class Settings(object):
-    cf_prefetch: 21
+    cf_prefetch:int = 21
+    auto_import_comicFile:bool = True
+    monitored_directories = [example_comics_dir]
 
-class QThreadSignals(QObject):
-    finishedThread = pyqtSignal()
-    loadedPage = pyqtSignal(int)
-
-class ComicFileCreator(QRunnable):
-    "Load all ComicFiles in a directory"
-
-    def __init__(self, DB, directory):
-        "init variables"
-        super().__init__()
-        self.DB_Manager = DB
-        self.directory = directory
-        self.signals = QThreadSignals()
-
-    def run(self):
-        DB:DB_Manager = self.DB_Manager
-        directory = self.directory
-
-        self.logger = logging.getLogger("ComicFileCreator")
-        self.logger.debug(f"Running worker to gather comicFiles from {directory}")
-
-        for comicFileEntry in scandir(directory):
-            comicObj = GetComicObject(comicFileEntry.path, 0)
-            if not comicObj:
-                self.logger.debug(f"Filename {comicFileEntry.path} was unparsable")
-                continue
-            elif comicObj.pageCount == 0:
-                self.logger.debug(f"Filename {comicFileEntry.path} has no valid pages")
-                continue
-            
-            DB.comicFileSet.add(comicObj)
-            # emit per new file or something
-        self.logger.debug(f"All comicFiles from {directory} loaded")
-        self.signals.finishedThread.emit()
-        # exit
-
-class ComicCreatorRunnable(QRunnable):
-    "Takes current comic files and auto creates dummy comic for them"
-
-    def __init__(self, DB) -> None:
-        super().__init__()
-        self.DB:DB_Manager = DB
-        self.signals = QThreadSignals()
-    
-    def run(self):
-        comicFileSet:Set[ComicFile] = self.DB.comicFileSet
-        
-        self.logger = logging.getLogger("ComicDummyIngester")
-        self.logger.debug(f"Ingesting {len(comicFileSet)} comicFiles and creating comic objs")
-
-        for comicFile in comicFileSet:
-            # self.logger.debug(f"Parsing {comicFile.filename} for details")
-            comic_details = parseDoujinshiFileName(comicFile.filename)
-            # self.logger.debug(f"Retrieved comic_details {comic_details}")
-            comic = Comic(self.DB.getComicId(), comicFile, comic_details=comic_details)
-            # self.logger.debug(f"Added comic {comic.__dict__}")
-            self.DB.addComic(comic)
-
-        self.signals.finishedThread.emit() # Emit finished here
-
-class ComicFileImageLoader(QRunnable):
-    """
-    Daemon thread to load qImages off the main thread and callback somehow
-    NOTE: So high level I want a thread to block during fileio or return a future that calls a callback.
-    Because PyQt doesn't support asyncio, promise/future seems impossible
-    If I do thread blocking, then I can support pyqtSignal and not worry much about it, but I will constantly create and break threads.
-    """
-
-    def __init__(self, DB, imageLoadQueue) -> None:
-        super().__init__()
-        self.DB:DB_Manager = DB
-        self.signals = QThreadSignals()
-        self.imageLoadQueue:Queue = imageLoadQueue # Queue contains [req_id, comic_readable, page_idx]
-        # self.resolveImageQueue:Queue = Queue()
-        self.logger = logging.getLogger("ComicFileImageThread")
-        self.stopThread = False
-
-    def run(self):
-        "Daemon thread to wait on queue. When loaded, page returns to MainApp callback"
-
-        def processLoadPageRequest(req_id:int, comic:ComicReadable, page_idx):
-            "Load page async"
-            # fuzz(4)
-            # self.logger.debug(f"Executor: loading request {req_id}")
-            comic.loadPageToCache(page_idx)
-            self.signals.loadedPage.emit(req_id) # Check this
-            # self.logger.debug(f"Executor: finished {comic}")
-
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            while not self.stopThread:
-                try:
-                    img_req:Tuple[int, ComicReadable, int] = self.imageLoadQueue.get(block=True, timeout=0.5)
-                    # self.logger.debug(f"Processing request {img_req[0]} for Comic {img_req[1]} page {img_req[2]}")
-                    executor.submit(processLoadPageRequest, *img_req)
-                except Empty:
-                    pass # empty happened, thread keeps running though
-        
-        self.logger.debug(f"Ending thread")
-            
-def fuzz(maxSecs=2):
-    """
-    I watched the multi-threading Python video
-    """
-    time.sleep(randint(1, maxSecs*1000)/1000)
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -152,6 +51,7 @@ class MainWindow(QMainWindow):
         # Variables
         ComicPanel.MAIN_WINDOW_REF = self
         self.DB_Manager = DB_Manager
+        self.openedReadables = {}
 
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
@@ -180,10 +80,8 @@ class MainWindow(QMainWindow):
         homeBtn = QPushButton("Library")
         homeBtn.clicked.connect(self.openLibraryTab)
         listCollapse = QPushButton("List v")
-        # self.moveSet = QPushButton("Search")
         self.leftSidebarLayout.addWidget(homeBtn)
         self.leftSidebarLayout.addWidget(listCollapse)
-        # self.leftSidebarLayout.addWidget(self.statusLabel)
         self.leftSideBar.setLayout(self.leftSidebarLayout)
 
 
@@ -192,49 +90,9 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.setStyleSheet("""QTabWidget::pane { background-color: #F33 }""")
 
         # Generate home/library tab. TODO: Change to flow layout
-        self.librarySAWidget:ReadableLibrary = ReadableLibrary(self.DB_Manager)
-
-        # self.libraryScrollArea = QScrollArea()
-        # self.libraryScrollArea.resizeEvent = LibSAResizeHandler
-
-        # self.libraryGridLayout = QGridLayout()
-
-        # self.cellCount = 0
-        # self.columnCount = 5
-        # for i in range(self.columnCount):
-        #     self.libraryGridLayout.setColumnStretch(i, 0)
-        # for i in range(100):
-        #     self.libraryGridLayout.setRowStretch(i, 1)
-
-        # Grid -> Container -> ScrollArea -> centerTab
-        # self.libContainerWidget = QWidget()
-        # self.libContainerWidget.resizeEvent = libraryWidgetResizeHandler
-        # self.libContainerWidget.adjustSize()
-        # self.libContainerWidget.setLayout(self.libraryGridLayout)
-        # self.libraryScrollArea.setWidget(self.libContainerWidget)
-        # self.logger.debug(f"Scroll Area policy is {self.libraryScrollArea.sizePolicy().horizontalPolicy(), self.libraryScrollArea.sizePolicy().verticalPolicy()}")
-
-        # self.libContainerWidget.setStyleSheet('QWidget { background-color: purple }')
-        # self.libraryScrollArea.setStyleSheet('QScrollArea { background-color: darkgray } ')
-        # NOTE: This doesnt work as centerTabWidget has weird sizes
-        # self.centerTabWidget.setStyleSheet("""QTabWidget::pane { background-color: #F33 }""")
-
-        # self.libContainerWidget.update()
-
-        # libContainerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        # parentWidgetSize = self.centerTabWidget.size()
-        # print(f"resize to {parentWidgetSize}")
-        # self.libContainerWidget.resize(800, 10000) # TODO: Need to force the widget height
+        self.librarySAWidget:ReadableLibrary = ReadableLibrary()
         
         self.centerTabWidget.addTab(self.librarySAWidget, "Library")
-
-        # self.libContainerWidget.setFixedHeight(10000)
-        # parentWidgetSize = self.libraryScrollArea.size()
-        # self.logger.debug(f"Current library scrollarea size is {self.libraryScrollArea.size()}")
-        # self.libContainerWidget.setMinimumWidth(parentWidgetSize.width())
-        # self.libContainerWidget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
-        # self.libContainerWidget.update()
-        # self.libContainerWidget.repaint()
 
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread
@@ -252,31 +110,77 @@ class MainWindow(QMainWindow):
         # self.statusBar().setLayout(QHBoxLayout())
         self.statusBarLabel = QLabel("Status Bar")
         self.statusBarLabel2nd = QLabel("Status Bar 2")
-        self.statusBar().addPermanentWidget(self.statusBarLabel, 1)
-        self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 1)
-        # self.statusBar().layout().addWidget(self.statusBarLabel)
-        # self.statusBar().layout().addWidget(self.statusBarLabel2nd)
-        # self.statusBar().addWidget(self.statusBarLabel)
+        self.statusBar().addPermanentWidget(self.statusBarLabel, 0)
+        self.statusBar().addPermanentWidget(QLabel(), 1)
+        self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 0)
         self.statusBar().setStyleSheet("QStatusBar { background: darkblue; color: white; } QLabel { color: white; font-weight: bold }")
 
-        # Finalize threads and variables
-        comicFileGetThread = ComicFileCreator(self.DB_Manager, example_comics_dir)
-        comicFileGetThread.signals.finishedThread.connect(self.comicFilesLoadedSlot)
-        QThreadPool.globalInstance().start(comicFileGetThread) # should get auto deleted
-        self.logger.info("Started runnable loading thread")
+
+        # ===========================================================================================
+        #           Startup, Thread/Database
+        # ===========================================================================================
+
+        rootDBLoadThread:QR_LoadRootDatabase = QR_LoadRootDatabase(self.DB_Manager)
+        rootDBLoadThread.signals.finishedThread.connect(self.rootDatabaseLoadedSlot)
+        QThreadPool.globalInstance().start(rootDBLoadThread)
+        
+        # comicFileIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, example_comics_dir)
+        # comicFileIngestThread.signals.finishedThread.connect(self.thumbnailMadeSlot)
+        # QThreadPool.globalInstance().start(comicFileIngestThread) # gets auto deleted
+        # self.logger.info("Started directory ingest thread")
 
         self.imageLoadQueue = Queue()
+        self.priorityImageQueue = Queue()
         self.imageReqCallbackFns = {}
         self.req_id = 0 # Needs to be a lock
 
         self.comicPanelTracker = {'dict':{}, 'total':0, 'processed':0}
 
-        self.pageLoadThread = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue)
+        self.pageLoadThread = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue, self.priorityImageQueue)
         self.pageLoadThread.setAutoDelete(False)
         self.pageLoadThread.signals.loadedPage.connect(self.resolvePageLoad)
         QThreadPool.globalInstance().start(self.pageLoadThread) # start daemon thread
     
+    def rootDatabaseLoadedSlot(self):
+        """
+        Slot/Callback when the root database has been loaded
+        Queue up checking and monitoring of folders
+        """
+        
+        self.logger.info(f"Root database loaded in {self.timing.readWatchMsStr('startup')}")
+        self.logger.info(f"Comic List is {len(DB_Manager.comicObjList)} comics")
+        
+        # TODO: Start up multiple threads and load all monitored
+        comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, example_comics_dir)
+        comicDirIngestThread.signals.finishedThread.connect(self.directoriesLoadedSlot)
+        QThreadPool.globalInstance().start(comicDirIngestThread)
+        self.logger.info("Started directory ingest thread")
 
+    def directoriesLoadedSlot(self):
+        "Show all the comics in the library"
+
+        self.logger.info(f"Finished loading Comics in {self.timing.readWatchMsStr('startup')}, displaying {len(self.DB_Manager.comicObjList)} comics")
+
+        # NOTE: Tell library to load X comics
+        self.timing.startWatch("comic_thumbnail_scheduler")
+        self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
+        self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
+        
+
+        # for comic in self.DB_Manager.comicObjList:
+        #     comicPanel:ComicPanel = ComicPanel(comic)
+        #     self.timing.startWatch('panelPlace')
+        #     comicPanel.showCoverImage()
+        #     self.librarySAWidget.placePanel(comicPanel)
+        #     self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
+        #     QApplication.processEvents()
+
+        self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
+        # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
+    
+    # ==========================================================================================
+    #       Page load specific stuff
+    # ==========================================================================================
 
     def schedulePageLoad(self, comicReadable:ComicReadable, page_idx:int, callbackFn):
         """
@@ -304,15 +208,16 @@ class MainWindow(QMainWindow):
         callbackFn()
 
         # Yup its complex but its secure
-        if req_id in self.comicPanelTracker:
-            del self.comicPanelTracker['dict'][req_id]
-            self.comicPanelTracker['processed'] += 1
+        # if req_id in self.comicPanelTracker:
+        #     del self.comicPanelTracker['dict'][req_id]
+        #     self.comicPanelTracker['processed'] += 1
         
-        if self.comicPanelTracker['processed'] == self.comicPanelTracker['total']:
-            self.logger.info(f"Finished loading all *thumbnails {self.timing.readWatchMs('startup')}")
+        # if self.comicPanelTracker['processed'] == self.comicPanelTracker['total']:
+        #     self.logger.info(f"Finished loading all *thumbnails {self.timing.readWatchMs('startup')}")
         
-        # QApplication.processEvents()
-        
+    def mainLibraryLoadedSlot(self):
+        "This get called when main library loads all panels"
+        self.logger.info(f"Finished adding all comicPanels and thumbnails {self.timing.readWatchMsStr('startup')}") 
 
     def comicFilesLoadedSlot(self):
         "After comicFiles has been loaded, start thread to create comicObjs"
@@ -370,54 +275,21 @@ class MainWindow(QMainWindow):
         # Outputting the indexes for testing
         # self.logger.debug(f"{self.DB_Manager.bookByArtist}")
 
-    def closeTabHandler(self):
-        self.logger.debug("Close tab triggered")
-        t_idx = self.centerTabWidget.currentIndex()
-        tabWidget = self.centerTabWidget.currentWidget()
-        self.centerTabWidget.removeTab(t_idx)
-        tabWidget.destroy() # destroys all aspects of the widget
-        #TODO: Do details cleanup via overriding
 
-    # def loadComicFileHandler(self, comic_obj:ComicFile, comic_qimg:QImage):
-    #     "Add panel whenever a comicFile is loaded"
-    #     # print(f"Loaded {comic_obj.filename} {comic_qimg}")
-    #     # comic_qimg = comic_obj.getPage(0)
-    #     try:
-    #         comic_panel = ComicPanel(comic_obj, comic_qimg, comic_obj.pageCount, comic_obj.filename)
-    #     except Exception as e:
-    #         self.logger.error(f"File {comic_obj.filename} failed to create")
-    #         return
-    #     panel_row_span = 1 if comic_panel.verticalPanel else 2
-    #     # self.logger.debug(f"Count: {self.libraryGridLayout.count()} @ {self.cellCount}")
-    #     self.libraryGridLayout.addWidget(comic_panel, *self.placeCell(panel_row_span), 1, panel_row_span)
-        
-    #     self.libContainerWidget.adjustSize()
-    #     intrlWidget, scrollAreaWidget = self.libContainerWidget, self.libraryScrollArea
-    #     intrl_width = scrollAreaWidget.width()
-    #     # if scrollAreaWidget and scrollAreaWidget.verticalScrollBar():
-    #     #     intrl_width -= scrollAreaWidget.verticalScrollBar().width() + 2 # 2 pixels seems to be the sweetspot
-    #     intrlWidget.resize(intrl_width, intrlWidget.height())
-
-    # def finishedComicFileHandler(self):
-    #     "Handle thread completion for comicFile entry"
-        
-    #     self.timing.startup_ed = datetime.now()
-    #     self.logger.info(f"Startup took {self.timing.startupTime}s, {len(self.comic_objs)} were parsed.")
-    #     self.statusLabel.setText(f"Open {len(self.comic_objs)}")
-    #     self.comicFileThread.terminate()
-
+    # =========================================================================================
     # ====================== GUI HANDLERS ========================
+    # =========================================================================================
 
-    def keyPressEvent(self, event:QKeyEvent):
-        "Handle key press events"
+    # def keyPressEvent(self, event:QKeyEvent):
+    #     "Handle key press events"
 
-        if event.modifiers() & Qt.KeyboardModifier.ControlModifier & Qt.KeyboardModifier.ShiftModifier:
-            if event.key() == Qt.Key.Key_Tab:
-                self.cycleTabs(False)
+    #     if event.modifiers() & Qt.KeyboardModifier.ControlModifier & Qt.KeyboardModifier.ShiftModifier:
+    #         if event.key() == Qt.Key.Key_Tab:
+    #             self.cycleTabs(False)
 
-        elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            if event.key() == Qt.Key.Key_Tab:
-                self.cycleTabs()
+    #     elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+    #         if event.key() == Qt.Key.Key_Tab:
+    #             self.cycleTabs()
 
     def openComicFile(self, comicReadable:ComicReadable, switchTab=False):
         "Open this comic in a new tab"
@@ -425,10 +297,30 @@ class MainWindow(QMainWindow):
         # self.logger.info(f"open comic with switchTab={switchTab}")
         self.timing.startWatch("comic_tab_open")
         newComicTab = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=9)
+        
+        self.openedReadables.setdefault(comicReadable, 0)
+        self.openedReadables[comicReadable] += 1
+
         self.centerTabWidget.addTab(newComicTab, comicReadable.details.title)
         if switchTab:
             self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
-        self.statusBarLabel.setText(f"Comic Open took {self.timing.stopWatchMs('comic_tab_open'):.3f}ms")
+        self.statusBarLabel.setText(f"Comic Open took {self.timing.stopWatchMsStr('comic_tab_open')}")
+
+    def closeTabHandler(self):
+        self.logger.debug("Close tab triggered")
+        t_idx = self.centerTabWidget.currentIndex()
+        tabWidget = self.centerTabWidget.currentWidget()
+        if isinstance(tabWidget, ComicReader):
+            comicReadable = tabWidget.readable
+            self.openedReadables[comicReadable] -= 1 # Simple open counter, might class it
+            if self.openedReadables[comicReadable] <= 0:
+                self.logger.debug(f"Unloading all pages for readable {comicReadable}")
+                self.statusBarLabel2nd.setText(f'Unloaded {comicReadable}')
+                comicReadable.unloadAllPages()
+
+        self.centerTabWidget.removeTab(t_idx)
+        tabWidget.destroy() # destroys all aspects of the widget
+        #TODO: Do details cleanup via overriding
 
     def cycleTabs(self, forwards=True):
         self.logger.debug(f"Cycle tab forwards{forwards}")
@@ -447,8 +339,11 @@ class MainWindow(QMainWindow):
         # NOTE: set debug flag to stop all threads and other stuff
         self.pageLoadThread.stopThread = True
         self.logger.info("Closing window")
+        self.DB_Manager.writeRootDatabase()
+        self.logger.info("Wrote database")
         while QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
+        self.logger.info("Quitting app")
         self.logger.debug("Quitting. \n\n\n")
         # self.logger.debug("\n\n\n\n\n") # for the debug file 
         # Write to database
@@ -494,6 +389,9 @@ if __name__ == "__main__":
     # print(f"current level {logger.level}")
     # print(f"root level {logging.root.level}")
     # sys.exit()
+
+    # diffLogger = QMessageLogger()
+    # diffLogger.warning('this is a qt logger')
 
     # redirect_file = tempfile.TemporaryFile(mode='w+b')
     # print(f"{redirect_file.name}")

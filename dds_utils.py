@@ -1,9 +1,48 @@
 from enum import Enum
+from string import ascii_letters
 from typing import Iterable, Tuple, List, Union
-import logging
-import time
+import logging, time
+from pathlib import Path
+from random import randint
 
 utilLogger = logging.getLogger(__name__)
+
+class ProgramSettings(object):
+    "Throwing general settings here"
+    # TODO: Move this to a config file
+    ROOT_LOC = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
+
+    ROOT_DB = "doujinsee.dds"
+    DB_FOLDER = ".dd_db"
+    LIBRARY_DB = "library.json"
+    COMIC_FILE_DB = "comicFile"
+    READABLE_DB = "readable"
+
+    THUMBNAIL_FOLDER = r"thumbnails/"
+
+    AUTO_IMPORT = True
+
+    IMG_SAVE_FORMAT = 'png'
+
+class Image_Framing(object):
+    "Image page sizing"
+    VERTICAL = 0.8
+    SQUARE = 1.4
+    HORIZONTAL = 2
+
+class IconSettings(object):
+    "Status"
+    TINY_ICON_SZ = (48,48)
+    TINY_ICON_W = TINY_ICON_SZ[0]
+    TINY_ICON_H = TINY_ICON_SZ[0]
+
+    SMALL_ICON_W = 144
+    SMALL_ICON_H = 100
+    SMALL_ICON_SZ = (SMALL_ICON_W, SMALL_ICON_H)
+
+    MED_ICON_H = 284
+    MED_ICON_W = MED_ICON_H * Image_Framing.VERTICAL
+    MED_ICON_SZ = (MED_ICON_W, MED_ICON_H)
 
 class ComicLanguageEnum(object):
     ENGLISH = 0
@@ -15,11 +54,6 @@ class PageTypes(object):
     STORY = 2
     SPREAD = 3
     BACK = 4
-
-class Image_Framing(object):
-    VERTICAL = 0.8
-    SQUARE = 1.4
-    HORIZONTAL = 2
 
 class File_Formats(object):
     UNKNOWN = None
@@ -556,3 +590,13 @@ class LLNodeIterator(Iterable):
         else:
             raise StopIteration()
             
+def fuzz(maxSecs=2):
+    """
+    I watched the multi-threading Python video
+    """
+    time.sleep(randint(1, maxSecs*1000)/1000)
+
+def genRandomStr(stringlen=1):
+    "Generate random ascii string length"
+    
+    return ''.join([ ascii_letters[randint(0,len(ascii_letters)-1)] for x in range(stringlen) ])
