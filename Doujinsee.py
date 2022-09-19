@@ -3,7 +3,8 @@ from PyQt6.QtWidgets import QApplication, QWidget, QMainWindow, \
     QVBoxLayout, QTabWidget, QScrollArea, QSizePolicy, QFrame, QStyle, QHBoxLayout
         
 from PyQt6.QtGui import QImage, QPixmap, QAction, QIcon, QKeyEvent, QResizeEvent, QKeySequence
-from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QObject, QThread, QRunnable, QThreadPool, QMessageLogger
+from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QObject, QThread, QRunnable, \
+        QThreadPool, QMessageLogger, qInstallMessageHandler, qInfo, QtMsgType, QMessageLogContext
 
 import sys, time, logging
 
@@ -91,8 +92,14 @@ class MainWindow(QMainWindow):
 
         # Generate home/library tab. TODO: Change to flow layout
         self.librarySAWidget:ReadableLibrary = ReadableLibrary()
-        
         self.centerTabWidget.addTab(self.librarySAWidget, "Library")
+
+        # Generate tab for widget testing
+        self.widgetBidget = QWidget()
+        self.widgetBidget.setStyleSheet("background-color: lightblue")
+        self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Thingy')
+        self.widgetBidget.setLayout(QVBoxLayout())
+        self.widgetBidget.layout().addWidget(QLabel('Hi'))
 
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread
@@ -100,7 +107,6 @@ class MainWindow(QMainWindow):
         self.closeTabAction.setShortcuts([QKeySequence('Ctrl+W'), QKeySequence.StandardKey.Cancel])
         self.closeTabAction.triggered.connect(self.closeTabHandler)
         self.centerTabWidget.addAction(self.closeTabAction)
-        # self.addAction(self.closeTabAction)
 
         # Right collapsable sidebar
         # TODO: Add details bar in a drawer here
@@ -111,7 +117,7 @@ class MainWindow(QMainWindow):
         self.statusBarLabel = QLabel("Status Bar")
         self.statusBarLabel2nd = QLabel("Status Bar 2")
         self.statusBar().addPermanentWidget(self.statusBarLabel, 0)
-        self.statusBar().addPermanentWidget(QLabel(), 1)
+        self.statusBar().addPermanentWidget(QLabel(), 1) # Equally spaced
         self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 0)
         self.statusBar().setStyleSheet("QStatusBar { background: darkblue; color: white; } QLabel { color: white; font-weight: bold }")
 
@@ -206,14 +212,6 @@ class MainWindow(QMainWindow):
         # self.logger.debug(f"Resolving request {req_id} for page load {page_idx}/{comic_id} on mainThread")
         self.statusBarLabel2nd.setText(f"Loaded {comic_id}.{page_idx}")
         callbackFn()
-
-        # Yup its complex but its secure
-        # if req_id in self.comicPanelTracker:
-        #     del self.comicPanelTracker['dict'][req_id]
-        #     self.comicPanelTracker['processed'] += 1
-        
-        # if self.comicPanelTracker['processed'] == self.comicPanelTracker['total']:
-        #     self.logger.info(f"Finished loading all *thumbnails {self.timing.readWatchMs('startup')}")
         
     def mainLibraryLoadedSlot(self):
         "This get called when main library loads all panels"
@@ -338,15 +336,44 @@ class MainWindow(QMainWindow):
         "Do Window cleanup"
         # NOTE: set debug flag to stop all threads and other stuff
         self.pageLoadThread.stopThread = True
-        self.logger.info("Closing window")
+        QThreadPool.globalInstance().clear() # FIXME: How do you kill all threads instantly?
+        # allThreadsExited = QThreadPool.globalInstance().waitForDone(10)
+        self.logger.info(f"Closing window, waiting for threads to complete.")
+        
         self.DB_Manager.writeRootDatabase()
-        self.logger.info("Wrote database")
+        self.logger.info("Wrote database to file")
+
         while QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
         self.logger.info("Quitting app")
-        self.logger.debug("Quitting. \n\n\n")
-        # self.logger.debug("\n\n\n\n\n") # for the debug file 
-        # Write to database
+        self.logger.debug("\n\n\n") # Spacing for debug file
+
+
+
+# Finally found this :prayge:
+def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
+    "Qt Log Handler"
+    logLevel = logging.NOTSET
+    if mode == QtMsgType.QtDebugMsg:
+        logLevel = logging.DEBUG
+    elif mode == QtMsgType.QtInfoMsg:
+        logLevel = logging.INFO
+    elif mode == QtMsgType.QtWarningMsg:
+        logLevel = logging.WARN
+    elif mode == QtMsgType.QtCriticalMsg:
+        logLevel = logging.ERROR
+    elif mode == QtMsgType.QtFatalMsg:
+        logLevel = logging.CRITICAL
+
+    # TODO: Create a special logger that can handle QT params
+    extra_dict = {
+        'level':logLevel,
+        'lineno':context.line,
+        'func': context.function,
+        'msg': message
+    }
+
+    logging.getLogger(f'{context.category}').log(logLevel, message)
 
 if __name__ == "__main__":
     
@@ -376,33 +403,16 @@ if __name__ == "__main__":
             super().__init__(*args, **kwargs)
             self.origin = f"{self.name}@{self.lineno}"
 
-    # logging.basicConfig(level=logLevel, handlers=[fileHandler, consoleHandler])
     rootLogger = logging.getLogger()
     logging.setLogRecordFactory(CustomLogRecord)
     rootLogger.setLevel(logLevel)
     rootLogger.addHandler(fileHandler)
     rootLogger.addHandler(consoleHandler)
 
-    # https://eli.thegreenplace.net/2015/redirecting-all-kinds-of-stdout-in-python/ for redirecting stdout
-
     logger = logging.getLogger(__name__)
-    # print(f"current level {logger.level}")
-    # print(f"root level {logging.root.level}")
-    # sys.exit()
 
-    # diffLogger = QMessageLogger()
-    # diffLogger.warning('this is a qt logger')
-
-    # redirect_file = tempfile.TemporaryFile(mode='w+b')
-    # print(f"{redirect_file.name}")
-    # stderr_fd = sys.stderr.fileno()
-    # # sys.stderr.close()
-    # # print("closed stderr")
-    # os.dup2(redirect_file.fileno(), stderr_fd)
-
-    # print("This goes to stdout", file=sys.stdout)
-    # print("This goes to stderr", file=sys.stderr)
-    # sys.exit()
+    qInstallMessageHandler(qtMessageHandler)
+    # qInfo('important text')
 
     if '-d' in sys.argv:
         example_comics_dir = hdd_comics
@@ -411,7 +421,9 @@ if __name__ == "__main__":
 
     app = QApplication(sys.argv)
     window = MainWindow()
+    window.setUnifiedTitleAndToolBarOnMac(True) # Dont think this does anything on Win?? Also no toolbar
     app.aboutToQuit.connect(window.quitApplicationHandler)
+    # TODO: There are specific methods when app is suspended/about to exit, should test those
 
     window.show()
     logger.info("Application show")

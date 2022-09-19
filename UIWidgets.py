@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
+from dds_utils import parseSearchString, SearchExp
+
 class TransparentScrollBar(QScrollBar):
 
     scrollBarCSS = """
@@ -77,7 +79,11 @@ class TransparentScrollBar(QScrollBar):
 
 # FIXME: Moving this for cleanup, finish testing
 class IndexSearchWidget(QWidget):
-    "N"
+    """
+    The search widget for searching readables in a library, shelf or etc.
+    It mimics the Ctrl+F finder of visual studio code.
+    Up to the parent to position it.
+    """
     propFmt:QTextCharFormat = None
     objFmt:QTextCharFormat = None
     compareFmt:QTextCharFormat = None
@@ -86,27 +92,27 @@ class IndexSearchWidget(QWidget):
 
     def setCharFormats(logger:logging.Logger):
         "Set class formats"
-        ReadableLibrary.propFmt = QTextCharFormat()
-        ReadableLibrary.propFmt.setForeground(QBrush(QColor('orange')))
+        IndexSearchWidget.propFmt = QTextCharFormat()
+        IndexSearchWidget.propFmt.setForeground(QBrush(QColor('orange')))
 
-        ReadableLibrary.objFmt = QTextCharFormat()
-        ReadableLibrary.objFmt.setForeground(QBrush(QColor('darkorange')))
+        IndexSearchWidget.objFmt = QTextCharFormat()
+        IndexSearchWidget.objFmt.setForeground(QBrush(QColor('darkorange')))
         
-        ReadableLibrary.compareFmt = QTextCharFormat()
-        ReadableLibrary.compareFmt.setForeground(QBrush(QColor('lightblue')))
+        IndexSearchWidget.compareFmt = QTextCharFormat()
+        IndexSearchWidget.compareFmt.setForeground(QBrush(QColor('lightblue')))
 
-        ReadableLibrary.valueFmt = QTextCharFormat()
-        ReadableLibrary.valueFmt.setForeground(QBrush(QColor('teal')))
+        IndexSearchWidget.valueFmt = QTextCharFormat()
+        IndexSearchWidget.valueFmt.setForeground(QBrush(QColor('teal')))
 
-        ReadableLibrary.operatorFmt = QTextCharFormat()
-        ReadableLibrary.operatorFmt.setForeground(QBrush(QColor('white')))
+        IndexSearchWidget.operatorFmt = QTextCharFormat()
+        IndexSearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
 
         logger.info("Set char formats for syntax")
 
-    def stuff():
+    def __init__(self):
         # Create and set search bar
-        self.searchWidget = QWidget(parent=self)
-        self.searchWidget.setLayout(QVBoxLayout())
+        # self.searchWidget = QWidget(parent=self)
+        self.setLayout(QVBoxLayout())
         self.searchTextEdit = QTextEdit()
 
         self.searchTextEdit.setPlaceholderText("Search...")
@@ -114,14 +120,14 @@ class IndexSearchWidget(QWidget):
         self.searchTextEdit.setCursorWidth(2)
         self.searchTextEdit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         height = self.searchTextEdit.fontMetrics().height()
-        # self.searchTextEdit
+        
         self.searchTextEdit.setFixedHeight(self.searchTextEdit.document().size().height()+3)
         # self.searchTextEdit.setMaximumHeight(30) # Use FontMetrics class for font sizes if necessary
         # TODO: Add X button
-        self.searchWidget.setStyleSheet('color: snow; background-color: rgba(20,20,20,70%); font-weight: 800; white-space: pre')
-        self.searchWidget.layout().addWidget(self.searchTextEdit)
-        self.searchWidget.setFixedWidth(250)
-        self.searchWidget.move(self.width()-self.searchWidget.width(), 0) # move this on resize
+        self.setStyleSheet('color: snow; background-color: rgba(20,20,20,70%); font-weight: 800; white-space: pre')
+        self.layout().addWidget(self.searchTextEdit)
+        self.setFixedWidth(250)
+        self.move(self.width()-self.width(), 0) # move this on resize
         
         self.searchTextEdit.setStyleSheet('color: lightgray; background-color: rgba(70,20,20,70%)')
         self.searchTextEdit.textChanged.connect(self.handleSearchTextStr)
@@ -164,10 +170,10 @@ class IndexSearchWidget(QWidget):
         propFmt.setForeground(QBrush(QColor('orange')))
         hint_pt = 0
         linkFmt = {
-            'obj': ReadableLibrary.operatorFmt,
-            'prop': ReadableLibrary.propFmt,
-            'value': ReadableLibrary.valueFmt,
-            'compareOp': ReadableLibrary.compareFmt
+            'obj': IndexSearchWidget.operatorFmt,
+            'prop': IndexSearchWidget.propFmt,
+            'value': IndexSearchWidget.valueFmt,
+            'compareOp': IndexSearchWidget.compareFmt
         }
 
         # self.logger.info(f'string text is {search_string}')
@@ -187,7 +193,7 @@ class IndexSearchWidget(QWidget):
                 textHint = textHintArr[hint_pt]
                 currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
                 currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-                currCursor.setCharFormat(ReadableLibrary.operatorFmt)
+                currCursor.setCharFormat(IndexSearchWidget.operatorFmt)
                 hint_pt += 1
         
         currCursor.setPosition(cursorPos, QTextCursor.MoveMode.MoveAnchor)

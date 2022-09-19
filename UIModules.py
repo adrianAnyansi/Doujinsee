@@ -20,7 +20,7 @@ from functools import reduce, partial
 from DatabaseModules import ComicFile, ComicReadable, DB_Manager
 from Scripting import QThreadSignals
 from UIWidgets import TransparentScrollBar
-from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, genRandomStr, parseSearchString
+from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, parseSearchString
 
 class ComicPanel (QFrame):
     """
@@ -176,6 +176,7 @@ class ComicPanel (QFrame):
 
         def run(self):
             self.readable.generateCoverThumbnail()
+            # fuzz(10)
             self.signals.loadedPage.emit(0)
             self.deleted = True
 
@@ -714,6 +715,8 @@ class ReadableLibrary(QScrollArea):
             self.placePanel(comicPanel)
             # self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
             QApplication.processEvents()
+
+        self.update()
 
     def outputThreads(self):
         "stuff"
