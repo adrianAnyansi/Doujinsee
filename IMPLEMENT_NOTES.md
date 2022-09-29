@@ -16,7 +16,7 @@ Library:  List of comics within a folder* or the whole database
 Shelf:    List of comics defined either by the user or a search function.
 Panel:    Viewable Tile with comic/volume details in a shelf/library
 
-Index:  Searchable property on a readable object
+Index:  Searchable & indexed property on a readable object
 
 # Search
 
@@ -90,13 +90,14 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 So the idea was to use Sublime's fuzzy matching to parse the titles, artists and tags. However its very likely I dont need it because for the most part, matching substrings is very good. The fuzzy matcher works for filenames/functions rather than titles, but I'd love to try something more suited for my use-case.
 
 Lets think some examples:
-Exotic Syndrome -> Exo, Extic, exotic synd, ex syd, ex snyd
-A Loving and Lewd Ox -> Ox, Lewd Ox, lwd ox, loving lewd ox
-The Lewd Pink Girl is for NTR as I Expected  -> Lewd NTR, Girl Lewd NTR, Pink Girl NTR
-Diary of a Vixen -> Vixen, Vixen Diary, Diary Vixen
-Welcome to the Demi-Human Medical Center -> Demi Human, Medical Demi-Human, Medical Human
 
-Yuriko-san no Ninkatsu Kiroku -> yuri, yukiko
+`Exotic Syndrome` -> `Exo, Extic, exotic synd, ex syd, ex snyd`
+`A Loving and Lewd Ox` -> `Ox, Lewd Ox, lwd ox, loving lewd ox`
+`The Lewd Pink Girl is for NTR as I Expected`  -> `Lewd NTR, Girl Lewd NTR, Pink Girl NTR`
+`Diary of a Vixen` -> `Vixen, Vixen Diary, Diary Vixen`
+`Welcome to the Demi-Human Medical Center` -> `Demi Human, Medical Demi-Human, Medical Human`
+
+`Yuriko-san no Ninkatsu Kiroku` -> `yuri, yukiko, ninja`
 
 So order shouldn't matter in checking then.
 For Japanese names, makes sense to emphasize same word letter matching over English words due to constant mispelling
@@ -104,9 +105,9 @@ For Japanese names, makes sense to emphasize same word letter matching over Engl
 As recommended by ForrestTheWoods in https://www.forrestthewoods.com/blog/reverse_engineering_sublime_texts_fuzzy_match/
 
     Score starts at 0
-    Matched letter: +0 points
-    Unmatched letter: -1 point
-    Consecutive match bonus: +5 points
+    Matched letter: +0 points - Letter in input was in output
+    Unmatched letter: -1 point - Letter was not found in output
+    Consecutive match bonus: +5 points - Multiple 
     Separator bonus: +10 points
     Camel case bonus: +10 points
     Unmatched leading letter: -3 points (max: -9)
@@ -115,6 +116,85 @@ Some thoughts:
     Separator bonus is huge, ignore camel case
     Consective match should be improved but per word for Japanese mispelling
     Trying to best match per word is better than letter -> word comparisons
+
+The way 'forrestthewoods' recursive methods works is generated the best positive match sequential letters. This works for small letters like his example: rrg, rtf, rag -> “Ragnaros the Firelord”. 
+However I more want to match words as close as possible without letter order. I expect to write full words* if mispelled or missing letters, so an edited subtring would be best. 
+
+I think my algorithm will be more like "match word to word as much as possible", try to maximize word comparisons.
+
+----
+
+I've been stuck on this for a few days so lets do it properly.
+I need a fuzzy search scorer and stuff. Here are my requirements.
+
+Words must match in any order. words must match even if joined or separated
+`word break` = `break word`
+`wordbreak` = `word break` & `break word`
+
+Do not allow letters to substitute for different words.
+For example:
+  `Lunge` should not match `strange and lame` - well it can but the score will be worse
+  but it should priortize the word bonus
+
+Do not double up the same letter obviously 
+
+Scoring
+Matched Letter      +3
+Matched Leading Letter +6
+Unmatched Letter    -1
+<!-- Unmatched Leading Letter -3 -->
+Adjacency letter bonus +4
+Word match bonus +10
+
+Ok system works, but has massive downside cause random access causes combinatory explosion. (I should have expected this imo). What I want is a sort of score checker that can hopefully try and figure out what to prioritize without checking every single option.
+
+Word restriction forces a lot of narrowing of the problem space.
+However it doesnt work with the `wordbreak` -> `word break` example, and it has to span a word or break that rule.
+
+Maybe a better idea is, given an ordered list, how can I maximize the value without brute forcing? It becomes this problem of 
+1) Ok where's the best independent index for this letter
+2) Ok whats the most adjacency bonus I can get with the given letters
+
+----
+Day 3 of thinking about this.
+I think the method of "maximizing the value" can work if I look at the possible positions the letters can be in. Since adjacency bonus is better than leading bonus, I can eliminate positions that cannot get that bonus and work backwards to see what we lose for going for obvious wins. Then I can evaluate best possible positions by saying- "ok what do we lose if we use a letter here."
+But this is still assuming every letter is individual and that's not what I want. The location of words should be important
+
+So the idea Im working on is, take a starting letter as its unlikely for me to get that wrong. Determine if the next letter is close-by, giving a score for it. Then I can transverse only when score is high and quit out when I don't find matches.
+(Funny enough this is basically the same algorithm as the original fuzzy search basically modified)
+
+----
+Havent even tested the word version, however I have to now sort the stuff and avoid overlaps. The algorithm sucks to write so let me outline it.
+
+First, sort each word match from highest to lowest, add a (0, []) at the end.
+Then based on the score, sort the combinations based on highest possible score to lowest possible score. This is like combinatory but with sorting. There's a way to do this by picking the next lowest change in order, but I'm not gonna do that. I'm gonna save the highest success and loop through everything.
+
+----
+28.09
+So this might be my last main thoughts on the issue, I got something that's extremely performant and what did you know, 417K recursive calls means you have an error in there somewhere. IIRC the errors were:
+
+1) Everytime a letter was out of index range, instead of skipping it would return a recursive skip result. Initially this would overwrite a previous FOUND value so when I corrected it to append, I realized that it caused MANY recursive duplications of skipped letter checks. This was around 3.5s but removing it from the central loop was around 0.5s also
+
+2) By using list comprehension and trying to push the first letter to be handled by the recursive function, I added another bug. The list comprehension made N calls to recurse, then the internal recursion would then loop through all instances of the start letter and begin calling those (in range) which wasnt substantial but did add up. Was about 0.5s
+
+That plus refactoring brought a worst case scenario down to 0.066s for 40 strings which is pretty decent. Correction, it takes 0.009s to do that. Its that good.
+
+There's more optimization I can do with the combinations and caching similar results* but I don't think it will be necessary. Being able to search 1000 strings in 0.1s was the goal and since this has multiple worst case scenarios Im happy to move on. 
+ALSO I found out the fuzzy matcher I was comparing myself to was using the naive version that doesn't compare every possibility to find the best match so I'm upset about chasing that dream obviously.
+
+Some future things to look at before I make it public:
+- Binary representation: Im sure if the whole matchList was treated like an iterable / generator I can do overlap comparisons faster and indexing will be same time complexity.
+- Word based scoring system will reduce how much gets looked at per scoring phase. Could be a x2 or x3 speed up. Also more accurate for scoring additions
+- Combinations doesnt not break currently if combination did not overlap since I didnt order the combination scores. Shouldn't be a huge speedup.
+- Caching. So If I do 'no no no' as the query, each no is evaluated separately. I can cache intermediate substrings so even something like 'no note' can reuse the same 'no' portion. Knowing what letters have been visited on what words (maybe letters linked via graph) could cut down search area.
+  Also caching the query_str breakdown, not gonna do too much tbf. But caching the word list breakdown will save a lot of iterating when doing future fuzzyChecks.
+  
+- Not relying on first letter so much. Need a different paradigm that can pick up slight mispellings and handle a word broken across multiple words.
+- Might change the limit ranges to not include center
+
+Still some bugs with combinations I gotta check out properly, Might be a score issue, might be merge tuple issue, could be anything.
+Yeah its a score issue
+Need to make an object thats just the positive scoring for this test (that doesn't fix the sorting/addition issue completely)
 
 
 ## Index
@@ -155,13 +235,11 @@ Indexes are generated/retrieved on the ComicReadable
 When ComicReadable is added to library, indexes are updated
 
 FLOW-MODIFY
-ComicReadable indexes get saved to buffer before edit
+ComicReadable indexes get saved to buffer before edit lock is removed
 When modify complete, 
-  - generate removed indexes
+  - calc the diff
+  - remove indexes and handle
   - retrieve new indexes
-
-
-
 
 
 # Features 

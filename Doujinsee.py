@@ -15,6 +15,7 @@ from os import scandir, DirEntry
 from typing import List, Set, Tuple
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
+from UIWidgets import IndexSearchWidget, IndexSuggestionWidget
 
 from dds_utils import File_Formats, getFileExtension, parseDoujinshiFileName, AppTiming
 from UIModules import ComicPanel, ComicReader, ReadableLibrary
@@ -48,7 +49,7 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("Doujinsee")
         self.setMinimumSize(1280, 800)
-
+        
         # Variables
         ComicPanel.MAIN_WINDOW_REF = self
         self.DB_Manager = DB_Manager
@@ -98,8 +99,13 @@ class MainWindow(QMainWindow):
         self.widgetBidget = QWidget()
         self.widgetBidget.setStyleSheet("background-color: lightblue")
         self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Thingy')
-        self.widgetBidget.setLayout(QVBoxLayout())
-        self.widgetBidget.layout().addWidget(QLabel('Hi'))
+        self.centerTabWidget.setCurrentIndex(1)
+        # self.widgetBidget.setLayout()
+        qwidget = QLabel('Hi', parent=self.widgetBidget)
+        indexsearchWidget = IndexSearchWidget(parent=self.widgetBidget)
+        indexsearchWidget.move(0,30)
+        isw = IndexSuggestionWidget(parent=self.widgetBidget)
+        isw.move(0, 60)
 
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread
@@ -110,10 +116,10 @@ class MainWindow(QMainWindow):
 
         # Right collapsable sidebar
         # TODO: Add details bar in a drawer here
+        # TODO: Gonna move this to a UI class 
 
         # Lower status bar
         self.statusBar().setSizeGripEnabled(False)
-        # self.statusBar().setLayout(QHBoxLayout())
         self.statusBarLabel = QLabel("Status Bar")
         self.statusBarLabel2nd = QLabel("Status Bar 2")
         self.statusBar().addPermanentWidget(self.statusBarLabel, 0)
@@ -274,10 +280,6 @@ class MainWindow(QMainWindow):
         # self.logger.debug(f"{self.DB_Manager.bookByArtist}")
 
 
-    # =========================================================================================
-    # ====================== GUI HANDLERS ========================
-    # =========================================================================================
-
     # def keyPressEvent(self, event:QKeyEvent):
     #     "Handle key press events"
 
@@ -288,6 +290,11 @@ class MainWindow(QMainWindow):
     #     elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
     #         if event.key() == Qt.Key.Key_Tab:
     #             self.cycleTabs()
+
+
+
+    # ====================== GUI HANDLERS ========================
+
 
     def openComicFile(self, comicReadable:ComicReadable, switchTab=False):
         "Open this comic in a new tab"
@@ -373,6 +380,10 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
         'msg': message
     }
 
+    # Override this "warning"
+    if message == 'libpng warning: iCCP: known incorrect sRGB profile':
+        logLevel = logging.DEBUG
+
     logging.getLogger(f'{context.category}').log(logLevel, message)
 
 if __name__ == "__main__":
@@ -411,6 +422,7 @@ if __name__ == "__main__":
 
     logger = logging.getLogger(__name__)
 
+    # stack_lines = traceback.format_stack() # TODO: Show stack trace to add in debugging
     qInstallMessageHandler(qtMessageHandler)
     # qInfo('important text')
 

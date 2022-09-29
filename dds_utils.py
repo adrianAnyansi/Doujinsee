@@ -1,6 +1,7 @@
 from enum import Enum
+import itertools
 from string import ascii_letters
-from typing import Iterable, Tuple, List, Union
+from typing import Iterable, Tuple, List, Union, Dict
 import logging, time
 from pathlib import Path
 from random import randint
@@ -418,22 +419,466 @@ def parseSearchString(search_string:str) -> Tuple[Tuple[SearchExp], List[List[Un
 
 
 
-def fuzzyMatcher(input_str:str, matchList:List[str], retLen=None) -> List[str]:
-    "This takes a string, returns a sorted list of matches based on a score"
+def fuzzyMatchRecursive(input_str:str, input_pt:int, query_str:str, query_pt:int,
+    srcMatches, matches, nextMatch) -> int:
+    "Implemented from ForrestTheWoods version"
 
-    retHeap = [] # Sorted return list
+    score = 0
+    if query_pt >= len(query_str) or input_pt >= len(input_str):
+        return [False, score]
     
-    for string in matchList:
+    recursiveMatch = False
+    bestRecursiveMatches = []
+    bestRecursiveScore = 0
+    firstMatch = True
+
+    while (query_pt < len(query_str) and input_pt < len(input_str)):
+        if (query_str[query_pt].lower() == input_str[input_pt].lower()):
+            if (firstMatch and srcMatches):
+                matches = [*srcMatches]
+                firstMatch = False
+            
+            recursiveMatches = []
+            matched, rescursiveScore = fuzzyMatchRecursive(input_str, input_pt+1, query_str, query_pt,
+                matches, recursiveMatches, nextMatch)
+
+            if matched:
+                if recursiveMatch or rescursiveScore > bestRecursiveScore:
+                    bestRecursiveMatches = [*recursiveMatches]
+                    bestRecursiveScore = rescursiveScore
+                recursiveMatch = True
+        
+            nextMatch += 1
+            matches[nextMatch] = input_pt
+            query_pt += 1
+        input_pt += 1
+        
+    
+    # Parser time
+    matched = query_pt == len(query_str)
+
+    if matched:
+        score = 100
+
+        penalty = min(-5 * matches[0], -15)
+        score += penalty
+
+        unmatched = len(query_str) - nextMatch
+        score += unmatched * 5
+
+
+
+
+
+class FuzzyMatch(object):
+
+    SEPARATOR = set([' ', '-', '_', '|']) # NOTE: Apparently theres an algo thats faster for this?
+
+    class Scoring():
+        LETTER_MATCH = 3            # default
+        LEAD_LETTER_MATCH = 6       # first letter of word
+        FIRST_LETTER_MATCH = 5      # first letter (all). 
+        LETTER_UNMATCH = -1         # unmatched letter
+        ADJACENCY_LETTER_MATCH = 4  # previous letter matched
+        WORD_MATCH = 10             # entire word match
+
+        MAX_WORST_SCORE = -9999     # Placeholder for comparisons
+
+    def fuzzyMatcher(ptrn_str:str, target_str:str) -> int:
+        """
+        This takes a ptrn_str, will return score based on how well target_str matches
+        See Scoring for the scoring breakdown
+        """
+        
+        queryLetterFreq:Dict[str, int] = {}
+        queryLetterLoc:Dict[str, List] = {}
+        inputLetterFreq:Dict[str, int] = {}
+
+        for lt in ptrn_str:
+            if lt in FuzzyMatch.SEPARATOR:
+                continue
+            lt = lt.lower()
+            inputLetterFreq.setdefault(lt, 0)
+            inputLetterFreq[lt] += 1
+
+        for idx, lt in enumerate(target_str):
+            if lt in FuzzyMatch.SEPARATOR:
+                continue
+            lt = lt.lower()
+            queryLetterFreq.setdefault(lt, 0)
+            queryLetterFreq[lt] += 1
+            queryLetterLoc.setdefault(lt, [])
+            queryLetterLoc[lt].append(idx)
+
+        # Build base number
+        baseScore = 0
+        ltMatchList:List[int] = [False,] * len(target_str)
+        compLtComb:List = []
+        for lt in inputLetterFreq:
+            if lt in queryLetterFreq: # Letter must be in query
+                if inputLetterFreq[lt] >= queryLetterFreq[lt]:
+                    # input string covers all occurances, add to baseScore
+                    for idx in queryLetterLoc[lt]:
+                        ltMatchList[idx] = True
+                else:   # Consider all possibilities
+                    compLtComb.append((queryLetterLoc[lt], inputLetterFreq[lt]))
+                    # tuple pick (N from locs [...])
+        
+        # have to do every possibility via recursion
+        print(f"max recursion is {compLtComb}")
+        # finalScore, finalMatch = FuzzyMatch.scoreFuzzyString(target_str=target_str, targetList=ltMatchList)
+        finalScore, finalMatch = FuzzyMatch.recursiveScoreString(target_str=target_str,
+            ltMatchList=ltMatchList, ltCombList=compLtComb)
+
+        return (finalScore, finalMatch)
+
+    def fuzzyMatcherWordRestricted(ptrn_str:str, target_str:str) -> int:
+        """
+        This takes a ptrn_str, will return score based on how well target_str matches
+        See Scoring for the scoring breakdown
+        """
+        
+        queryLetterLoc:Dict[str, List] = {}
+
+        for idx, lt in enumerate(target_str):
+            if lt in FuzzyMatch.SEPARATOR:
+                continue
+            lt = lt.lower()
+            queryLetterLoc.setdefault(lt, [])
+            queryLetterLoc[lt].append(idx)
+
+        # Break pattern str into separate words
+        wordList = []
+        currWord = []
+        for idx, lt in enumerate(ptrn_str):
+            if lt in FuzzyMatch.SEPARATOR:
+                if currWord:
+                    wordList.append(currWord)
+                    currWord = []
+                continue
+            lt = lt.lower()
+            currWord.append(lt)
+        if currWord:
+            wordList.append(currWord)
+
+        # Attempt to find a best score for all starts
+        worstMatchTuple = (False,)*len(target_str)
+        worstScore = FuzzyMatch.scoreFuzzyString(target_str, worstMatchTuple)
+        worstResult = (worstScore, worstMatchTuple)
+
+        wordResult = []
+        for wordArr in wordList: # thinking about doing the same thing but for last letter?
+            first_lt = wordArr[0]
+            if first_lt in queryLetterLoc:
+                fuzzyScoreResult:List[Tuple(int, Tuple[bool])] = []
+                # NOTE: Calc max score from first letter separately for each
+                for firstlt_loc in queryLetterLoc[first_lt]:
+                    fltMatchTuple = tuple([idx==firstlt_loc for idx in range(len(target_str))])
+                    
+                    fuzzyScoreResult.append(
+                        FuzzyMatch.rSubWordScore(target_str, queryLetterLoc, 
+                        ltMatchTuple=fltMatchTuple, 
+                        anchor_idx=firstlt_loc, word=wordArr, lt_idx=1)
+                    )
+
+                fuzzyScoreResult.sort(key=lambda wordScoreTuple: wordScoreTuple[0], reverse=True)
+                fuzzyScoreResult.append(worstResult)
+                wordResult.append(fuzzyScoreResult)
+
+        if not wordResult: # return worst score if matches
+            return worstResult
+        elif len(wordResult) <= 1: # If only one word, return best result
+            return wordResult[0][0]
+        
+
+        # FIXME: Scores are not additive, use partial string scoring to keep track of things faster
+        # Generate all possible combinations
+        allComb = [[]]
+        for wordScores in wordResult:
+            newComb = []
+            for scoreResultIdx in range(len(wordScores)):
+                for arr in allComb:
+                    newComb.append(arr[:]+[scoreResultIdx])
+            allComb = newComb
+
+        print(f"Generated {len(allComb)} combinations from word matches")
+        # Given the results, find the best without overlap
+
+        overlapSet = set() # Note -1 means that index wasn't considered
+        notOverlapSet = set()
+        highestResult = worstResult
+
+        for comb in allComb:
+            combResult = [wordResult[word_idx][comb_idx] for word_idx, comb_idx in enumerate(comb)]
+            possibleScore = sum([wordResult[0] for wordResult in combResult]) # FIXME: VERY BAD ASSUMPTION
+            if possibleScore <= highestResult[0]:
+                continue
+            # Now generate all possible 2 index combinations
+            all2Comb = FuzzyMatch.generate2Combinations(comb)
+            combSafe = True
+            for n2Comb in all2Comb:
+                matchIdxs = [word_idx for word_idx, match_idx in enumerate(n2Comb) if match_idx != -1] # get non -1 idxs
+
+                if n2Comb in overlapSet:
+                    combSafe = False
+                    break
+                elif n2Comb in notOverlapSet:
+                    continue
+                else: # test combination
+                    overlap = FuzzyMatch.testMatchListOverlap(
+                        combResult[matchIdxs[0]][1],
+                        combResult[matchIdxs[1]][1])
+                    if overlap:
+                        overlapSet.add(tuple(n2Comb))
+                        combSafe = False
+                    else:
+                        notOverlapSet.add(tuple(n2Comb))
+            
+            if combSafe: # If every 2comb was successful, update highest
+                mergedTuples = FuzzyMatch.mergeMatchTuples([cresult[1] for cresult in combResult])
+                highestResult = (possibleScore, mergedTuples)
+        
+        return highestResult
+    
+    def rSubWordScore(target_str:str, queryLetterLoc:Dict[str, List[int]], ltMatchTuple:Tuple[bool], anchor_idx:int, word:List[str], lt_idx:int) -> Tuple[int, List[bool]]:
+        """
+        Given that the first letter has been chosen, based on the anchor
+        match a letter close to that location and 
+        """
+
+        MAX_BACKLOOK = -3
+
+        if lt_idx >= len(word):
+            return (FuzzyMatch.scoreFuzzyString(target_str, ltMatchTuple), ltMatchTuple)
+
+        next_lt = word[lt_idx]
+        
+        # resultRef = []
+        retResult = (-9999, None)
+        low_range  = max(-1*lt_idx + anchor_idx, MAX_BACKLOOK+anchor_idx) # NOTE: Don't want to match letters backwards
+        high_range =  lt_idx+1 + anchor_idx # NOTE: Clamping doesn't matter
+
+        for n_lt_loc in queryLetterLoc.get(next_lt, []):
+            
+            if n_lt_loc >= low_range and n_lt_loc <= high_range:
+                nQueryLtLoc:Dict[str, List[bool]] = queryLetterLoc.copy() # shallow copy
+                nQueryLtLoc[next_lt] = [loc for loc in nQueryLtLoc[next_lt] if loc != n_lt_loc] # duplicate & remove el
+
+                nltMatchList = list(ltMatchTuple)
+                nltMatchList[n_lt_loc] = True
+                rcResult = FuzzyMatch.rSubWordScore(
+                    target_str, nQueryLtLoc, tuple(nltMatchList), anchor_idx, word, lt_idx+1)
+                if retResult[0] < rcResult[0]:
+                    retResult = rcResult
+
+            elif n_lt_loc > high_range: # Since this is linear, I can early out
+                break
+                
+        if not retResult[1]: # If the matches were not in range, list is empty
+            # Or if no letters existed
+            # Otherwise matched chars will always score better than unmatched
+            return FuzzyMatch.rSubWordScore(
+                target_str, queryLetterLoc, ltMatchTuple, anchor_idx, word, lt_idx+1)
+        else:
+            return retResult
+        
+        # maxRef = resultRef[0]
+        # for i in range(1, len(resultRef)):
+        #     if resultRef[i][0] > maxRef[0]:
+        #         maxRef = resultRef[0]
+
+        # return maxRef # returns Tuple(score, matchList)
+            
+
+    def recursiveScoreString(target_str:str, ltMatchList:Tuple, ltCombList:List[Tuple[int, int]]) -> Tuple[int, Tuple[bool]]:
+        "Score strings and return highest recursive value"
+
+        if not ltCombList: # empty
+            return (FuzzyMatch.scoreFuzzyString(target_str, ltMatchList), ltMatchList)
+        
+        for matchLtComb in ltCombList:
+            allLtComb = itertools.combinations(matchLtComb[0], matchLtComb[1]) # generate all combinations
+            combResult = [] # score reference
+            for lt_comb in allLtComb:
+                nMatchList = ltMatchList[:] # TODO: clone list better? Separate from baseList?
+                for lt_idx in lt_comb:
+                    nMatchList[lt_idx] = True
+                nCombList = ltCombList[1:] # pop off used combination
+                combResult.append(FuzzyMatch.recursiveScoreString(target_str, nMatchList, nCombList))
+                # Returns Tuple(score, matchList)
+
+            # NOTE: I do not return duplicates, they dont matter
+            maxRef = combResult[0] # Determine the max result
+            for idx in range(1, len(combResult)):
+                if combResult[idx][0] > maxRef[0]:
+                    maxRef = combResult[idx]
+
+            return maxRef # Returns Tuple(score, matchList)
+
+    def scorePartialFuzzyString(target_str:str, ltMatchList:Tuple, idx:int) -> int:
+        "Given a single index, discover the score differential if it is made true"
+        
+        if target_str[idx] in FuzzyMatch.SEPARATOR:
+            return 0
+
         score = 0
-        letterMatch = [None] * len(string)
+        score -= FuzzyMatch.Scoring.LETTER_UNMATCH
+        # Determine single char score
+        if idx == 0:
+            score += FuzzyMatch.Scoring.FIRST_LETTER_MATCH
 
-        for idx, lt in enumerate(input_str):
-            # search for lt in string
-            pass
+        separatorBefore = idx == 0 or target_str[idx-1] in FuzzyMatch.SEPARATOR
+        if separatorBefore:
+            score += FuzzyMatch.Scoring.LEAD_LETTER_MATCH
+        else:
+            score += FuzzyMatch.Scoring.LETTER_MATCH
+        
+        if idx > 0 and ltMatchList[idx-1]:
+            score += FuzzyMatch.Scoring.ADJACENCY_LETTER_MATCH
 
-        if string[0] != input_str[0]:
-            score -= 3
 
+        # Search both ways til separator
+        b_idx = idx-1
+        while b_idx >= 0:
+            if target_str[b_idx] in FuzzyMatch.SEPARATOR:
+                break
+            if not ltMatchList[b_idx]: # found unmatched letter before separator
+                return score
+            b_idx -= 1
+
+        a_idx = idx+1
+        while a_idx < len(target_str):
+            if target_str[a_idx] in FuzzyMatch.SEPARATOR:
+                break
+            if not ltMatchList[a_idx]:
+                return score
+            a_idx += 1
+
+        score += FuzzyMatch.Scoring.WORD_MATCH
+        return score
+
+    def scoreFuzzyString(target_str:str, targetMatchTuple:Tuple[bool]):
+        """
+        Given a string and boolean list, score the match
+        Its possible to have an update comparison but its an edge case and I need to 
+        expand around the letter anyway to confirm
+        """
+        separator = True # start of string
+        lastLetterMatch = False
+        matchedSinceSeparator = False
+        firstMatch = False
+
+        score = 0
+        
+        for idx, q_bool in enumerate(targetMatchTuple):
+            
+            if target_str[idx] in FuzzyMatch.SEPARATOR: # skip separators
+                if lastLetterMatch and matchedSinceSeparator:
+                    score += FuzzyMatch.Scoring.WORD_MATCH
+                
+                lastLetterMatch = False
+                matchedSinceSeparator = True
+                separator = True
+
+            elif q_bool == True: # match
+                if separator: # separator means beginning of word
+                    score += FuzzyMatch.Scoring.LEAD_LETTER_MATCH
+                else:
+                    score += FuzzyMatch.Scoring.LETTER_MATCH
+                
+                if lastLetterMatch:
+                    score += FuzzyMatch.Scoring.ADJACENCY_LETTER_MATCH
+
+                if idx == 0:
+                    score += FuzzyMatch.Scoring.FIRST_LETTER_MATCH
+                
+                lastLetterMatch = True
+                separator = False
+            else: # no-match
+                score += FuzzyMatch.Scoring.LETTER_UNMATCH
+                lastLetterMatch = False
+                matchedSinceSeparator = False
+                separator = False
+
+        # end of string, add word bonus
+        if lastLetterMatch and matchedSinceSeparator and not separator:
+            score += FuzzyMatch.Scoring.WORD_MATCH
+
+        return score
+
+    def wordGeneration(word:str, depth=1):
+        """
+        Some Levenshtein distance things I was testing
+        Generate all word variations that are depthNumber off the word
+        flags
+        Missing: remove N letters
+        Addition: add N letters
+        """
+
+        retDict = {i:set() for i in range(depth+1)}
+        retDict[0] = set([word])
+
+        for d_i in range(1, depth+1):
+            iterWords = retDict[d_i-1]
+            retDict[d_i] = set()
+            for word in iterWords:
+                lt_list = list(word)
+                for idx in range(len(lt_list)):
+                    org_lt = lt_list[idx]
+                    lt_list[idx] = chr(ord(org_lt) - 1)
+                    retDict[d_i].add(''.join(lt_list))
+                    lt_list[idx] = chr(ord(org_lt) + 1)
+                    retDict[d_i].add(''.join(lt_list))
+                    lt_list[idx] = ''
+                    retDict[d_i].add(''.join(lt_list))
+                    lt_list[idx] = org_lt
+
+        return retDict
+
+    def highlightLetter(text:str, matchList:List[bool]):
+        "Helper function to see what letters matched"
+        return ''.join([text[idx].upper() if matchList[idx] else text[idx].lower() 
+            for idx in range(len(text))])
+        
+    def generate2Combinations(indexIterable:List[int], nullValue=-1, level=0) -> List[Tuple]:
+        """
+        Generate all possible 2-index combinations replacing other indexes with the nullValue
+        """
+
+        if len(indexIterable) - level <= 2:
+            return [tuple(indexIterable)]
+        
+        combs = []
+        for idx in range(len(indexIterable)):
+            if indexIterable[idx] != nullValue:
+                nlist = indexIterable[:]
+                nlist[idx] = nullValue
+                combs.extend(FuzzyMatch.generate2Combinations(nlist, nullValue, level+1))
+        return combs
+
+    def testMatchListOverlap(ltMatchListA:List[bool], ltMatchListB:List[bool]) -> bool:
+        "Test letter overlap, return true if overlap exists"
+
+        if len(ltMatchListA) != len(ltMatchListB):
+            raise IndexError("Match List are not of same length")
+
+        for lt_idx in range(min(len(ltMatchListA), len(ltMatchListB))):
+            if ltMatchListA[lt_idx] and ltMatchListB[lt_idx]:
+                return True
+        
+        return False
+
+    def mergeMatchTuples(tupleList:List[Tuple[bool]]):
+
+        # TODO: Check all lists are same size
+        finalList = [False] * len(tupleList[0])
+        for idx in range(len(tupleList[0])):
+            bool_value = False
+            for matchTuple in tupleList:
+                bool_value |= matchTuple[idx]
+            finalList[idx] = bool_value
+
+        return tuple(finalList)
 
 class AppTiming(object):
     def __init__(self):
@@ -598,5 +1043,4 @@ def fuzz(maxSecs=2):
 
 def genRandomStr(stringlen=1):
     "Generate random ascii string length"
-    
     return ''.join([ ascii_letters[randint(0,len(ascii_letters)-1)] for x in range(stringlen) ])

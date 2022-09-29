@@ -5,6 +5,7 @@ import logging
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
+from typing import Optional, List, Dict, Tuple
 
 from dds_utils import parseSearchString, SearchExp
 
@@ -76,6 +77,42 @@ class TransparentScrollBar(QScrollBar):
             self.hoverFade.setDirection(QAbstractAnimation.Direction.Backward)
             self.hoverFade.start()
 
+class IndexSuggestionWidget(QListWidget):
+    """
+    This widget is a pop-up that appears below search/indexEditor with a list of possible suggestions
+    When Enter/Tab is pressed, and event is emitted with the selection and the popup is closed.
+    """
+
+    listObjSelected = pyqtSignal(str)
+    # Might change this to be a manager that controls both the position of the suggestion box
+    # and also handle events/keypresses related to this.
+
+    # TODO: Don't understand ... notation here, seems like an any object
+    def __init__(self, parent: Optional['QWidget'] = ..., startList:List[str]=None) -> None:
+        super().__init__(parent)
+
+        for obj_num in range(20):
+            self.addItem(QListWidgetItem(f'obj {obj_num}'))
+
+        self.item(2).setHidden(True)
+        # self.setFixedHeight(100)
+        
+        # Object has an internal list of strings to suggest. 
+
+    def showSuggestion(self, text_str:str) -> None:
+        self.show()
+        # filter the current list 
+    
+    def keyPressEvent(self, e: QKeyEvent) -> None:
+
+        if e.key == Qt.Key.Key_Enter or e.key == Qt.Key.Key_Return:
+            text = self.currentItem().text
+            self.listObjSelected.emit(text)
+            self.setHidden(True) # hide the thing
+
+        # TODO: Implement list wrap on up/down
+        else:
+            return super().keyPressEvent(e)
 
 # FIXME: Moving this for cleanup, finish testing
 class IndexSearchWidget(QWidget):
@@ -109,9 +146,12 @@ class IndexSearchWidget(QWidget):
 
         logger.info("Set char formats for syntax")
 
-    def __init__(self):
+    def __init__(self, parent:Optional[QWidget]=...):
         # Create and set search bar
+        super().__init__(parent=parent)
         # self.searchWidget = QWidget(parent=self)
+        self.logger = logging.getLogger('IndexSearchWidget')
+        IndexSearchWidget.setCharFormats(self.logger)
         self.setLayout(QVBoxLayout())
         self.searchTextEdit = QTextEdit()
 
@@ -134,26 +174,6 @@ class IndexSearchWidget(QWidget):
         self.searchTextEdit.cursorPositionChanged.connect(self.handleCursorPosChange)
         self.searchTextEdit.superKeyPressEvent = self.searchTextEdit.keyPressEvent
         self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
-
-        # self.searchList:QWidget = QWidget(parent=self.searchWidget)
-        # self.searchList.setLayout(QVBoxLayout())
-        # self.searchList.layout().setSpacing(0)
-        # self.searchList.layout().setContentsMargins(0,0,0,0)
-
-              # for obj in range(6):
-        #     qlabel = QLabel(f"obj {obj}")
-        #     # qlabel.setContentsMargins(0,0,0,0)
-        #     # qlabel.setMargin(0)
-        #     # qlabel.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.MinimumExpanding)
-        #     # self.logger.info(f"{qlabel.contentsRect()} {qlabel.size()}")
-        #     self.searchList.layout().addWidget(qlabel)
-
-        # # self.searchList.setStyleSheet('color: snow; background: purple; border-color: red;\
-        # #     padding-bottom:0px; padding-top:0px; margin-top: 0px; margin-bottom: 0px')
-        # self.searchList.move(10,30)
-        # self.searchList.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        # self.searchList.setMinimumHeight(150)
-        # self.searchList.layout().setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
 
     def highlightSearchString(self, search_string:str):
         "Highlight search string by encasing html within text"
@@ -211,8 +231,9 @@ class IndexSearchWidget(QWidget):
         self.highlightSearchString(text_str)
 
     def handleCursorPosChange(self):
-        """Handle text suggestions and etc when cursor position gets changed
-        Note this happens before textChange
+        """
+        Handle text suggestions and etc when cursor position gets changed
+        NOTE: this happens before textChange
         """
         # self.logger.info('cursor pos got changed')
         pass
@@ -227,6 +248,7 @@ class IndexSearchWidget(QWidget):
 
         # self.logger.info(f'key {keyEvent.key()}')
         if keyEvent.key() == Qt.Key.Key_Return:
+            # TODO: Emit event to do things
             # self.logger.info('ignoring enter press')
             pass
         else:

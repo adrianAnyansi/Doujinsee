@@ -301,10 +301,103 @@ class UtilsMethodTest(unittest.TestCase):
         
         # HOW TO DO COMIC COMPARISONS AAAAAA
         
+    def test_12_fuzzyMatch(self):
+        "Testing the fuzzy match"
+        
+        # booldict = [True, False]
+
+        # NOTE: Binary testing
+        # Binary version ended up being slower due to multiple number conversions
+        # Also lining up binary and inverting/masking it gave me more trouble
+        # If I rewrite the matchList to use binary it may be faster, it will certainly making copying easier
+        # But its a lot of work and I don't need the perf right now
+
+        # for i in range(10000):
+        #     wordLen = randint(0,40)
+        #     testOverlapA = [booldict[randint(0,1)] for n in range(wordLen)]
+        #     testOverlapB =  [booldict[randint(0,1)] for n in range(wordLen)]
+        #     a = FuzzyMatch.testMatchListOverlap(testOverlapA, testOverlapB)
+
+
+        # Testing partial score
+
+        randomStr = 'this is a string'
+        ltMatchList = [False]*len(randomStr)
+
+        # baseScore = FuzzyMatch.scoreFuzzyString(randomStr, ltMatchList)
+
+        # for idx in range(len(ltMatchList)):
+        #     partialScore = FuzzyMatch.scorePartialFuzzyString(randomStr, ltMatchList, idx)
+            
+        #     ltMatchList[idx] = True
+        #     combScore = FuzzyMatch.scoreFuzzyString(randomStr, ltMatchList)
+        #     ltMatchList[idx] = False
+        #     self.assertEqual(partialScore+baseScore, combScore)
+
+        def rScoreProof(target_str:str, ltMatchList:List[bool]):
+
+            nScore = FuzzyMatch.scoreFuzzyString(target_str, ltMatchList)
+            
+            for idx, b_val in enumerate(ltMatchList):
+                if not b_val:
+                    n_matchList = ltMatchList[:]
+                    n_matchList[idx] = True
+                    trueScore = rScoreProof(target_str, n_matchList)
+                    partialScore = FuzzyMatch.scorePartialFuzzyString(target_str, ltMatchList, idx)
+
+                    self.assertEqual(trueScore, nScore+partialScore)
+
+            return nScore
+        
+        # rScoreProof(randomStr, ltMatchList)
+
+    def test_13_fuzzyMatchPerformance(self):
+        "Test actual fuzzy match instead of just utilities"
+
+        testList = [
+            "Hinako Ikusei Nisshi2 ~Hinako no Kako to Genzai~ Hinako Rearing Log 2 - Hinako's Past and Present",
+            "Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan",
+            "Beyond Rubies",
+            "Black Community Service",
+            "Sarah's No Nut November",
+            "The Invitation",
+            "The Invitation ch.2",
+            "Medical Drunkard",
+            "A Certain Brewery's Secret Service",
+            "Answer Checking",
+            "Onegai! Baito-kun   Please! Part-timer-kun",
+            "UUUU",
+            "Bisko-san no Hakkou Nyuukyo-duke. - Kankourei 5 -   Bismarck's Fermented Pickle Docking - KanColle 5",
+            "Nightmare Buster",
+            "A School Committee For Indiscipline Chapter 1",
+            "Patchouli Defeated - After",
+            "Captured Cattle",
+            "Kami-sama ni Negaigoto  God, Please grant my Wish!",
+            "Fureaenakereba Shinu Shikanee!! If I Can't Touch You, I'll Just Die!!",
+            "Mesuniku Seitai Kikan Hassei Kiroku",
+            "Omoitattara Chichijitsu",
+            "Lina's No Nut November"
+        ]
+        testquery = 'drunk nurse'
+        testquery2 = 'no nut november'
+        testquery3 = 'no no no yes'
+
+
+        # score, matchList = FuzzyMatch.fuzzyMatcherWordRestricted(testquery2, testList[0])
+        # print(f"WScore: {score}, query: {testquery2}, matchStr: {FuzzyMatch.highlightLetter(testList[0], matchList)}")
+
+        def testFuzzyMatch(query_str:str, targetList:List[str]):
+            testWordAll:Tuple[int, List, str] = [(*FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent), sent) for sent in testList]
+            for score, matchList, sent in testWordAll:
+                print(f"Score: {score}, query: {query_str}, matchStr: {FuzzyMatch.highlightLetter(sent, matchList)}")
+        
+        testFuzzyMatch(testquery, testList)
+        testFuzzyMatch(testquery2, testList)
+        testFuzzyMatch(testquery3, testList)
 
 
 class FakeComicFile(ComicFile):
-
+    "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"
     dirList = [f'{n:0=2}.png' for n in range(20)]
     imgList = []
 
@@ -323,4 +416,4 @@ class FakeComicFile(ComicFile):
         return qimg
 
 if __name__ == '__main__':
-    unittest.main()
+    unittest.main(module="testSuite")
