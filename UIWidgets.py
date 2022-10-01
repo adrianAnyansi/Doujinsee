@@ -310,7 +310,7 @@ class IndexSearchWidget(QWidget):
 
         self.suggestWidget:IndexSuggestionWidget = suggestWidget
         self.optionList = optionList
-        self.suggestionSignal.connect(self.suggestWidget.filterOptionList)
+        # self.suggestionSignal.connect(self.suggestWidget.filterOptionList)
         
     def focusWidgetEvent(self, event):
         "Focus in via mouse. Refresh the suggestion box"
