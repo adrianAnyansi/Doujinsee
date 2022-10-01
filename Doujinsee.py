@@ -1,10 +1,14 @@
-from PyQt6.QtWidgets import QApplication, QWidget, QMainWindow, \
-    QPushButton, QGraphicsItem, QLabel, QDockWidget, QMenu, QGridLayout, \
-    QVBoxLayout, QTabWidget, QScrollArea, QSizePolicy, QFrame, QStyle, QHBoxLayout
-        
-from PyQt6.QtGui import QImage, QPixmap, QAction, QIcon, QKeyEvent, QResizeEvent, QKeySequence
-from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QObject, QThread, QRunnable, \
-        QThreadPool, QMessageLogger, qInstallMessageHandler, qInfo, QtMsgType, QMessageLogContext
+# from PyQt6.QtWidgets import QApplication, QWidget, QMainWindow, \
+#     QPushButton, QGraphicsItem, QLabel, QDockWidget, QMenu, QGridLayout, \
+#     QVBoxLayout, QTabWidget, QScrollArea, QSizePolicy, QFrame, QStyle, QHBoxLayout
+from PyQt6.QtWidgets import *
+
+# from PyQt6.QtGui import QImage, QPixmap, QAction, QIcon, QKeyEvent, QResizeEvent, QKeySequence
+from PyQt6.QtGui import *
+# from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QObject, QThread, QRunnable, \
+#         QThreadPool, QMessageLogger, qInstallMessageHandler, qInfo, QtMsgType, QMessageLogContext, \
+#             QTimer
+from PyQt6.QtCore import *
 
 import sys, time, logging
 
@@ -95,6 +99,8 @@ class MainWindow(QMainWindow):
         self.librarySAWidget:ReadableLibrary = ReadableLibrary()
         self.centerTabWidget.addTab(self.librarySAWidget, "Library")
 
+        # ------------------------------------------------------------
+
         # Generate tab for widget testing
         self.widgetBidget = QWidget()
         self.widgetBidget.setStyleSheet("background-color: lightblue")
@@ -104,9 +110,23 @@ class MainWindow(QMainWindow):
         qwidget = QLabel('Hi', parent=self.widgetBidget)
         indexsearchWidget = IndexSearchWidget(parent=self.widgetBidget)
         indexsearchWidget.move(0,30)
-        isw = IndexSuggestionWidget(parent=self.widgetBidget)
-        isw.move(0, 60)
+        self.isw = IndexSuggestionWidget(parent=self.widgetBidget)
+        self.isw.move(0, 60)
 
+        # ==========================================
+
+        def moveSuperISW(event:QMouseEvent):
+            # self.logger.info("Recieved mouse event")
+
+            mouse_pos = event.globalPosition()
+            parent_pos = self.mapFromGlobal(mouse_pos)
+            self.superISW.showAt(parent_pos)
+            
+        
+        self.superISW = IndexSuggestionWidget(parent=self)
+        # self.setMouseTracking(True)
+        self.mouseMoveEvent = moveSuperISW
+        
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread
         self.closeTabAction = QAction("Close")
@@ -114,7 +134,9 @@ class MainWindow(QMainWindow):
         self.closeTabAction.triggered.connect(self.closeTabHandler)
         self.centerTabWidget.addAction(self.closeTabAction)
 
+
         # Right collapsable sidebar
+        # ------------------------------------------------------------
         # TODO: Add details bar in a drawer here
         # TODO: Gonna move this to a UI class 
 
@@ -153,6 +175,10 @@ class MainWindow(QMainWindow):
         self.pageLoadThread.signals.loadedPage.connect(self.resolvePageLoad)
         QThreadPool.globalInstance().start(self.pageLoadThread) # start daemon thread
     
+    # ===========================================================================================
+    #           Slots and Callbacks
+    # ===========================================================================================
+
     def rootDatabaseLoadedSlot(self):
         """
         Slot/Callback when the root database has been loaded
@@ -177,15 +203,8 @@ class MainWindow(QMainWindow):
         self.timing.startWatch("comic_thumbnail_scheduler")
         self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
         self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
-        
 
-        # for comic in self.DB_Manager.comicObjList:
-        #     comicPanel:ComicPanel = ComicPanel(comic)
-        #     self.timing.startWatch('panelPlace')
-        #     comicPanel.showCoverImage()
-        #     self.librarySAWidget.placePanel(comicPanel)
-        #     self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
-        #     QApplication.processEvents()
+        self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
 
         self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")

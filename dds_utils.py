@@ -484,6 +484,60 @@ class FuzzyMatch(object):
 
         MAX_WORST_SCORE = -9999     # Placeholder for comparisons
 
+    class FuzzyResult(object):
+        """
+        The result of a fuzzyMatch, including score and matchList
+        Currently including target_str. You should already have access during scoring so it seems redundant
+        """
+
+        def __init__(self, ltMatchTuple:Tuple[bool], score:int=None) -> None:
+            # self.target_str = target_str
+            self.ltMatchTuple = ltMatchTuple
+            self.score = score
+            self.positiveScore = None
+
+        def calcScore(self, target_str:str) -> "FuzzyMatch.FuzzyResult":
+            "Return self"
+            self.score = FuzzyMatch.scoreFuzzyString(target_str, self.ltMatchTuple)
+            return self
+
+        def comprCheck(self, __o:object):
+            if not isinstance(__o, FuzzyMatch.FuzzyResult):
+                raise TypeError(f" '>' is not supported between instances of '{type(self)}' and '{type(__o)}'")
+            # if __o.target_str != self.target_str:
+            #     raise TypeError(f"Target strings do not match, {__o.target_str} != {self.target_str}")
+
+        def __eq__(self, __o: object) -> bool:
+            if not isinstance(__o, FuzzyMatch.FuzzyResult):
+                raise TypeError(f" '>' is not supported between instances of '{type(self)}' and '{type(__o)}'")
+            
+            # if __o.target_str == self.target_str and __o.ltMatchTuple == self.ltMatchTuple:
+            if __o.ltMatchTuple == self.ltMatchTuple:
+                if __o.score == None or self.score == None or __o.score == self.score and \
+                   __o.positiveScore == None or self.positiveScore == None or __o.positiveScore == self.positiveScore:
+                        return True
+            return False
+        
+        def __ge__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+            self.comprCheck(__o)
+            return self.score > __o.score
+
+        def __le__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+            self.comprCheck(__o)
+            return self.score < __o.score
+
+        def __lt__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+            self.comprCheck(__o)
+            return self.score <= __o.score
+
+        def __gt__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+            self.comprCheck(__o)
+            return self.score >= __o.score
+
+        # def __ne__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+        #     return not self.__eq__(__o)
+            
+
     def fuzzyMatcher(ptrn_str:str, target_str:str) -> int:
         """
         This takes a ptrn_str, will return score based on how well target_str matches
@@ -532,7 +586,34 @@ class FuzzyMatch(object):
 
         return (finalScore, finalMatch)
 
-    def fuzzyMatcherWordRestricted(ptrn_str:str, target_str:str) -> int:
+    def createLetterLocationRef(input_str:str) -> Dict[str, List]:
+        "From an input string, get the locations of all characters"
+        ltLoc:Dict[str, List] = {}
+        for idx, lt in enumerate(input_str):
+            if lt in FuzzyMatch.SEPARATOR:
+                continue
+            lt = lt.lower()
+            ltLoc.setdefault(lt, [])
+            ltLoc[lt].append(idx)
+
+        return ltLoc
+
+    def createWordList(input_str:str) -> List[List[str]]:
+        "From input string, break up word into list of characters by separator"
+
+        wordList:List[List[str]] = [[]] # Slice each letter
+
+        for idx, lt in enumerate(input_str):
+            if lt in FuzzyMatch.SEPARATOR:
+                if wordList[-1] != [] and idx != len(input_str)-1: # dont append if prev is empty or idx is end of word
+                    wordList.append([])
+                continue
+            wordList[-1].append(lt.lower())
+
+        # NOTE: Turn this into a nested Tuple?
+        return wordList
+
+    def fuzzyMatcherWordRestricted(ptrn_str:str, target_str:str) -> Tuple[int, Tuple[bool]]:
         """
         This takes a ptrn_str, will return score based on how well target_str matches
         See Scoring for the scoring breakdown
@@ -548,8 +629,8 @@ class FuzzyMatch(object):
             queryLetterLoc[lt].append(idx)
 
         # Break pattern str into separate words
-        wordList = []
-        currWord = []
+        wordList:List[str] = [] # Slice each letter
+        currWord:List[str] = []
         for idx, lt in enumerate(ptrn_str):
             if lt in FuzzyMatch.SEPARATOR:
                 if currWord:
@@ -561,9 +642,9 @@ class FuzzyMatch(object):
         if currWord:
             wordList.append(currWord)
 
-        # Attempt to find a best score for all starts
-        worstMatchTuple = (False,)*len(target_str)
-        worstScore = FuzzyMatch.scoreFuzzyString(target_str, worstMatchTuple)
+        # Start to find a worst score for all starts
+        worstMatchTuple:Tuple[bool] = (False,)*len(target_str)
+        worstScore:int = FuzzyMatch.scoreFuzzyString(target_str, worstMatchTuple)
         worstResult = (worstScore, worstMatchTuple)
 
         wordResult = []
@@ -601,7 +682,7 @@ class FuzzyMatch(object):
                     newComb.append(arr[:]+[scoreResultIdx])
             allComb = newComb
 
-        print(f"Generated {len(allComb)} combinations from word matches")
+        # print(f"Generated {len(allComb)} combinations from word matches")
         # Given the results, find the best without overlap
 
         overlapSet = set() # Note -1 means that index wasn't considered
@@ -643,7 +724,8 @@ class FuzzyMatch(object):
     def rSubWordScore(target_str:str, queryLetterLoc:Dict[str, List[int]], ltMatchTuple:Tuple[bool], anchor_idx:int, word:List[str], lt_idx:int) -> Tuple[int, List[bool]]:
         """
         Given that the first letter has been chosen, based on the anchor
-        match a letter close to that location and 
+        match a letter close to that location and continue til the end
+        recursively determining the best score based on each branch
         """
 
         MAX_BACKLOOK = -3
@@ -655,7 +737,7 @@ class FuzzyMatch(object):
         
         # resultRef = []
         retResult = (-9999, None)
-        low_range  = max(-1*lt_idx + anchor_idx, MAX_BACKLOOK+anchor_idx) # NOTE: Don't want to match letters backwards
+        low_range  = max(-1*lt_idx + anchor_idx, MAX_BACKLOOK+anchor_idx) # NOTE: Don't want to match too far backward
         high_range =  lt_idx+1 + anchor_idx # NOTE: Clamping doesn't matter
 
         for n_lt_loc in queryLetterLoc.get(next_lt, []):
@@ -681,13 +763,6 @@ class FuzzyMatch(object):
                 target_str, queryLetterLoc, ltMatchTuple, anchor_idx, word, lt_idx+1)
         else:
             return retResult
-        
-        # maxRef = resultRef[0]
-        # for i in range(1, len(resultRef)):
-        #     if resultRef[i][0] > maxRef[0]:
-        #         maxRef = resultRef[0]
-
-        # return maxRef # returns Tuple(score, matchList)
             
 
     def recursiveScoreString(target_str:str, ltMatchList:Tuple, ltCombList:List[Tuple[int, int]]) -> Tuple[int, Tuple[bool]]:

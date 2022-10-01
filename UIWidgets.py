@@ -1,13 +1,15 @@
 # UI Widgets
 
+from cgitb import html
 from enum import auto
+from fnmatch import translate
 import logging
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 from typing import Optional, List, Dict, Tuple
 
-from dds_utils import parseSearchString, SearchExp
+from dds_utils import FuzzyMatch, parseSearchString, SearchExp
 
 class TransparentScrollBar(QScrollBar):
 
@@ -87,21 +89,147 @@ class IndexSuggestionWidget(QListWidget):
     # Might change this to be a manager that controls both the position of the suggestion box
     # and also handle events/keypresses related to this.
 
-    # TODO: Don't understand ... notation here, seems like an any object
-    def __init__(self, parent: Optional['QWidget'] = ..., startList:List[str]=None) -> None:
+    bgColour = "#202020"
+    fontColour = "#DFDFDF"
+
+    class HTMLDelegate(QStyledItemDelegate):
+        
+        def __init__(self, parent = None) -> None:
+            super().__init__(parent)
+            self.doc = QTextDocument(self)
+
+        def paint(self, painter, option, index):
+            painter.save()
+            optionViewItem:QStyleOptionViewItem = QStyleOptionViewItem(option)
+            self.initStyleOption(optionViewItem, index)
+            self.doc.setHtml(optionViewItem.text)
+            optionViewItem.text = ""
+            style = QApplication.style() if optionViewItem.widget is None \
+                 else optionViewItem.widget.style()
+            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, optionViewItem, painter)
+
+            ctx = QAbstractTextDocumentLayout.PaintContext()
+            if option.state & QStyle.StateFlag.State_Selected:
+                ctx.palette.setColor(QPalette.ColorRole.Text, 
+                    option.palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.HighlightedText))
+            else:
+                ctx.palette.setColor(QPalette.ColorRole.Text, 
+                    option.palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Text))
+            
+            textRect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, optionViewItem, None)
+            if index.column() != 0:
+                textRect.adjust(5,0,0,0)
+            constant = 4
+            margin = (option.rect.height() - optionViewItem.fontMetrics.height()) // 2
+            margin = margin - constant
+            textRect.setTop(textRect.top() + margin)
+
+            painter.translate(textRect.topLeft())
+            painter.setClipRect(textRect.translated(-textRect.topLeft()))
+            self.doc.documentLayout().draw(painter, ctx)
+            painter.restore()
+
+        def sizeHint(self, option: 'QStyleOptionViewItem', index: QModelIndex) -> QSize:
+            return super().sizeHint(option, index)
+
+    # TODO: Don't understand ... notation here, seems like an any object, replaced with None
+    def __init__(self, parent: Optional['QWidget'] = None, optionList:List[str]=[]) -> None:
         super().__init__(parent)
 
-        for obj_num in range(20):
-            self.addItem(QListWidgetItem(f'obj {obj_num}'))
+        delegate = IndexSuggestionWidget.HTMLDelegate(self)
+        self.setItemDelegate(delegate)
+        self.setStyleSheet(f"background:{IndexSuggestionWidget.bgColour}; color: {IndexSuggestionWidget.fontColour}")
+        self.updateOptList(optionList)
 
-        self.item(2).setHidden(True)
-        # self.setFixedHeight(100)
+    def updateOptList(self, optionList:List[str]) -> None:
+        "Update the option list"
+
+        self.optionList = optionList
+        idx = 0
+
+        while self.count() < len(optionList):
+            self.addItem(QListWidgetItem(f'blank {self.count()}'))
+
+        for idx in range(self.count()):
+            if idx < len(optionList):
+                self.item(idx).setText(optionList[idx])
+                self.item(idx).setHidden(False)
+            else:
+                self.item(idx).setHidden(True)
+
+        query_str = 'drunk girl'
+        for i, text in enumerate(optionList):
+            score, ltMatchTuple = FuzzyMatch.fuzzyMatcherWordRestricted(query_str, text)
+            self.highlightItemText(self.item(i), text, ltMatchTuple)
+
+    def filterOptionList(self, query_str:str) -> None:
+        """
+        Given a string, parse with fuzzyMatch and sort
+        Gonna make a caching function to manage results
+        """
+
+        scoredResults = [FuzzyMatch.fuzzyMatcherWordRestricted(query_str, target_str) 
+            for target_str in self.optionList]
+        # NOTE: Im using dict ref cause Im lazy and I want results to be independent of string
+        quickItemRef = {scoredResults[i]:self.optionList[i] for i in range(len(scoredResults))}
+        scoredResults.sort(key=lambda sResult: sResult[0], reverse=True)
+
+        # TODO: Lower stuff should be hidden
+        for item_idx in range(len(scoredResults)):
+            sResult = scoredResults[item_idx]
+            self.highlightItemText(self.item(item_idx), quickItemRef[sResult], sResult)
+
+    def highlightItemText(self, itemWidget:QListWidgetItem, text_str:str, ltMatchTuple:Tuple[bool]):
+        """
+        Structure the html text based on tuple. Change text instead of trying to match last location
+        """
+
+        startSpan = '<span style="color:blue">'
+        endSpan = '</span>'
+        htmlArr = []
+
+        spanState = False
+        lastIdx = 0
+        for idx, b_val in enumerate(ltMatchTuple):
+            if not spanState and b_val:
+                htmlArr.append(text_str[lastIdx:idx])
+                spanState = True
+                lastIdx = idx
+            elif spanState and not b_val:
+                htmlArr.extend([startSpan, text_str[lastIdx:idx], endSpan])
+                spanState = False
+                lastIdx = idx
         
-        # Object has an internal list of strings to suggest. 
+        htmlArr.append(text_str[lastIdx:])
+
+        itemWidget.setText(''.join(htmlArr))
 
     def showSuggestion(self, text_str:str) -> None:
         self.show()
         # filter the current list 
+
+    def showAt(self, best_global_pos:QPoint, verticalOffset:int=0):
+        """
+        Attempt to show the box in the parent without overflow.
+        If it doesn't fit vertically, flip the thing upwards
+        The parent is assumed to be global/Main Window
+        """
+
+        parent_sz:QSize = self.parent().size()
+        self_sz:QSize = self.size()
+
+        rect = {'x':0, 'y':0, 'h':parent_sz.height() - self_sz.height(), 'w':parent_sz.width() - self_sz.width()}
+        point = {'x':best_global_pos.x(), 'y':best_global_pos.y()}
+
+        if point['x'] >= rect['w']:
+            point['x'] = rect['w']
+        
+        if point['y'] >= rect['h']:
+            point['y'] = rect['h'] - verticalOffset
+
+        self.show()
+        self.move(point['x'], point['y'])
+        
     
     def keyPressEvent(self, e: QKeyEvent) -> None:
 
@@ -127,6 +255,8 @@ class IndexSearchWidget(QWidget):
     valueFmt:QTextCharFormat = None
     operatorFmt:QTextCharFormat = None
 
+    suggestionSignal = pyqtSignal(str) # Set suggestion string 
+
     def setCharFormats(logger:logging.Logger):
         "Set class formats"
         IndexSearchWidget.propFmt = QTextCharFormat()
@@ -146,7 +276,7 @@ class IndexSearchWidget(QWidget):
 
         logger.info("Set char formats for syntax")
 
-    def __init__(self, parent:Optional[QWidget]=...):
+    def __init__(self, parent:Optional[QWidget]=None, suggestWidget:IndexSuggestionWidget=None, optionList:List[str]=[]):
         # Create and set search bar
         super().__init__(parent=parent)
         # self.searchWidget = QWidget(parent=self)
@@ -159,7 +289,7 @@ class IndexSearchWidget(QWidget):
         self.searchTextEdit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         self.searchTextEdit.setCursorWidth(2)
         self.searchTextEdit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        height = self.searchTextEdit.fontMetrics().height()
+        height = self.searchTextEdit.fontMetrics().boundingRect('Generic Text').height()
         
         self.searchTextEdit.setFixedHeight(self.searchTextEdit.document().size().height()+3)
         # self.searchTextEdit.setMaximumHeight(30) # Use FontMetrics class for font sizes if necessary
@@ -174,6 +304,19 @@ class IndexSearchWidget(QWidget):
         self.searchTextEdit.cursorPositionChanged.connect(self.handleCursorPosChange)
         self.searchTextEdit.superKeyPressEvent = self.searchTextEdit.keyPressEvent
         self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
+
+        self.searchTextEdit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.searchTextEdit.focusInEvent = self.focusWidgetEvent
+
+        self.suggestWidget:IndexSuggestionWidget = suggestWidget
+        self.optionList = optionList
+        self.suggestionSignal.connect(self.suggestWidget.filterOptionList)
+        
+    def focusWidgetEvent(self, event):
+        "Focus in via mouse. Refresh the suggestion box"
+
+        self.suggestWidget.hide()
+        self.suggestWidget.updateOptList(self.optionList)
 
     def highlightSearchString(self, search_string:str):
         "Highlight search string by encasing html within text"
