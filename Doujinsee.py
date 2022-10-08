@@ -101,31 +101,35 @@ class MainWindow(QMainWindow):
 
         # ------------------------------------------------------------
 
-        # Generate tab for widget testing
-        self.widgetBidget = QWidget()
-        self.widgetBidget.setStyleSheet("background-color: lightblue")
-        self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Thingy')
-        self.centerTabWidget.setCurrentIndex(1)
-        # self.widgetBidget.setLayout()
-        qwidget = QLabel('Hi', parent=self.widgetBidget)
-        indexsearchWidget = IndexSearchWidget(parent=self.widgetBidget)
-        indexsearchWidget.move(0,30)
-        self.isw = IndexSuggestionWidget(parent=self.widgetBidget)
-        self.isw.move(0, 60)
-
-        # ==========================================
-
+        
         def moveSuperISW(event:QMouseEvent):
             # self.logger.info("Recieved mouse event")
 
             mouse_pos = event.globalPosition()
-            parent_pos = self.mapFromGlobal(mouse_pos)
-            self.superISW.showAt(parent_pos)
+            # parent_pos = self.mapFromGlobal(mouse_pos)
+            self.superISW.showAt(mouse_pos)
             
         
         self.superISW = IndexSuggestionWidget(parent=self)
         # self.setMouseTracking(True)
-        self.mouseMoveEvent = moveSuperISW
+        # self.mouseMoveEvent = moveSuperISW
+
+        # Generate tab for widget testing
+        self.widgetBidget = QWidget()
+        self.widgetBidget.setStyleSheet("background-color: lightblue")
+        self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Thingy')
+        
+        # self.widgetBidget.setLayout()
+        qwidget = QLabel('Hi', parent=self.widgetBidget)
+        indexsearchWidget = IndexSearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, DB=self.DB_Manager)
+        indexsearchWidget.move(0,30)
+        self.isw = IndexSuggestionWidget(parent=self.widgetBidget)
+        self.isw.move(0, 160)
+
+        # self.centerTabWidget.setCurrentIndex(1)
+
+        # ==========================================
+
         
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread

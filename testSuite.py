@@ -304,49 +304,39 @@ class UtilsMethodTest(unittest.TestCase):
     def test_12_fuzzyMatch(self):
         "Testing the fuzzy match"
         
-        # booldict = [True, False]
-
         # NOTE: Binary testing
         # Binary version ended up being slower due to multiple number conversions
         # Also lining up binary and inverting/masking it gave me more trouble
         # If I rewrite the matchList to use binary it may be faster, it will certainly making copying easier
         # But its a lot of work and I don't need the perf right now
+        
+        booldict = [True, False]
 
-        # for i in range(10000):
-        #     wordLen = randint(0,40)
-        #     testOverlapA = [booldict[randint(0,1)] for n in range(wordLen)]
-        #     testOverlapB =  [booldict[randint(0,1)] for n in range(wordLen)]
-        #     a = FuzzyMatch.testMatchListOverlap(testOverlapA, testOverlapB)
+        for i in range(100):
+            # Funny enough, the listcompr does the most time by far
+            wordLen = randint(0,40)
+            testOverlapA = [booldict[randint(0,1)] for n in range(wordLen)]
+            testOverlapB =  [booldict[randint(0,1)] for n in range(wordLen)]
+            testBinA = FuzzyMatch.convertMatchListToBinary(testOverlapA)
+            testBinB = FuzzyMatch.convertMatchListToBinary(testOverlapB)
 
+            # NOTE: Binary is a x10 perf, but its not significant
+            # However the gains for mergeTuples and generate 2 combinations will be huge
+            boolTest = FuzzyMatch.testMatchListOverlap(testOverlapA, testOverlapB)
+            binTest =  FuzzyMatch.testBinOverlap(testBinA, testBinB)
+            self.assertEqual(boolTest, binTest)
 
-        # Testing partial score
-
-        randomStr = 'this is a string'
-        ltMatchList = [False]*len(randomStr)
-
-        # baseScore = FuzzyMatch.scoreFuzzyString(randomStr, ltMatchList)
-
-        # for idx in range(len(ltMatchList)):
-        #     partialScore = FuzzyMatch.scorePartialFuzzyString(randomStr, ltMatchList, idx)
-            
-        #     ltMatchList[idx] = True
-        #     combScore = FuzzyMatch.scoreFuzzyString(randomStr, ltMatchList)
-        #     ltMatchList[idx] = False
-        #     self.assertEqual(partialScore+baseScore, combScore)
-
+        # NOTE: Partial score has been deprecated for positive Score
+        # TODO: Hard to make a positive score tester but *shrug*
         def rScoreProof(target_str:str, ltMatchList:List[bool]):
-
             nScore = FuzzyMatch.scoreFuzzyString(target_str, ltMatchList)
-            
             for idx, b_val in enumerate(ltMatchList):
                 if not b_val:
                     n_matchList = ltMatchList[:]
                     n_matchList[idx] = True
                     trueScore = rScoreProof(target_str, n_matchList)
                     partialScore = FuzzyMatch.scorePartialFuzzyString(target_str, ltMatchList, idx)
-
                     self.assertEqual(trueScore, nScore+partialScore)
-
             return nScore
         
         # rScoreProof(randomStr, ltMatchList)
@@ -355,8 +345,6 @@ class UtilsMethodTest(unittest.TestCase):
         "Test actual fuzzy match instead of just utilities"
 
         testList = [
-            "Hinako Ikusei Nisshi2 ~Hinako no Kako to Genzai~ Hinako Rearing Log 2 - Hinako's Past and Present",
-            "Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan",
             "Beyond Rubies",
             "Black Community Service",
             "Sarah's No Nut November",
@@ -367,6 +355,8 @@ class UtilsMethodTest(unittest.TestCase):
             "Answer Checking",
             "Onegai! Baito-kun   Please! Part-timer-kun",
             "UUUU",
+            "Hinako Ikusei Nisshi2 ~Hinako no Kako to Genzai~ Hinako Rearing Log 2 - Hinako's Past and Present",
+            "Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan",
             "Bisko-san no Hakkou Nyuukyo-duke. - Kankourei 5 -   Bismarck's Fermented Pickle Docking - KanColle 5",
             "Nightmare Buster",
             "A School Committee For Indiscipline Chapter 1",
@@ -381,20 +371,23 @@ class UtilsMethodTest(unittest.TestCase):
         testquery = 'drunk nurse'
         testquery2 = 'no nut november'
         testquery3 = 'no no no yes'
+        testquery4 = 'n n n n n n'
+        testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z'
 
 
         # score, matchList = FuzzyMatch.fuzzyMatcherWordRestricted(testquery2, testList[0])
         # print(f"WScore: {score}, query: {testquery2}, matchStr: {FuzzyMatch.highlightLetter(testList[0], matchList)}")
 
         def testFuzzyMatch(query_str:str, targetList:List[str]):
-            testWordAll:Tuple[int, List, str] = [(*FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent), sent) for sent in testList]
-            for score, matchList, sent in testWordAll:
-                print(f"Score: {score}, query: {query_str}, matchStr: {FuzzyMatch.highlightLetter(sent, matchList)}")
+            testWordAll:Tuple[int, List, str] = [FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent) for sent in testList]
+            for fuzzyResult in testWordAll:
+                print(f"Score: {fuzzyResult.score}, query: {query_str}, matchStr: {FuzzyMatch.highlightLetter(fuzzyResult.target_str, fuzzyResult.ltMatchTuple)}")
         
         testFuzzyMatch(testquery, testList)
         testFuzzyMatch(testquery2, testList)
         testFuzzyMatch(testquery3, testList)
-
+        # testFuzzyMatch(testquery4, testList) # FIXME: This causes combinatory explosion. Need to handle this case
+        # testFuzzyMatch(testquery5, testList)
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"

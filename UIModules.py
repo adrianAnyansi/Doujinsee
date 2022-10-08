@@ -19,7 +19,7 @@ from functools import reduce, partial
 
 from DatabaseModules import ComicFile, ComicReadable, DB_Manager
 from Scripting import QThreadSignals
-from UIWidgets import TransparentScrollBar
+from UIWidgets import SettingsProperty, TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, parseSearchString
 
 class ComicPanel (QFrame):
@@ -630,9 +630,6 @@ class ReadableLibrary(QScrollArea):
         self.cellCount = 0
         self.columnCount = 5
         self.logger = logging.getLogger("ReadableLibrary")
-        
-        # if not ReadableLibrary.propFmt:
-        #     ReadableLibrary.setCharFormats(self.logger)
 
         # Generate home/library tab. TODO: Change to flow layout
         self.resizeEvent = self.libSAResizeHandler
@@ -664,6 +661,9 @@ class ReadableLibrary(QScrollArea):
         self.containerWidget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         # self.libContainerWidget.update()
         # self.libContainerWidget.repaint()
+
+        self.detailPane = DetailsPane(self)
+        self.detailPane.move(0,0)
 
     def libSAResizeHandler(self, resizeEvent:QResizeEvent):
         self.logger.debug(f"Resize event for SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
@@ -725,3 +725,127 @@ class ReadableLibrary(QScrollArea):
             self.debugTimer.stop()
             self.loadedPanels.emit()
             # self.logger.info(f"Library thread completed is {self.threadList}")
+
+class DetailsPane(QScrollArea):
+    """
+    A panel that's available for editing comic/volume data.
+    This shows up in both ComicReader & Library/Shelf objects and can edit the readable details object.
+    (this means that I must handle locks for editing the details urgh)
+    When opened, this shows a Settings page that the user can edit.
+    When the edit is saved, a signal is produced with the new information
+
+    DetailsPanel should be reusable
+    """
+
+    backgroundColor = '#613a99'
+    color = 'snow'
+
+    detailsChanged = pyqtSignal()
+
+    def __init__(self, parent:QWidget = None) -> None:
+        "Create DetailsPanel"
+        super().__init__(parent)
+
+        self.readable = None # readable to be edited
+        self.locked = True      # locked editing
+        self.logger = logging.getLogger("DetailsPane")
+
+        # scrollArea should match the height of the parent widget.
+        # absolute positioning is used
+
+        self.containerWidget = QWidget()
+        self.containerWidget.setLayout(QVBoxLayout())
+        self.setWidget(self.containerWidget)
+        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False))
+
+        # self.setFixedHeight(parent.size().height()) # resize function needed yay
+        self.containerWidget.resize(400, 600)
+        # self.containerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
+        self.resizeEvent = self.resizeHandler # override
+
+        self.containerWidget.setStyleSheet(f"""
+            background: {DetailsPane.backgroundColor};
+            color: {DetailsPane.color};
+            """
+        )
+
+        # Add editable fields within the container widget.
+
+        # I need variables to tie text -> properties
+        self.titleGB = QGroupBox("Titles")
+        self.titleGB.setLayout(QVBoxLayout())
+        mainLayout = QVBoxLayout()
+        # for i in range(30):
+        #     mainLayout.setStretch(i, 1)
+        
+        self.title = QLineEdit('Title:')
+        self.titleGB.layout().addWidget(QLabel("Title:"))
+        self.titleGB.layout().addWidget(self.title)
+
+        
+        self.jpnTitle = QLineEdit('JpnTitle:')
+        self.titleGB.layout().addWidget(QLabel("JpnTitle:"))
+        self.titleGB.layout().addWidget(self.jpnTitle)
+
+        # Index textbox with suggestionboxes*
+        self.authorGB = QGroupBox("Authors")
+        self.authorGB.setLayout(QVBoxLayout())
+
+        self.authorGB.layout().addWidget(QLabel('Artists:'))
+        self.artistTB = QLineEdit('Artists:')
+        self.authorGB.layout().addWidget(self.artistTB)
+
+        self.authorGB.layout().addWidget(QLabel('Groups:'))
+        self.groupsTB = QLineEdit('Groups:')
+        self.authorGB.layout().addWidget(self.groupsTB)
+
+        self.authorGB.layout().addWidget(QLabel('Tags:'))
+        self.tagsTB = QLineEdit('Tags:')
+        self.authorGB.layout().addWidget(self.tagsTB)
+
+        self.createDateTB = QLineEdit('CreateDate:')
+
+        self.newTitle = SettingsProperty(title='Title', desc='Readable title', type=None, value='title here')
+        
+
+        # horizElem = [self.titleGB,self.authorGB, self.createDateTB]
+        horizElem = [ QLabel("Title:"), self.title, QLabel("JpnTitle:"), self.jpnTitle, 
+            QLabel("Artists:"), self.artistTB, QLabel("Groups:"), 
+            self.groupsTB, self.tagsTB, self.createDateTB]
+
+        for elem in horizElem:
+            elem:QWidget
+            elem.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            
+            # self.logger.info(f"elem is {elem.sizeHint()}")
+            # elem.setStyleSheet(f"background-color: red;")
+            self.containerWidget.layout().addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
+            
+        self.containerWidget.layout().addWidget(self.newTitle)
+        self.containerWidget.layout().addWidget(SettingsProperty('abcdefghijklmnopqrstuvwxyz', 'abcdefghijklmnopqrstuvwxyz', None, None))
+        # TODO: Set minimum size to height of parent
+        self.containerWidget.layout().addStretch(1)
+        # horizElem[-1].setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        # mainLayout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        # self.containerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        
+        # self.containerWidget.layout().setContentsMargins(0,0,0,0)
+
+    def displayReadable(self, readable:ComicReadable):
+        """
+        Show this detailPane. Set readable to internal thing 
+        """
+        
+        self.readable = readable
+        self.title.setText(self.readable.details.title)
+        self.jpnTitle.setText(self.readable.details.jpnTitle)
+
+        self.artistTB.setText(self.readable.details.artists.strList)
+        self.groupsTB.setText(self.readable.details.groups.strList)
+        self.tagsTB.setText(self.readable.details.tags.strList)
+
+    def resizeHandler(self, resizeEvent:QResizeEvent):
+        # self.logger.info(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
+        # Send resize to lib container widget
+        self.resize(300, 500)
+        # self.containerWidget.resize(300, resizeEvent.size().height())

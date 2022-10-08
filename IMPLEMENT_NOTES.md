@@ -87,58 +87,15 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 
 
 ## Fuzzy Match
-So the idea was to use Sublime's fuzzy matching to parse the titles, artists and tags. However its very likely I dont need it because for the most part, matching substrings is very good. The fuzzy matcher works for filenames/functions rather than titles, but I'd love to try something more suited for my use-case.
 
-Lets think some examples:
+Current fuzzy match attempts to find the best match per query word without overlapping. Inspired by forrestthewoods implementation but with several tweaks.
 
-`Exotic Syndrome` -> `Exo, Extic, exotic synd, ex syd, ex snyd`
-`A Loving and Lewd Ox` -> `Ox, Lewd Ox, lwd ox, loving lewd ox`
-`The Lewd Pink Girl is for NTR as I Expected`  -> `Lewd NTR, Girl Lewd NTR, Pink Girl NTR`
-`Diary of a Vixen` -> `Vixen, Vixen Diary, Diary Vixen`
-`Welcome to the Demi-Human Medical Center` -> `Demi Human, Medical Demi-Human, Medical Human`
+Some flaws:
+Because it starts to search from the beginning of the word as an anchor, it does not best match a case like: `wordbreak` = `break word`. It will only match word, and maybe break if its close enough to the anchor.
 
-`Yuriko-san no Ninkatsu Kiroku` -> `yuri, yukiko, ninja`
+It will sometimes prioritize small words over larger ones: i.e matching and/was/or over other matches. Might swap the word match bonus to account of this.
 
-So order shouldn't matter in checking then.
-For Japanese names, makes sense to emphasize same word letter matching over English words due to constant mispelling
-
-As recommended by ForrestTheWoods in https://www.forrestthewoods.com/blog/reverse_engineering_sublime_texts_fuzzy_match/
-
-    Score starts at 0
-    Matched letter: +0 points - Letter in input was in output
-    Unmatched letter: -1 point - Letter was not found in output
-    Consecutive match bonus: +5 points - Multiple 
-    Separator bonus: +10 points
-    Camel case bonus: +10 points
-    Unmatched leading letter: -3 points (max: -9)
-
-Some thoughts:
-    Separator bonus is huge, ignore camel case
-    Consective match should be improved but per word for Japanese mispelling
-    Trying to best match per word is better than letter -> word comparisons
-
-The way 'forrestthewoods' recursive methods works is generated the best positive match sequential letters. This works for small letters like his example: rrg, rtf, rag -> “Ragnaros the Firelord”. 
-However I more want to match words as close as possible without letter order. I expect to write full words* if mispelled or missing letters, so an edited subtring would be best. 
-
-I think my algorithm will be more like "match word to word as much as possible", try to maximize word comparisons.
-
-----
-
-I've been stuck on this for a few days so lets do it properly.
-I need a fuzzy search scorer and stuff. Here are my requirements.
-
-Words must match in any order. words must match even if joined or separated
-`word break` = `break word`
-`wordbreak` = `word break` & `break word`
-
-Do not allow letters to substitute for different words.
-For example:
-  `Lunge` should not match `strange and lame` - well it can but the score will be worse
-  but it should priortize the word bonus
-
-Do not double up the same letter obviously 
-
-Scoring
+Scoring:
 Matched Letter      +3
 Matched Leading Letter +6
 Unmatched Letter    -1
@@ -146,56 +103,37 @@ Unmatched Letter    -1
 Adjacency letter bonus +4
 Word match bonus +10
 
-Ok system works, but has massive downside cause random access causes combinatory explosion. (I should have expected this imo). What I want is a sort of score checker that can hopefully try and figure out what to prioritize without checking every single option.
-
-Word restriction forces a lot of narrowing of the problem space.
-However it doesnt work with the `wordbreak` -> `word break` example, and it has to span a word or break that rule.
-
-Maybe a better idea is, given an ordered list, how can I maximize the value without brute forcing? It becomes this problem of 
-1) Ok where's the best independent index for this letter
-2) Ok whats the most adjacency bonus I can get with the given letters
-
+Some hard implementation notes
 ----
-Day 3 of thinking about this.
-I think the method of "maximizing the value" can work if I look at the possible positions the letters can be in. Since adjacency bonus is better than leading bonus, I can eliminate positions that cannot get that bonus and work backwards to see what we lose for going for obvious wins. Then I can evaluate best possible positions by saying- "ok what do we lose if we use a letter here."
-But this is still assuming every letter is individual and that's not what I want. The location of words should be important
+System breaks query_str into list/array of words of letters
+Breaks target/search into letter -> idx map.
+Using the start of the letter as the anchor, it searches locally for the best recursive match and returns that.
+Then it combines the possible word matches and picks the highest score that has no overlap.
+Currently on my machine it takes around 0.030s for ~20 titles with 4 queries. Dunno if its better than the recursive JS one but its great so far.
 
-So the idea Im working on is, take a starting letter as its unlikely for me to get that wrong. Determine if the next letter is close-by, giving a score for it. Then I can transverse only when score is high and quit out when I don't find matches.
-(Funny enough this is basically the same algorithm as the original fuzzy search basically modified)
 
-----
-Havent even tested the word version, however I have to now sort the stuff and avoid overlaps. The algorithm sucks to write so let me outline it.
+Optimizations
+---- 
+- Binary representation: Treating the matchStrs as binary should speed up a lot. Recursive updates become int-copy+addition instead of list duplication, overlap becomes a single bitwise-and, I expect maybe 30-40% increase. But need to write a class to handle all that.
 
-First, sort each word match from highest to lowest, add a (0, []) at the end.
-Then based on the score, sort the combinations based on highest possible score to lowest possible score. This is like combinatory but with sorting. There's a way to do this by picking the next lowest change in order, but I'm not gonna do that. I'm gonna save the highest success and loop through everything.
+- Word based scoring system will reduce how much gets looked at the edges of the recursive breadth search. Could be 10-20%+
 
-----
-28.09
-So this might be my last main thoughts on the issue, I got something that's extremely performant and what did you know, 417K recursive calls means you have an error in there somewhere. IIRC the errors were:
+- Combinations currently generate every possible N combination, then from that generate every 2 combination (if score is higher) which is a lot of memory+time. Currently testing a generator that will heap sort the combinations in order. Will still have to do 2combination but I could do a nested-for instead.
 
-1) Everytime a letter was out of index range, instead of skipping it would return a recursive skip result. Initially this would overwrite a previous FOUND value so when I corrected it to append, I realized that it caused MANY recursive duplications of skipped letter checks. This was around 3.5s but removing it from the central loop was around 0.5s also
-
-2) By using list comprehension and trying to push the first letter to be handled by the recursive function, I added another bug. The list comprehension made N calls to recurse, then the internal recursion would then loop through all instances of the start letter and begin calling those (in range) which wasnt substantial but did add up. Was about 0.5s
-
-That plus refactoring brought a worst case scenario down to 0.066s for 40 strings which is pretty decent. Correction, it takes 0.009s to do that. Its that good.
-
-There's more optimization I can do with the combinations and caching similar results* but I don't think it will be necessary. Being able to search 1000 strings in 0.1s was the goal and since this has multiple worst case scenarios Im happy to move on. 
-ALSO I found out the fuzzy matcher I was comparing myself to was using the naive version that doesn't compare every possibility to find the best match so I'm upset about chasing that dream obviously.
-
-Some future things to look at before I make it public:
-- Binary representation: Im sure if the whole matchList was treated like an iterable / generator I can do overlap comparisons faster and indexing will be same time complexity.
-- Word based scoring system will reduce how much gets looked at per scoring phase. Could be a x2 or x3 speed up. Also more accurate for scoring additions
-- Combinations doesnt not break currently if combination did not overlap since I didnt order the combination scores. Shouldn't be a huge speedup.
-- Caching. So If I do 'no no no' as the query, each no is evaluated separately. I can cache intermediate substrings so even something like 'no note' can reuse the same 'no' portion. Knowing what letters have been visited on what words (maybe letters linked via graph) could cut down search area.
-  Also caching the query_str breakdown, not gonna do too much tbf. But caching the word list breakdown will save a lot of iterating when doing future fuzzyChecks.
+- Caching. Current worst case is multiple 1 letter words which gets evaluated separately. Naive caching on the recursive-word will get rid of duplicates, but I believe the combination gains are the issue.
+  - Also caching the target_str breakdown, hard to measure the gain of this but when doing multiple searches from library then its useful.
   
 - Not relying on first letter so much. Need a different paradigm that can pick up slight mispellings and handle a word broken across multiple words.
+
 - Might change the limit ranges to not include center
 
-Still some bugs with combinations I gotta check out properly, Might be a score issue, might be merge tuple issue, could be anything.
-Yeah its a score issue
-Need to make an object thats just the positive scoring for this test (that doesn't fix the sorting/addition issue completely)
 
+02/10/22
+Notes: Gains can be made from 
+from 0.222 fuzzyWordRestricted
+0.0566 mergeMatchTuples, binary will make this 1 operation, would eliminate this but changing tuple to int is very complicated, might make an object
+0.0517 generate2Combinations making a generator will make this much much faster and less memory, I would guess perhaps x2 or x3
+0.0517 scoring the fuzzyString with a retrictive positive format will make this faster by x2
 
 ## Index
 Here IndexTerm is any word that can be indexed aka artist/tag/group
@@ -241,6 +179,44 @@ When modify complete,
   - remove indexes and handle
   - retrieve new indexes
 
+
+### IndexSuggestion
+
+Suggestion box for getting index values into text boxes. Trying to understand how I want this to work by writing notes.
+ISW must be 
+1) reuseable: I can create widgets per textbox but this is better. Also it means that the widget shows ontop of everything* can be set to the parent of the textbox.
+2) generic: should work for adding any index in any situation
+3) flexible: it must be easy to setup the suggest box. All functions must be controlled by the text box signals and handled by generic isw signals. That means the logic is controlled by the textbox alone.
+
+So it can work like this:
+Textbox -> 
+  - filterUpdate signal - update list of options based on the new text & ordered optionList
+  - optionMove signal - key inputs to scroll the option list.
+  - select signal - key input to choose the input
+
+So with this, the filter update option needs to have variables stored in the textbox. 
+So Im thinking of making a fuzzyCompiler option to keep track of the 
+ltLocation objs & wordBreak obj later
+and maybe the letter transverse cache obj too
+
+I think its best to recreate the list everytime since the letters visually need to be redone by resetting text. (If I can store the highlight text separately, might swap the item idx around.)
+
+ISW ->
+  - selected - send signal to textbox to add text/etc (so the connect must be used only when the textbox is focused)
+Hm I kinda cant think of anything else, most likely I'd fiddle with some focus stuff
+
+### Search Types
+
+- General Search: This contains the artist, title & tag indexes combined. However when the text is entered, should it care which index?
+
+  Ok artist doesn't matter. There's near zero overlap
+  - Case 1: I type something in a title which is also a tag: like boob. Honestly this case is so small I can't even find another option.
+  - Case 2: I want to type a title/tag/artist but I don't want to double click and pick which one. In that case, without the title:<query> format, it should just search everything. 
+  Here's the thing: writing that search is basically the searchbox lol. I deliberately made a compressed search syntax for this reason. So... general is all indexes, searchbox can do what it wants.
+
+  Finally I can do general as long as search is not a valid searchExp, so I can literally put everything into 1 class. So yeah, :clap:
+
+- Searchbox: This is the shelf format, full syntax SQL stuff. Suggestions should be based on the specific property during the value part.
 
 # Features 
 

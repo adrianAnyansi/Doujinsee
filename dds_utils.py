@@ -1,10 +1,12 @@
 from enum import Enum
+import heapq
 import itertools
 from string import ascii_letters
-from typing import Iterable, Tuple, List, Union, Dict
+from typing import Iterable, Tuple, List, Union, Dict, Any
 import logging, time
 from pathlib import Path
 from random import randint
+from heapq import *
 
 utilLogger = logging.getLogger(__name__)
 
@@ -490,15 +492,20 @@ class FuzzyMatch(object):
         Currently including target_str. You should already have access during scoring so it seems redundant
         """
 
-        def __init__(self, ltMatchTuple:Tuple[bool], score:int=None) -> None:
-            # self.target_str = target_str
+        def __init__(self, target_str:str, ltMatchTuple:Tuple[bool]) -> None:
+            self.target_str = target_str
             self.ltMatchTuple = ltMatchTuple
-            self.score = score
+            self.score = None
             self.positiveScore = None
 
-        def calcScore(self, target_str:str) -> "FuzzyMatch.FuzzyResult":
+        def calcScore(self) -> "FuzzyMatch.FuzzyResult":
             "Return self"
-            self.score = FuzzyMatch.scoreFuzzyString(target_str, self.ltMatchTuple)
+            self.score = FuzzyMatch.scoreFuzzyString(self.target_str, self.ltMatchTuple)
+            return self
+
+        def calcPositiveScore(self) -> "FuzzyMatch.FuzzyResult":
+            "Calculate positive score only and Return self"
+            self.positiveScore = FuzzyMatch.scoreFuzzyString(self.target_str, self.ltMatchTuple, positiveOnly=True)
             return self
 
         def comprCheck(self, __o:object):
@@ -533,6 +540,12 @@ class FuzzyMatch(object):
         def __gt__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
             self.comprCheck(__o)
             return self.score >= __o.score
+
+        def FromTuple(tuplePair:Tuple[int, Tuple[bool]], target_str:str):
+
+            n_fmr = FuzzyMatch.FuzzyResult(target_str, ltMatchTuple=tuplePair[1])
+            n_fmr.score = tuplePair[0]
+            return n_fmr
 
         # def __ne__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
         #     return not self.__eq__(__o)
@@ -644,17 +657,18 @@ class FuzzyMatch(object):
 
         # Start to find a worst score for all starts
         worstMatchTuple:Tuple[bool] = (False,)*len(target_str)
-        worstScore:int = FuzzyMatch.scoreFuzzyString(target_str, worstMatchTuple)
-        worstResult = (worstScore, worstMatchTuple)
+        worstScore:int = FuzzyMatch.scoreFuzzyString(target_str, worstMatchTuple, positiveOnly=True)
+        worstResult:Tuple[int, Tuple[bool]] = (worstScore, worstMatchTuple)
+        # worstResult.positiveScore = 0
 
-        wordResult = []
+        wordResult:List[List[Tuple[int, Tuple[bool]]]] = []
         for wordArr in wordList: # thinking about doing the same thing but for last letter?
             first_lt = wordArr[0]
             if first_lt in queryLetterLoc:
-                fuzzyScoreResult:List[Tuple(int, Tuple[bool])] = []
+                fuzzyScoreResult:List[Tuple[int, Tuple[bool]]] = []
                 # NOTE: Calc max score from first letter separately for each
                 for firstlt_loc in queryLetterLoc[first_lt]:
-                    fltMatchTuple = tuple([idx==firstlt_loc for idx in range(len(target_str))])
+                    fltMatchTuple:Tuple = tuple([idx==firstlt_loc for idx in range(len(target_str))])
                     
                     fuzzyScoreResult.append(
                         FuzzyMatch.rSubWordScore(target_str, queryLetterLoc, 
@@ -662,18 +676,24 @@ class FuzzyMatch(object):
                         anchor_idx=firstlt_loc, word=wordArr, lt_idx=1)
                     )
 
-                fuzzyScoreResult.sort(key=lambda wordScoreTuple: wordScoreTuple[0], reverse=True)
+                # TODO: Sort using a heap? Probably not
+                fuzzyScoreResult.sort(key=lambda wordScoreResult: wordScoreResult[0], reverse=True)
                 fuzzyScoreResult.append(worstResult)
                 wordResult.append(fuzzyScoreResult)
 
-        if not wordResult: # return worst score if matches
-            return worstResult
+        if not wordResult: # return worst score if empty
+            return FuzzyMatch.FuzzyResult(target_str, worstMatchTuple).calcScore()
         elif len(wordResult) <= 1: # If only one word, return best result
-            return wordResult[0][0]
+            return FuzzyMatch.FuzzyResult(target_str, wordResult[0][0][1]).calcScore()
         
-
-        # FIXME: Scores are not additive, use partial string scoring to keep track of things faster
+        
         # Generate all possible combinations
+        # TODO: Maybe move this to recursive function
+        # print(f"this many pre-combs {len(wordResult)} and {[len(wordScores) for wordScores in wordResult]}")
+        
+        # TODO: Using breadth-first search, making a generator that moves from highest to lowest value in order
+        # Because of order, I can memomize each result and add the next largest negative value to it
+
         allComb = [[]]
         for wordScores in wordResult:
             newComb = []
@@ -689,9 +709,11 @@ class FuzzyMatch(object):
         notOverlapSet = set()
         highestResult = worstResult
 
+        # TODO: Could be a better algorithm for determining combination overlaps
+        # Using the comb sort algo, would not require 2comb
         for comb in allComb:
-            combResult = [wordResult[word_idx][comb_idx] for word_idx, comb_idx in enumerate(comb)]
-            possibleScore = sum([wordResult[0] for wordResult in combResult]) # FIXME: VERY BAD ASSUMPTION
+            combResult:List[Tuple[int, Tuple[bool]]] = [wordResult[word_idx][comb_idx] for word_idx, comb_idx in enumerate(comb)]
+            possibleScore:int = sum([wordResult[0] for wordResult in combResult]) 
             if possibleScore <= highestResult[0]:
                 continue
             # Now generate all possible 2 index combinations
@@ -706,22 +728,29 @@ class FuzzyMatch(object):
                 elif n2Comb in notOverlapSet:
                     continue
                 else: # test combination
+                    # NOTE: Did not provide performance benefit
+                    # perfect_overlap = combResult[matchIdxs[0]][1] == combResult[matchIdxs[1]][1]
+                    # if perfect_overlap:
+                    #     overlapSet.add(n2Comb)
+                    #     combSafe = False
+                    #     continue
+
                     overlap = FuzzyMatch.testMatchListOverlap(
                         combResult[matchIdxs[0]][1],
                         combResult[matchIdxs[1]][1])
                     if overlap:
-                        overlapSet.add(tuple(n2Comb))
+                        overlapSet.add(n2Comb)
                         combSafe = False
                     else:
-                        notOverlapSet.add(tuple(n2Comb))
+                        notOverlapSet.add(n2Comb)
             
             if combSafe: # If every 2comb was successful, update highest
                 mergedTuples = FuzzyMatch.mergeMatchTuples([cresult[1] for cresult in combResult])
                 highestResult = (possibleScore, mergedTuples)
         
-        return highestResult
+        return FuzzyMatch.FuzzyResult(target_str, highestResult[1]).calcScore()
     
-    def rSubWordScore(target_str:str, queryLetterLoc:Dict[str, List[int]], ltMatchTuple:Tuple[bool], anchor_idx:int, word:List[str], lt_idx:int) -> Tuple[int, List[bool]]:
+    def rSubWordScore(target_str:str, queryLetterLoc:Dict[str, List[int]], ltMatchTuple:Tuple[bool], anchor_idx:int, word:List[str], lt_idx:int) -> "FuzzyMatch.FuzzyResult":
         """
         Given that the first letter has been chosen, based on the anchor
         match a letter close to that location and continue til the end
@@ -731,12 +760,11 @@ class FuzzyMatch(object):
         MAX_BACKLOOK = -3
 
         if lt_idx >= len(word):
-            return (FuzzyMatch.scoreFuzzyString(target_str, ltMatchTuple), ltMatchTuple)
+            # TODO: Make algo that searches only anchor+word range for scoring
+            return (FuzzyMatch.scoreFuzzyString(target_str, ltMatchTuple, positiveOnly=True), ltMatchTuple)
 
         next_lt = word[lt_idx]
-        
-        # resultRef = []
-        retResult = (-9999, None)
+        retResult:Tuple[int, Tuple[bool]] = None
         low_range  = max(-1*lt_idx + anchor_idx, MAX_BACKLOOK+anchor_idx) # NOTE: Don't want to match too far backward
         high_range =  lt_idx+1 + anchor_idx # NOTE: Clamping doesn't matter
 
@@ -748,15 +776,18 @@ class FuzzyMatch(object):
 
                 nltMatchList = list(ltMatchTuple)
                 nltMatchList[n_lt_loc] = True
-                rcResult = FuzzyMatch.rSubWordScore(
+                rcResult:Tuple[int, Tuple[bool]] = FuzzyMatch.rSubWordScore(
                     target_str, nQueryLtLoc, tuple(nltMatchList), anchor_idx, word, lt_idx+1)
-                if retResult[0] < rcResult[0]:
+                
+                # TODO: It slightly does matter to return equal values, but risk is near zero due to locality limits
+                # NOTE: I do not return equal values for performance reasons
+                if not retResult or retResult[0] < rcResult[0]:
                     retResult = rcResult
 
             elif n_lt_loc > high_range: # Since this is linear, I can early out
                 break
                 
-        if not retResult[1]: # If the matches were not in range, list is empty
+        if not retResult: # If the matches were not in range, list is empty
             # Or if no letters existed
             # Otherwise matched chars will always score better than unmatched
             return FuzzyMatch.rSubWordScore(
@@ -832,11 +863,10 @@ class FuzzyMatch(object):
         score += FuzzyMatch.Scoring.WORD_MATCH
         return score
 
-    def scoreFuzzyString(target_str:str, targetMatchTuple:Tuple[bool]):
+    def scoreFuzzyString(target_str:str, targetMatchTuple:Tuple[bool], positiveOnly=False):
         """
-        Given a string and boolean list, score the match
-        Its possible to have an update comparison but its an edge case and I need to 
-        expand around the letter anyway to confirm
+        Given a string and boolean tuple, score the match
+        Positive only will remove the UNMATCHED_LETTER penalty
         """
         separator = True # start of string
         lastLetterMatch = False
@@ -870,7 +900,8 @@ class FuzzyMatch(object):
                 lastLetterMatch = True
                 separator = False
             else: # no-match
-                score += FuzzyMatch.Scoring.LETTER_UNMATCH
+                if not positiveOnly:
+                    score += FuzzyMatch.Scoring.LETTER_UNMATCH
                 lastLetterMatch = False
                 matchedSinceSeparator = False
                 separator = False
@@ -942,6 +973,21 @@ class FuzzyMatch(object):
                 return True
         
         return False
+    
+    def testBinOverlap(ltBinA:int, ltBinB:int) -> bool:
+        "Test binary overlap, return true if overlap exists"
+
+        andProduct = (ltBinA & ltBinB)
+        return andProduct != 0
+
+    def convertMatchListToBinary(ltMatchList:Iterable[bool]) -> int:
+        "Convert bools to int"
+
+        num = 0
+        convertBoolToInt = {True:1, False:0}
+        for idx, b_val in enumerate(ltMatchList):
+            num += convertBoolToInt[b_val] << len(ltMatchList) - idx
+        return num
 
     def mergeMatchTuples(tupleList:List[Tuple[bool]]):
 
@@ -954,6 +1000,44 @@ class FuzzyMatch(object):
             finalList[idx] = bool_value
 
         return tuple(finalList)
+
+    def genNextLowestCombination(allWordResults:List[Iterable[Tuple[int, Any]]]):
+        """
+        Generator that yields the next lowest combination by score, assuming scores are sorted
+        from highest to lowest
+        assuming each word contains at least 1 value, including the worstResult value
+        """
+
+        combIdxHeap = [] # Sorted by next highest value
+        currCombArr:List[int] = [0 for wordScore in allWordResults]
+        currScore:int = sum([wordScore[0].positiveScore for wordScore in allWordResults])
+
+        # heapq.heappush(combIdxHeap, (-currScore, currScore, currCombArr))
+
+        while True:
+            # If larger value is on heap, yield that and set variable to that
+            if combIdxHeap and combIdxHeap[0][1] > currScore:
+                negaScore, currScore, currCombArr = heapq.heappop(combIdxHeap)
+                yield (currScore, currCombArr)
+
+            # Add new values to heap
+            for wordIdx, combidx in enumerate(currCombArr):
+                wordResults = allWordResults[wordIdx]
+
+                if combidx+1 < len(wordResults):
+                    n_combArr = [combidx for combidx in currCombArr]
+                    n_combArr[wordIdx] += 1
+                    n_score = sum([allWordResults[w_idx][combidx].positiveScore for w_idx, combidx in enumerate(n_combArr)])
+                    
+                    heapq.heappush(combIdxHeap, (-n_score, n_score, n_combArr))
+                
+            if not combIdxHeap: # heap is empty
+                return
+                    
+
+            
+            
+
 
 class AppTiming(object):
     def __init__(self):
@@ -1119,3 +1203,15 @@ def fuzz(maxSecs=2):
 def genRandomStr(stringlen=1):
     "Generate random ascii string length"
     return ''.join([ ascii_letters[randint(0,len(ascii_letters)-1)] for x in range(stringlen) ])
+
+def genAllCombinations(iter:Iterable[Any]) -> List[Any]:
+    """Given an iterable, return all possible combinations of the contents. 
+    Individual elements are treated as single element lists"""
+
+    # TODO: Finish this later probably
+    finalList:List[Any] = []
+    for elem in iter:
+        if isinstance(elem, Iterable):
+            finalList.extend()
+
+        
