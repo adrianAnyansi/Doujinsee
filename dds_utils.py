@@ -1,4 +1,5 @@
 from enum import Enum
+from functools import reduce
 import heapq
 import itertools
 from string import ascii_letters
@@ -475,6 +476,8 @@ def fuzzyMatchRecursive(input_str:str, input_pt:int, query_str:str, query_pt:int
 class FuzzyMatch(object):
 
     SEPARATOR = set([' ', '-', '_', '|']) # NOTE: Apparently theres an algo thats faster for this?
+    
+    MAX_COMB_CHECK = 1000
 
     class Scoring():
         LETTER_MATCH = 3            # default
@@ -626,25 +629,25 @@ class FuzzyMatch(object):
         # NOTE: Turn this into a nested Tuple?
         return wordList
 
-    def fuzzyMatcherWordRestricted(ptrn_str:str, target_str:str) -> Tuple[int, Tuple[bool]]:
+    def fuzzyMatcherWordRestricted(query_str:str, target_str:str) -> Tuple[int, Tuple[bool]]:
         """
-        This takes a ptrn_str, will return score based on how well target_str matches
+        This takes a query_str, will return score based on how well target_str matches
         See Scoring for the scoring breakdown
         """
         
-        queryLetterLoc:Dict[str, List] = {}
-
+        # Break target str into letter loc map
+        targetLetterLoc:Dict[str, List] = {}
         for idx, lt in enumerate(target_str):
             if lt in FuzzyMatch.SEPARATOR:
                 continue
             lt = lt.lower()
-            queryLetterLoc.setdefault(lt, [])
-            queryLetterLoc[lt].append(idx)
+            targetLetterLoc.setdefault(lt, [])
+            targetLetterLoc[lt].append(idx)
 
-        # Break pattern str into separate words
+        # Break query str into separate words
         wordList:List[str] = [] # Slice each letter
         currWord:List[str] = []
-        for idx, lt in enumerate(ptrn_str):
+        for idx, lt in enumerate(query_str):
             if lt in FuzzyMatch.SEPARATOR:
                 if currWord:
                     wordList.append(currWord)
@@ -655,28 +658,29 @@ class FuzzyMatch(object):
         if currWord:
             wordList.append(currWord)
 
-        # Start to find a worst score for all starts
+        # Start with worst score for no matches
+        # TODO: Should be a fast way to get worstScore
         worstMatchTuple:Tuple[bool] = (False,)*len(target_str)
         worstScore:int = FuzzyMatch.scoreFuzzyString(target_str, worstMatchTuple, positiveOnly=True)
         worstResult:Tuple[int, Tuple[bool]] = (worstScore, worstMatchTuple)
-        # worstResult.positiveScore = 0
 
         wordResult:List[List[Tuple[int, Tuple[bool]]]] = []
-        for wordArr in wordList: # thinking about doing the same thing but for last letter?
+        for wordArr in wordList: 
             first_lt = wordArr[0]
-            if first_lt in queryLetterLoc:
+            if first_lt in targetLetterLoc:
                 fuzzyScoreResult:List[Tuple[int, Tuple[bool]]] = []
                 # NOTE: Calc max score from first letter separately for each
-                for firstlt_loc in queryLetterLoc[first_lt]:
+                # TODO: thinking about doing the same thing but for last letter?
+                for firstlt_loc in targetLetterLoc[first_lt]:
                     fltMatchTuple:Tuple = tuple([idx==firstlt_loc for idx in range(len(target_str))])
                     
                     fuzzyScoreResult.append(
-                        FuzzyMatch.rSubWordScore(target_str, queryLetterLoc, 
+                        FuzzyMatch.rSubWordScore(target_str, targetLetterLoc, 
                         ltMatchTuple=fltMatchTuple, 
                         anchor_idx=firstlt_loc, word=wordArr, lt_idx=1)
                     )
 
-                # TODO: Sort using a heap? Probably not
+                # NOTE: Sort using a heap? Probably not worth perf
                 fuzzyScoreResult.sort(key=lambda wordScoreResult: wordScoreResult[0], reverse=True)
                 fuzzyScoreResult.append(worstResult)
                 wordResult.append(fuzzyScoreResult)
@@ -686,14 +690,52 @@ class FuzzyMatch(object):
         elif len(wordResult) <= 1: # If only one word, return best result
             return FuzzyMatch.FuzzyResult(target_str, wordResult[0][0][1]).calcScore()
         
-        
-        # Generate all possible combinations
-        # TODO: Maybe move this to recursive function
-        # print(f"this many pre-combs {len(wordResult)} and {[len(wordScores) for wordScores in wordResult]}")
-        
-        # TODO: Using breadth-first search, making a generator that moves from highest to lowest value in order
-        # Because of order, I can memomize each result and add the next largest negative value to it
+        # Using the generator of sorted combinations, iterate down until we find a result that doesn't overlap
+        overlapDict = {}
+        highestResult = worstResult
+        numChecked:int = 0
+        totalComb = reduce(lambda x,y: x*y, [len(wordScore) for wordScore in wordResult], 1)
 
+        # TODO: Could be a better binary algorithm for determining combination overlaps
+        
+        for possibleScore, comb in FuzzyMatch.genNextLowestCombination(wordResult):
+            numChecked += 1 # TODO: If checked N combinations, exit
+            combResult:List[Tuple[int, Tuple[bool]]] = [wordResult[word_idx][comb_idx] for word_idx, comb_idx in enumerate(comb)]
+
+            # Now generate all possible 2 index combinations
+            # NOTE: Surely there's a better way to build this 2 combination
+            all2Comb = FuzzyMatch.gen2Combination(comb)
+            combSafe = True
+            for n2Comb in all2Comb:
+                matchIdxs = [word_idx for word_idx, match_idx in enumerate(n2Comb) if match_idx != -1] # get non -1 idxs
+
+                overlapTest = overlapDict.get(n2Comb, None)
+                if overlapTest == True:
+                    combSafe = False
+                    break # go to next fullComb if combSafe fails
+                elif overlapTest == False:
+                    continue
+                else: # test combination
+                    # NOTE: perfect overlap only works for identical word-matches
+                    
+                    overlap = FuzzyMatch.testMatchListOverlap(
+                        combResult[matchIdxs[0]][1],
+                        combResult[matchIdxs[1]][1])
+
+                    overlapDict[n2Comb] = overlap
+                    combSafe = (combSafe and not overlap)
+            
+            if combSafe: # If every 2comb was successful, return value
+                # TODO: Build mergeTuple from start instead of here
+                mergedTuples = FuzzyMatch.mergeMatchTuples([cresult[1] for cresult in combResult])
+                highestResult = (possibleScore, mergedTuples)
+                break # can quit as soon as best score is met
+        
+        utilLogger.debug(f"Did {numChecked}/{totalComb} checks before exiting")
+        return FuzzyMatch.FuzzyResult(target_str, highestResult[1]).calcScore() # calc true score
+    
+    def allCombinationWordResult(wordResult:List[List[Any]]) -> List[Tuple[int]]:
+        "Helper function moved out of the main function, generates all combinations of words"
         allComb = [[]]
         for wordScores in wordResult:
             newComb = []
@@ -701,55 +743,8 @@ class FuzzyMatch(object):
                 for arr in allComb:
                     newComb.append(arr[:]+[scoreResultIdx])
             allComb = newComb
+        return allComb
 
-        # print(f"Generated {len(allComb)} combinations from word matches")
-        # Given the results, find the best without overlap
-
-        overlapSet = set() # Note -1 means that index wasn't considered
-        notOverlapSet = set()
-        highestResult = worstResult
-
-        # TODO: Could be a better algorithm for determining combination overlaps
-        # Using the comb sort algo, would not require 2comb
-        for comb in allComb:
-            combResult:List[Tuple[int, Tuple[bool]]] = [wordResult[word_idx][comb_idx] for word_idx, comb_idx in enumerate(comb)]
-            possibleScore:int = sum([wordResult[0] for wordResult in combResult]) 
-            if possibleScore <= highestResult[0]:
-                continue
-            # Now generate all possible 2 index combinations
-            all2Comb = FuzzyMatch.generate2Combinations(comb)
-            combSafe = True
-            for n2Comb in all2Comb:
-                matchIdxs = [word_idx for word_idx, match_idx in enumerate(n2Comb) if match_idx != -1] # get non -1 idxs
-
-                if n2Comb in overlapSet:
-                    combSafe = False
-                    break
-                elif n2Comb in notOverlapSet:
-                    continue
-                else: # test combination
-                    # NOTE: Did not provide performance benefit
-                    # perfect_overlap = combResult[matchIdxs[0]][1] == combResult[matchIdxs[1]][1]
-                    # if perfect_overlap:
-                    #     overlapSet.add(n2Comb)
-                    #     combSafe = False
-                    #     continue
-
-                    overlap = FuzzyMatch.testMatchListOverlap(
-                        combResult[matchIdxs[0]][1],
-                        combResult[matchIdxs[1]][1])
-                    if overlap:
-                        overlapSet.add(n2Comb)
-                        combSafe = False
-                    else:
-                        notOverlapSet.add(n2Comb)
-            
-            if combSafe: # If every 2comb was successful, update highest
-                mergedTuples = FuzzyMatch.mergeMatchTuples([cresult[1] for cresult in combResult])
-                highestResult = (possibleScore, mergedTuples)
-        
-        return FuzzyMatch.FuzzyResult(target_str, highestResult[1]).calcScore()
-    
     def rSubWordScore(target_str:str, queryLetterLoc:Dict[str, List[int]], ltMatchTuple:Tuple[bool], anchor_idx:int, word:List[str], lt_idx:int) -> "FuzzyMatch.FuzzyResult":
         """
         Given that the first letter has been chosen, based on the anchor
@@ -794,7 +789,6 @@ class FuzzyMatch(object):
                 target_str, queryLetterLoc, ltMatchTuple, anchor_idx, word, lt_idx+1)
         else:
             return retResult
-            
 
     def recursiveScoreString(target_str:str, ltMatchList:Tuple, ltCombList:List[Tuple[int, int]]) -> Tuple[int, Tuple[bool]]:
         "Score strings and return highest recursive value"
@@ -822,7 +816,10 @@ class FuzzyMatch(object):
             return maxRef # Returns Tuple(score, matchList)
 
     def scorePartialFuzzyString(target_str:str, ltMatchList:Tuple, idx:int) -> int:
-        "Given a single index, discover the score differential if it is made true"
+        """
+        NOTE: DEPRECATED, use positive score instead
+        Given a single index, discover the score differential if it is made true
+        """
         
         if target_str[idx] in FuzzyMatch.SEPARATOR:
             return 0
@@ -941,13 +938,14 @@ class FuzzyMatch(object):
 
         return retDict
 
-    def highlightLetter(text:str, matchList:List[bool]):
+    def debugUpperLetter(text:str, matchList:List[bool]):
         "Helper function to see what letters matched"
         return ''.join([text[idx].upper() if matchList[idx] else text[idx].lower() 
             for idx in range(len(text))])
         
-    def generate2Combinations(indexIterable:List[int], nullValue=-1, level=0) -> List[Tuple]:
+    def generate2CombinationsRecurse(indexIterable:Tuple[int], nullValue=-1, level=0) -> List[Tuple]:
         """
+        NOTE: DEPRECATED, use gen2Combination
         Generate all possible 2-index combinations replacing other indexes with the nullValue
         """
 
@@ -959,7 +957,18 @@ class FuzzyMatch(object):
             if indexIterable[idx] != nullValue:
                 nlist = indexIterable[:]
                 nlist[idx] = nullValue
-                combs.extend(FuzzyMatch.generate2Combinations(nlist, nullValue, level+1))
+                combs.extend(FuzzyMatch.generate2CombinationsRecurse(nlist, nullValue, level+1))
+        return combs
+
+    def gen2Combination(indexIterable:Tuple[int], nullValue=-1) -> List[Tuple]:
+
+        combs = []
+        for idx in range(len(indexIterable)):
+            for idx2 in range(idx+1, len(indexIterable)):
+                nList:List[int] = [-1] * len(indexIterable)
+                nList[idx] = indexIterable[idx]
+                nList[idx2] = indexIterable[idx2]
+                combs.append(tuple(nList))
         return combs
 
     def testMatchListOverlap(ltMatchListA:List[bool], ltMatchListB:List[bool]) -> bool:
@@ -1009,31 +1018,35 @@ class FuzzyMatch(object):
         """
 
         combIdxHeap = [] # Sorted by next highest value
+        seenComb = set() # Tuple of seen values to skip repeats
         currCombArr:List[int] = [0 for wordScore in allWordResults]
-        currScore:int = sum([wordScore[0].positiveScore for wordScore in allWordResults])
-
-        # heapq.heappush(combIdxHeap, (-currScore, currScore, currCombArr))
+        currScore:int = sum([wordScoreResult[0][0] for wordScoreResult in allWordResults])
+        
+        heapq.heappush(combIdxHeap, (-currScore, currScore, currCombArr))
 
         while True:
             # If larger value is on heap, yield that and set variable to that
-            if combIdxHeap and combIdxHeap[0][1] > currScore:
+            if combIdxHeap:
                 negaScore, currScore, currCombArr = heapq.heappop(combIdxHeap)
                 yield (currScore, currCombArr)
 
-            # Add new values to heap
-            for wordIdx, combidx in enumerate(currCombArr):
-                wordResults = allWordResults[wordIdx]
+                # Add new values to heap
+                for wordIdx, combidx in enumerate(currCombArr):
+                    wordResults = allWordResults[wordIdx]
 
-                if combidx+1 < len(wordResults):
-                    n_combArr = [combidx for combidx in currCombArr]
-                    n_combArr[wordIdx] += 1
-                    n_score = sum([allWordResults[w_idx][combidx].positiveScore for w_idx, combidx in enumerate(n_combArr)])
-                    
-                    heapq.heappush(combIdxHeap, (-n_score, n_score, n_combArr))
-                
-            if not combIdxHeap: # heap is empty
-                return
-                    
+                    if combidx+1 < len(wordResults):
+                        n_combArr = [combidx for combidx in currCombArr]
+                        n_combArr[wordIdx] += 1
+                        if tuple(n_combArr) in seenComb:
+                            continue
+                        
+                        n_score = 0 
+                        for w_idx, combidx in enumerate(n_combArr):
+                            n_score += allWordResults[w_idx][combidx][0]
+                        heapq.heappush(combIdxHeap, (-n_score, n_score, n_combArr))
+                        seenComb.add(tuple(n_combArr))
+            else:   # heap is empty, iteration complete
+                return 
 
             
             

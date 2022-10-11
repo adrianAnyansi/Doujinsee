@@ -1,6 +1,23 @@
 # TODO List:
 
-So a little stuck on what to do next. There are a few things to note
+- TextEditStuff
+    Gotta finish debugging textedit, and then move those functions (suggestion included) to my custom class
+
+- Details Pane
+    Finish the Details Pane so I can start to correct/view errors in Readables
+    Allow Details pane to update details and indexes
+    Finish the index editing rich text so I can edit those properly
+
+Index Editing
+  - Finished cursor change, finished orig highlight
+
+- Library Layout
+    Flow Layout
+    - Let Comic Panel be true size* (need to recalc thumbnails)
+      Fix the scaling issue with current comicpanels and add artist/rating stuff
+
+- Fix Search to quickly parse comics by the generic search
+
 
 Code cleanup- everything's in 3 classes now and its hella confusing
 

@@ -56,7 +56,10 @@ class IndexTerm(object):
         return self.hash_val == other.hash_val
 
 class IndexSet(object):
-    "Helper object to control the validating of indexes"
+    """
+    Helper object to control the validating of indexes
+    Can return a list of the indexes in a string format
+    """
 
     def __init__(self, indexFlag:IndexTerm.Flag, indexList:List[IndexTerm]=[], strList:List[str]=[]):
         "Note indexList out prioritizes strList"

@@ -135,6 +135,21 @@ from 0.222 fuzzyWordRestricted
 0.0517 generate2Combinations making a generator will make this much much faster and less memory, I would guess perhaps x2 or x3
 0.0517 scoring the fuzzyString with a retrictive positive format will make this faster by x2
 
+10/10/22
+Added the comb generator, small time improvements but mostly made the worst case scenario runnable thanks to early-outs
+overlap is only 5% of the runtime now
+gen2comb is 10%
+most time is in subWordScore, scoring (even the early-outs)
+
+*I thought of a new optimization during overlap code
+Apparently this is a set-packing problem but a subset problem.
+If Im combining 5 words, I do (N-1)! combinations of 2, or merge everything in (N-1)
+But I can backtrack and detect which elements overlapped ONLY CAUSE my data is discrete.
+
+Say 1,2,3,4 get merged but when adding 4, I detect overlap. I know 4 & N is an overlap. I also know by stopping early which index triggered the overlap. So I can search the other matchLists @ index I, which detects the overlap and returns which indexes caused it.
+However Im not gonna chase more optimizations as I have other work to do.
+
+
 ## Index
 Here IndexTerm is any word that can be indexed aka artist/tag/group
 Check: terms are unique across groupings, an artist:term =/= a tag:term??
@@ -179,6 +194,13 @@ When modify complete,
   - remove indexes and handle
   - retrieve new indexes
 
+### IndexSet & Text Input
+This is basically one of the really big things I need to get right, easy manipulation of tags and artists.
+
+Im going to treat the index like a link/slack/discord name that cannot be edited. If I need to spell-check an index, its best to do it in the Index Editor and just replace the one in the details pane.
+
+During input, the commas are not included in the highlight.
+Comma, ENTER & TAB are used to trigger logic to add the current word to an indexList and retrigger highlighting. Letters not in the indexList are disgarded.
 
 ### IndexSuggestion
 

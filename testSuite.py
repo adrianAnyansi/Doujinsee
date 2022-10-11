@@ -3,13 +3,18 @@ from dds_utils import *
 from UIModules import *
 from DatabaseModules import *
 from random import randint
+from random import choice as randchoice
 
 ascii_chars = [chr(i) for i in range(65,94)]
+
+
+unittestLogger = logging.getLogger(__name__)
 
 class UtilsMethodTest(unittest.TestCase):
     """
     Test stuff so I have piece of mind
     """
+
 
     def test_01_fileExtension(self):
         FILENAME = "blahblah.py"
@@ -301,8 +306,8 @@ class UtilsMethodTest(unittest.TestCase):
         
         # HOW TO DO COMIC COMPARISONS AAAAAA
         
-    def test_12_fuzzyMatch(self):
-        "Testing the fuzzy match"
+    def test_12_1_fuzzyMatchOverlap(self):
+        "Testing the fuzzy match performance"
         
         # NOTE: Binary testing
         # Binary version ended up being slower due to multiple number conversions
@@ -315,8 +320,8 @@ class UtilsMethodTest(unittest.TestCase):
         for i in range(100):
             # Funny enough, the listcompr does the most time by far
             wordLen = randint(0,40)
-            testOverlapA = [booldict[randint(0,1)] for n in range(wordLen)]
-            testOverlapB =  [booldict[randint(0,1)] for n in range(wordLen)]
+            testOverlapA = [randchoice(booldict) for n in range(wordLen)]
+            testOverlapB =  [randchoice(booldict) for n in range(wordLen)]
             testBinA = FuzzyMatch.convertMatchListToBinary(testOverlapA)
             testBinB = FuzzyMatch.convertMatchListToBinary(testOverlapB)
 
@@ -326,8 +331,11 @@ class UtilsMethodTest(unittest.TestCase):
             binTest =  FuzzyMatch.testBinOverlap(testBinA, testBinB)
             self.assertEqual(boolTest, binTest)
 
+    @unittest.skip("Partial Score is deprecated")
+    def test_12_2_fuzzyMatchPartialScore(self):
+
         # NOTE: Partial score has been deprecated for positive Score
-        # TODO: Hard to make a positive score tester but *shrug*
+        # Hard to make a positive score tester but *shrug*
         def rScoreProof(target_str:str, ltMatchList:List[bool]):
             nScore = FuzzyMatch.scoreFuzzyString(target_str, ltMatchList)
             for idx, b_val in enumerate(ltMatchList):
@@ -339,7 +347,47 @@ class UtilsMethodTest(unittest.TestCase):
                     self.assertEqual(trueScore, nScore+partialScore)
             return nScore
         
-        # rScoreProof(randomStr, ltMatchList)
+        wordLen = 10
+        randomStr = genRandomStr(wordLen)
+        ltMatchList = [randchoice([True, False]) for n in range(wordLen)]
+        rScoreProof(randomStr, ltMatchList)
+
+    @unittest.skip("Testing with real results")
+    def test_12_5_allCombGenerator(self):
+        "Testing generator & 2 combination speeds"
+
+        # NOTE: Performance testing on non-recursive creation
+        # Didnt even need to test, it was obvious because every recurse re-iterated to find null values
+        # Did not change typical case but helped a lot in worst case
+
+        # for i in range(100):
+        #     bigArr = [randint(1,10) for n in range(randint(5,15))]
+        #     comb = set(FuzzyMatch.gen2Combination(bigArr))
+        #     comb2 = set(FuzzyMatch.generate2CombinationsRecurse(bigArr))
+        #     self.assertEqual(comb, comb2)
+
+        booldict = [True, False]
+        wordRange = [2,5]
+
+        # NOTE: Testing the all combination return
+        for i in range(100):
+            wordResult:List[List[Tuple[int, Tuple[bool]]]] = []
+            for w in range(randint(*wordRange)):
+                wordNum:int = randint(1,15)
+                wordScoreResult:List[Tuple[int, Tuple[bool]]] = [ 
+                    (randint(-50, 50), [randchoice(booldict) for n in range(wordNum)] ) 
+                        for ln in range(randint(1,10))]
+                wordScoreResult.sort(key=lambda wordScore: wordScore[0], reverse=True)
+                wordResult.append(wordScoreResult)
+            
+            # Once done, generate all combinations (but in order)
+            allComb = FuzzyMatch.allCombinationWordResult(wordResult)
+            allCombSet = set([tuple(comb) for comb in allComb])
+            # print(f"Allcomb {len(allComb)}")
+            allCombGen = list(FuzzyMatch.genNextLowestCombination(wordResult))
+            allCombGenSet = set([tuple(combResult[1]) for combResult in allCombGen])
+            # print(f"AllCombGen {len(allCombGen)}")
+            self.assertSetEqual(allCombSet, allCombGenSet)
 
     def test_13_fuzzyMatchPerformance(self):
         "Test actual fuzzy match instead of just utilities"
@@ -372,7 +420,7 @@ class UtilsMethodTest(unittest.TestCase):
         testquery2 = 'no nut november'
         testquery3 = 'no no no yes'
         testquery4 = 'n n n n n n'
-        testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z'
+        testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z' # WORST CASE
 
 
         # score, matchList = FuzzyMatch.fuzzyMatcherWordRestricted(testquery2, testList[0])
@@ -381,12 +429,13 @@ class UtilsMethodTest(unittest.TestCase):
         def testFuzzyMatch(query_str:str, targetList:List[str]):
             testWordAll:Tuple[int, List, str] = [FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent) for sent in testList]
             for fuzzyResult in testWordAll:
-                print(f"Score: {fuzzyResult.score}, query: {query_str}, matchStr: {FuzzyMatch.highlightLetter(fuzzyResult.target_str, fuzzyResult.ltMatchTuple)}")
+                print(f"Score: {fuzzyResult.score}, query: {query_str}, matchStr: {FuzzyMatch.debugUpperLetter(fuzzyResult.target_str, fuzzyResult.ltMatchTuple)}")
         
         testFuzzyMatch(testquery, testList)
         testFuzzyMatch(testquery2, testList)
         testFuzzyMatch(testquery3, testList)
         # testFuzzyMatch(testquery4, testList) # FIXME: This causes combinatory explosion. Need to handle this case
+        # FIXME: By doing a letter frequency match, I can check premptively if ANY words overlap
         # testFuzzyMatch(testquery5, testList)
 
 class FakeComicFile(ComicFile):
