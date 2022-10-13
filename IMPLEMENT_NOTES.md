@@ -149,6 +149,18 @@ But I can backtrack and detect which elements overlapped ONLY CAUSE my data is d
 Say 1,2,3,4 get merged but when adding 4, I detect overlap. I know 4 & N is an overlap. I also know by stopping early which index triggered the overlap. So I can search the other matchLists @ index I, which detects the overlap and returns which indexes caused it.
 However Im not gonna chase more optimizations as I have other work to do.
 
+11/10/22
+*Implemented a clamped score function, but cause score is already in the ns, it had no benefit.
+
+*From the worst case "n n n n n n", the number of overlaps tested ballons to ~100K due to so many overlaps needing testing. Alot of these failures are just perfect matches which can be pruned from the system premptively. 
+But a match can show in 2 words without the words being equal, so I cant remove it
+
+12/10/22
+With a prelim linearMerge and the frozenset handling the perfect overlap situation, this actually handles the worst case scenario excellently. There are more improvements but I want to finish SuggestionWidget first before drowning time into that.
+1) Comb gen should return smaller combinations natively to remove the need for the worstCase. Because it cant overlap, (A, NULL) = (A) and it makes everything faster.
+2) Create a second cache with generated fzsets. Instead of creating every subset comb, search the 2ndCache to get the largest value. This prevents empty iteration for overlapValues.
+3) On true float up, do the same combination stuff as remainderset
+
 
 ## Index
 Here IndexTerm is any word that can be indexed aka artist/tag/group

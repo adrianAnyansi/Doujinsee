@@ -91,13 +91,12 @@ class IndexSuggestionWidget(QListWidget):
     # Triggered on click and on textedit->interaction
 
     bgColour = "#202020"
-    # bgHighlightColour = "#242424"
-    bgAlternateColour = "yellow"
-    bgHighlightColour = "purple"
-    bgHoverColour = "pink"
+    bgAlternateColour = "#2c2d2e"
+    bgHighlightColour = "#242424"
+    bgHoverColour = "3b4240"
+
     fontColour = "#DFDFDF"
-    highlightColour = "#2268c9"
-    # highlightColour = 'yellow'
+    highlightTextColour = "#2268c9"
 
     class HTMLDelegate(QStyledItemDelegate):
         
@@ -151,7 +150,7 @@ class IndexSuggestionWidget(QListWidget):
         def sizeHint(self, option: 'QStyleOptionViewItem', index: QModelIndex) -> QSize:
             return super().sizeHint(option, index)
 
-    def __init__(self, parent: Optional['QWidget'] = None, optionList:List[str]=[]) -> None:
+    def __init__(self, parent: Optional['QWidget'] = None, optionList:List[Any]=[]) -> None:
         super().__init__(parent)
 
         delegate = IndexSuggestionWidget.HTMLDelegate(self)
@@ -242,7 +241,7 @@ class IndexSuggestionWidget(QListWidget):
         Change text instead of trying to match last location
         """
 
-        startSpan = f'<span style="color:{IndexSuggestionWidget.highlightColour}; font-weight:800;">'
+        startSpan = f'<span style="color:{IndexSuggestionWidget.highlightTextColour}; font-weight:800;">'
         endSpan = '</span>'
         htmlArr = []
 

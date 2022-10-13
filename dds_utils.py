@@ -3,7 +3,7 @@ from functools import reduce
 import heapq
 import itertools
 from string import ascii_letters
-from typing import Iterable, Tuple, List, Union, Dict, Any
+from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, Any
 import logging, time
 from pathlib import Path
 from random import randint
@@ -645,18 +645,18 @@ class FuzzyMatch(object):
             targetLetterLoc[lt].append(idx)
 
         # Break query str into separate words
-        wordList:List[str] = [] # Slice each letter
+        queryWordList:List[str] = [] # Slice each letter
         currWord:List[str] = []
         for idx, lt in enumerate(query_str):
             if lt in FuzzyMatch.SEPARATOR:
                 if currWord:
-                    wordList.append(currWord)
+                    queryWordList.append(currWord)
                     currWord = []
                 continue
             lt = lt.lower()
             currWord.append(lt)
         if currWord:
-            wordList.append(currWord)
+            queryWordList.append(currWord)
 
         # Start with worst score for no matches
         # TODO: Should be a fast way to get worstScore
@@ -664,13 +664,12 @@ class FuzzyMatch(object):
         worstScore:int = FuzzyMatch.scoreFuzzyString(target_str, worstMatchTuple, positiveOnly=True)
         worstResult:Tuple[int, Tuple[bool]] = (worstScore, worstMatchTuple)
 
-        wordResult:List[List[Tuple[int, Tuple[bool]]]] = []
-        for wordArr in wordList: 
+        allQueryWordResults:List[List[Tuple[int, Tuple[bool]]]] = []
+        for wordArr in queryWordList: 
             first_lt = wordArr[0]
             if first_lt in targetLetterLoc:
                 fuzzyScoreResult:List[Tuple[int, Tuple[bool]]] = []
-                # NOTE: Calc max score from first letter separately for each
-                # TODO: thinking about doing the same thing but for last letter?
+                # NOTE: Calc max score from first letter separately for each occurrance
                 for firstlt_loc in targetLetterLoc[first_lt]:
                     fltMatchTuple:Tuple = tuple([idx==firstlt_loc for idx in range(len(target_str))])
                     
@@ -679,59 +678,220 @@ class FuzzyMatch(object):
                         ltMatchTuple=fltMatchTuple, 
                         anchor_idx=firstlt_loc, word=wordArr, lt_idx=1)
                     )
+                
+                # TODO: After getting exploration from the first letter, do same for other letters if unexplored by first letter
 
                 # NOTE: Sort using a heap? Probably not worth perf
                 fuzzyScoreResult.sort(key=lambda wordScoreResult: wordScoreResult[0], reverse=True)
                 fuzzyScoreResult.append(worstResult)
-                wordResult.append(fuzzyScoreResult)
+                allQueryWordResults.append(fuzzyScoreResult)
 
-        if not wordResult: # return worst score if empty
+        if not allQueryWordResults: # return worst score if empty
             return FuzzyMatch.FuzzyResult(target_str, worstMatchTuple).calcScore()
-        elif len(wordResult) <= 1: # If only one word, return best result
-            return FuzzyMatch.FuzzyResult(target_str, wordResult[0][0][1]).calcScore()
+        elif len(allQueryWordResults) <= 1: # If only one word, return best result
+            return FuzzyMatch.FuzzyResult(target_str, allQueryWordResults[0][0][1]).calcScore()
         
         # Using the generator of sorted combinations, iterate down until we find a result that doesn't overlap
-        overlapDict = {}
+        overlapCache:Dict = {}
         highestResult = worstResult
+        # TODO: Move these checks to debug flag?
         numChecked:int = 0
-        totalComb = reduce(lambda x,y: x*y, [len(wordScore) for wordScore in wordResult], 1)
+        cacheChecked:int = 0
+        totalComb:int = reduce(lambda x,y: x*y, [len(wordScore) for wordScore in allQueryWordResults], 1)
 
-        # TODO: Could be a better binary algorithm for determining combination overlaps
         
-        for possibleScore, comb in FuzzyMatch.genNextLowestCombination(wordResult):
-            numChecked += 1 # TODO: If checked N combinations, exit
-            combResult:List[Tuple[int, Tuple[bool]]] = [wordResult[word_idx][comb_idx] for word_idx, comb_idx in enumerate(comb)]
+        def recursiveMerge(ltListTupleSet:Set[Tuple]) -> Tuple[Tuple[bool], bool]:
+            """
+            Merge all values in order while updating cache of below
+            Assuming all subsets are True, computing all subsets
+            """
+            nonlocal overlapCache
 
+            fzSet = frozenset(ltListTupleSet)
+            if overlapCache.get(fzSet, None):
+                return overlapCache.get(fzSet)
+            elif len(ltListTupleSet) == 2:
+                mergedList, overlapIdx = FuzzyMatch.mergeMatchTupleWOverlap(*list(fzSet))
+                overlapCache[fzSet] = (mergedList, overlapIdx < 0)
+                return overlapCache[fzSet]
+            else:
+                lastTuple = ltListTupleSet.pop()
+                lowerMergedList, _ignoreBool = recursiveMerge(ltListTupleSet)
+                mergedList, overlapIdx = FuzzyMatch.mergeMatchTupleWOverlap(lowerMergedList, lastTuple)
+                overlapCache[fzSet] = (mergedList, overlapIdx < 0)
+                return overlapCache[fzSet]
+
+        def recursiveMergeLists(allLtMatchLists:List[List[bool]]):
+            """
+            Iterative/Breath merge to calculate overlap & merge value of all sets
+            """
+            nonlocal cacheChecked, overlapCache
+
+            if len(allLtMatchLists) <= 1: # TODO: Move outside this
+                return frozenset(allLtMatchLists), True
+
+            keyFzSet:FrozenSet = frozenset(allLtMatchLists)
+            if len(keyFzSet) < len(allLtMatchLists): # NOTE Cant cache this tho
+                cacheChecked += 1
+                return (None, False)
+            
+            if overlapCache.get(keyFzSet, None): #NOTE: Triggers on duplicate
+                cacheChecked += 1
+                mergedList, overlapVal = overlapCache[keyFzSet]
+                if overlapVal and not mergedList: # Eval if overlap is True
+                    mergedList = FuzzyMatch.mergeMatchTuples(allLtMatchLists) # Sets cache
+                return (mergedList, overlapVal < 0)
+
+            setBySizeDict:Dict[int, Set[FrozenSet]] = {n:set() for n in range(len(allLtMatchLists)-1, 2-1, -1)}
+
+            largestCacheBool:bool = None
+            largestFzSet:Set = None
+            trueFZSMergedTuple:Tuple[bool] = None
+            
+            largestTrueFzSet:FrozenSet = None
+            largestTrueTuple:Tuple[bool] = None
+            # smallestFalseFzSet:FrozenSet = None
+
+            # generate all combinations from largest to smallest
+            # for setSize in setBySizeDict:
+            #     setBySizeSet = setBySizeDict[setSize]
+
+            #     for lowerComb in itertools.combinations(keyFzSet, setSize):
+            #         lowerCombFzSet = frozenset(lowerComb)
+            #         setBySizeSet.add(lowerCombFzSet)
+
+            #         trueFZSMergedTuple, overlapVal = overlapCache.get(lowerCombFzSet, (None,None))
+            #         if overlapVal != None: # update largest value
+            #             cacheChecked += 1
+            #             largestCacheBool = overlapVal
+            #             largestFzSet = lowerCombFzSet
+            #             if largestCacheBool == False: # Dont search any other N-Len comb for this comb
+            #                 # smallestFalseFzSet = largestFzSet
+            #                 break
+
+            #     if largestCacheBool != None: # cache found, dont look through lower level
+            #         break
+
+            # If no value was found, generate one with first 2
+            if largestCacheBool == None:
+                trueFZSMergedTuple, overlapIdx = FuzzyMatch.mergeMatchTupleWOverlap(allLtMatchLists[0], allLtMatchLists[1])
+                largestCacheBool = overlapIdx < 0
+                largestFzSet = set([allLtMatchLists[0], allLtMatchLists[1]])
+                overlapCache[fzSet] = (trueFZSMergedTuple, largestCacheBool) # FALSE gets double-added :shrug:
+
+            # Merge linearly until END or FALSE found
+            if largestCacheBool == True:
+                remainderSet = set(keyFzSet - largestFzSet)
+                if not trueFZSMergedTuple:  # If mergedList DNE, calculate it now. bool should remain true
+                    trueFZSMergedTuple, largestCacheBool = recursiveMerge(largestFzSet)
+                    overlapCache[fzSet] = (trueFZSMergedTuple, largestCacheBool)
+                
+                # NOTE: currLargest was either from cache or calculated from null. Don't add to cache
+                # largestTrueFzSet, largestTrueTuple = frozenset(largestFzSet), trueFZSMergedTuple
+                largestFzSet = set(largestFzSet) # turn back to set for editing
+
+                while largestCacheBool and remainderSet: # while TRUE and tuples remain
+                    listToMerge = remainderSet.pop()
+                    trueFZSMergedTuple, overlapIdx = FuzzyMatch.mergeMatchTupleWOverlap(trueFZSMergedTuple, listToMerge)
+                    largestCacheBool = overlapIdx < 0
+
+                    if not largestCacheBool:  # if FALSE, find the overlap and quit loop
+                        for ltMatchTuple in largestFzSet: # set doesn't include listToMerge yet
+                            if ltMatchTuple[overlapIdx] == True:
+                                largestFzSet = frozenset([ltMatchTuple, listToMerge])
+                                break
+                    else:
+                        largestFzSet.add(listToMerge)
+                        largestTrueFzSet, largestTrueTuple = frozenset(largestFzSet), trueFZSMergedTuple
+              
+            # NOTE: The last necessary computed merge has been done.
+            # If we HAD a true value
+
+            if largestTrueFzSet: #TRUE set all subsets to true but dont compute
+                overlapCache[largestTrueFzSet] = (largestTrueTuple, True)
+                # TODO: Better generated by combinations
+                for setSize in setBySizeDict:
+                    if setSize >= len(largestTrueFzSet):
+                        continue
+                    combSetBySize:Set = setBySizeDict[setSize]
+
+                    for fzSet in combSetBySize:
+                        if fzSet.issubset(largestTrueFzSet):
+                            overlapCache[fzSet] = (None, True)
+            
+            if not largestCacheBool: #FALSE, build upwards from smallest
+                falseFzSet:FrozenSet = frozenset(largestFzSet)
+                overlapCache[falseFzSet] = (None, False)
+                remainderSet = set(keyFzSet - falseFzSet)
+
+                # Generate every comb and add to cache
+                for combSize in range(2, len(remainderSet)+1):
+                    for addComb in itertools.combinations(remainderSet, combSize):
+                        overlapCache[falseFzSet|set(addComb)] = (None, False)
+                
+            # Final response. If False was a subset, return that. Otherwise return the largestTrue which should be the key
+            if not largestCacheBool:
+                return (None, False)
+            elif largestTrueFzSet == keyFzSet:
+                return (trueFZSMergedTuple, True)
+
+        def testByAll2Comb(comb:List, combResult:List[Tuple[int, Tuple[bool]]]) -> Tuple[int,Tuple[bool]]:
+            """
+            Return if combination has no overlap with cache updates
+            """
+            nonlocal cacheChecked, overlapCache
             # Now generate all possible 2 index combinations
+            
+            # if len(set(combResult)) < len(combResult):
+            #     return None, False
             # NOTE: Surely there's a better way to build this 2 combination
             all2Comb = FuzzyMatch.gen2Combination(comb)
             combSafe = True
             for n2Comb in all2Comb:
                 matchIdxs = [word_idx for word_idx, match_idx in enumerate(n2Comb) if match_idx != -1] # get non -1 idxs
 
-                overlapTest = overlapDict.get(n2Comb, None)
+                # overlapTest = overlapDict.get(n2Comb, None)
+                overlapFzSet = frozenset([combResult[matchIdxs[0]][1],combResult[matchIdxs[1]][1]])
+                overlapTest = overlapCache.get(overlapFzSet, None)
                 if overlapTest == True:
                     combSafe = False
+                    cacheChecked += 1
                     break # go to next fullComb if combSafe fails
                 elif overlapTest == False:
+                    cacheChecked += 1
                     continue
                 else: # test combination
                     # NOTE: perfect overlap only works for identical word-matches
-                    
                     overlap = FuzzyMatch.testMatchListOverlap(
                         combResult[matchIdxs[0]][1],
                         combResult[matchIdxs[1]][1])
 
-                    overlapDict[n2Comb] = overlap
+                    # overlapDict[n2Comb] = overlap
+                    overlapCache[overlapFzSet] = overlap
                     combSafe = (combSafe and not overlap)
-            
-            if combSafe: # If every 2comb was successful, return value
-                # TODO: Build mergeTuple from start instead of here
+
+            mergedTuples = None
+            if combSafe:
                 mergedTuples = FuzzyMatch.mergeMatchTuples([cresult[1] for cresult in combResult])
-                highestResult = (possibleScore, mergedTuples)
-                break # can quit as soon as best score is met
+            return mergedTuples, combSafe
+            
+
+        # TODO: Could be a better binary algorithm for determining combination overlaps
+        for possibleScore, comb in FuzzyMatch.genNextLowestCombination(allQueryWordResults):
+            numChecked += 1 # TODO: If checked N combinations, exit
+
+            combResult:List[Tuple[int, Tuple[bool]]] = [allQueryWordResults[word_idx][comb_idx] for word_idx, comb_idx in enumerate(comb)]
+            combTuple, combSafe = testByAll2Comb(comb, combResult)
+
+            # nComb:List[Tuple[bool]] = [allQueryWordResults[word_idx][comb_idx][1] for word_idx, comb_idx in enumerate(comb)]
+            # combTuple, combSafe = recursiveMergeLists(nComb)
+            
+            
+            if combSafe:
+                highestResult = (possibleScore, combTuple)
+                break
         
-        utilLogger.debug(f"Did {numChecked}/{totalComb} checks before exiting")
+        utilLogger.warning(f"Did {numChecked}/{totalComb}({[len(wordScoreR) for wordScoreR in allQueryWordResults]}) [{cacheChecked}] checks before exiting")
         return FuzzyMatch.FuzzyResult(target_str, highestResult[1]).calcScore() # calc true score
     
     def allCombinationWordResult(wordResult:List[List[Any]]) -> List[Tuple[int]]:
@@ -774,7 +934,6 @@ class FuzzyMatch(object):
                 rcResult:Tuple[int, Tuple[bool]] = FuzzyMatch.rSubWordScore(
                     target_str, nQueryLtLoc, tuple(nltMatchList), anchor_idx, word, lt_idx+1)
                 
-                # TODO: It slightly does matter to return equal values, but risk is near zero due to locality limits
                 # NOTE: I do not return equal values for performance reasons
                 if not retResult or retResult[0] < rcResult[0]:
                     retResult = rcResult
@@ -998,10 +1157,10 @@ class FuzzyMatch(object):
             num += convertBoolToInt[b_val] << len(ltMatchList) - idx
         return num
 
-    def mergeMatchTuples(tupleList:List[Tuple[bool]]):
+    def mergeMatchTuples(tupleList:List[Tuple[bool]]) -> Tuple[bool]:
 
         # TODO: Check all lists are same size
-        finalList = [False] * len(tupleList[0])
+        finalList:List[bool] = [False] * len(tupleList[0])
         for idx in range(len(tupleList[0])):
             bool_value = False
             for matchTuple in tupleList:
@@ -1009,6 +1168,22 @@ class FuzzyMatch(object):
             finalList[idx] = bool_value
 
         return tuple(finalList)
+
+    def mergeMatchTupleWOverlap(ltMatchListA:Iterable[bool], ltMatchListB:Iterable[bool]) -> Tuple[Tuple[bool], int]:
+        """
+        This combines 2 lists, and if there's an overlap returns the idx it occurred at.
+        If idx is -1, overlap did not occur.
+        If idx > -1,  overlap occurred and mergedList is None
+        """
+        
+        finalList:List[bool] = [False] * len(ltMatchListA)
+        for idx in range(len(finalList)):
+            if ltMatchListA[idx] and ltMatchListB[idx]: # overlap, quit
+                return None, idx
+            else:
+                finalList[idx] = ltMatchListA[idx] or ltMatchListB[idx]
+        
+        return tuple(finalList), -1
 
     def genNextLowestCombination(allWordResults:List[Iterable[Tuple[int, Any]]]):
         """

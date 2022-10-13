@@ -2,7 +2,7 @@ import unittest
 from dds_utils import *
 from UIModules import *
 from DatabaseModules import *
-from random import randint
+from random import randint, random
 from random import choice as randchoice
 
 ascii_chars = [chr(i) for i in range(65,94)]
@@ -274,6 +274,7 @@ class UtilsMethodTest(unittest.TestCase):
             self.assertIsInstance(str1, str)
             self.assertEqual(len(str1), strlen)
             
+    @unittest.skip("file stuff messes with timing")
     def test_11_databaseWriter(self):
         "Using files in TestComic"
 
@@ -320,8 +321,8 @@ class UtilsMethodTest(unittest.TestCase):
         for i in range(100):
             # Funny enough, the listcompr does the most time by far
             wordLen = randint(0,40)
-            testOverlapA = [randchoice(booldict) for n in range(wordLen)]
-            testOverlapB =  [randchoice(booldict) for n in range(wordLen)]
+            testOverlapA = [random() > 0.5 for n in range(wordLen)]
+            testOverlapB =  [random() > 0.5 for n in range(wordLen)]
             testBinA = FuzzyMatch.convertMatchListToBinary(testOverlapA)
             testBinB = FuzzyMatch.convertMatchListToBinary(testOverlapB)
 
@@ -419,7 +420,7 @@ class UtilsMethodTest(unittest.TestCase):
         testquery = 'drunk nurse'
         testquery2 = 'no nut november'
         testquery3 = 'no no no yes'
-        testquery4 = 'n n n n n n'
+        testquery4 = 'n n n n n n' # WORST CASE*
         testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z' # WORST CASE
 
 
@@ -436,7 +437,7 @@ class UtilsMethodTest(unittest.TestCase):
         testFuzzyMatch(testquery3, testList)
         # testFuzzyMatch(testquery4, testList) # FIXME: This causes combinatory explosion. Need to handle this case
         # FIXME: By doing a letter frequency match, I can check premptively if ANY words overlap
-        # testFuzzyMatch(testquery5, testList)
+        testFuzzyMatch(testquery5, testList)
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"
