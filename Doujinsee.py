@@ -19,7 +19,7 @@ from os import scandir, DirEntry
 from typing import List, Set, Tuple
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
-from UIWidgets import IndexSearchWidget, IndexSuggestionWidget
+from UIWidgets import IndexSearchWidget, IndexSuggestionWidget, QCustomTextEdit
 
 from dds_utils import File_Formats, getFileExtension, parseDoujinshiFileName, AppTiming
 from UIModules import ComicPanel, ComicReader, ReadableLibrary
@@ -104,13 +104,13 @@ class MainWindow(QMainWindow):
         
         def moveSuperISW(event:QMouseEvent):
             # self.logger.info("Recieved mouse event")
-
             mouse_pos = event.globalPosition()
             # parent_pos = self.mapFromGlobal(mouse_pos)
             self.superISW.showAt(mouse_pos)
             
         
         self.superISW = IndexSuggestionWidget(parent=self)
+        self.superISW.hide()
         # self.setMouseTracking(True)
         # self.mouseMoveEvent = moveSuperISW
 
@@ -121,10 +121,19 @@ class MainWindow(QMainWindow):
         
         # self.widgetBidget.setLayout()
         qwidget = QLabel('Hi', parent=self.widgetBidget)
-        indexsearchWidget = IndexSearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, DB=self.DB_Manager)
-        indexsearchWidget.move(0,30)
+        self.testSearchWidget = IndexSearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, DB=self.DB_Manager)
+        self.testSearchWidget.move(0,30)
+
+        self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
+        self.testCustomTextEdit.setStyleSheet("""
+        background-color: black; color: snow""")
+        self.testCustomTextEdit.setText('This is not a drill!!!')
+        self.testCustomTextEdit.setReadOnlyText("drill")
+        self.testCustomTextEdit.move(0,100)
+        # self.testSearchWidget.setTitleArtistOptList()
         self.isw = IndexSuggestionWidget(parent=self.widgetBidget)
-        self.isw.move(0, 160)
+        self.isw.move(0, 260)
+        
 
         # self.centerTabWidget.setCurrentIndex(1)
 
@@ -209,6 +218,7 @@ class MainWindow(QMainWindow):
         self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
 
         self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
+        self.testSearchWidget.setTitleArtistOptList()
 
         self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")

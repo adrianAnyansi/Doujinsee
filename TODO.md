@@ -19,6 +19,8 @@ Index Editing
 - Fix Search to quickly parse comics by the generic search
 
 
+
+
 Code cleanup- everything's in 3 classes now and its hella confusing
 
 Library - Rewrite layout so I can animate it and scale it properly
@@ -76,6 +78,8 @@ I like the purple theme. Could be dark purple too
   - Formalize icon/list sizes
   - QPainter stuff? to draw geometric shapes and such
 
+# The Big List
+
 ### Startup
 - [x] Threaded startup
   - [x] basic threading
@@ -108,6 +112,7 @@ I like the purple theme. Could be dark purple too
 - [?] Search bar (pin this either at left toolbar or below tab bar)
 - [ ] Right-click on TabBar for context menu
 - [ ] Drag & Drop tab order
+- [ ] Hovering over the tab should show the picture (Opera stuff)
 
 ### Library
 - [x] Move to its own class

@@ -353,7 +353,7 @@ class UtilsMethodTest(unittest.TestCase):
         ltMatchList = [randchoice([True, False]) for n in range(wordLen)]
         rScoreProof(randomStr, ltMatchList)
 
-    @unittest.skip("Testing with real results")
+    @unittest.skip("Generator takes ages to run")
     def test_12_5_allCombGenerator(self):
         "Testing generator & 2 combination speeds"
 
@@ -368,28 +368,37 @@ class UtilsMethodTest(unittest.TestCase):
         #     self.assertEqual(comb, comb2)
 
         booldict = [True, False]
-        wordRange = [2,5]
+        wordRange = range(3) # I like my tests to complete within the millenia
 
         # NOTE: Testing the all combination return
+        totalCombResult = 0
         for i in range(100):
             wordResult:List[List[Tuple[int, Tuple[bool]]]] = []
-            for w in range(randint(*wordRange)):
-                wordNum:int = randint(1,15)
+            for w in wordRange:
+                ltNum:int = randint(1,15)
                 wordScoreResult:List[Tuple[int, Tuple[bool]]] = [ 
-                    (randint(-50, 50), [randchoice(booldict) for n in range(wordNum)] ) 
-                        for ln in range(randint(1,10))]
+                    (randint(0, 50), [random() > 0.5 for n in range(ltNum)] ) 
+                        for wordMatches in range(randint(1,10))]
                 wordScoreResult.sort(key=lambda wordScore: wordScore[0], reverse=True)
                 wordResult.append(wordScoreResult)
             
-            # Once done, generate all combinations (but in order)
-            allComb = FuzzyMatch.allCombinationWordResult(wordResult)
+            # Once done, generate all combinations (but ordered)
+            allComb = FuzzyMatch.allCombinationWordResult(wordResult, includeNegative=True)
             allCombSet = set([tuple(comb) for comb in allComb])
-            # print(f"Allcomb {len(allComb)}")
+
             allCombGen = list(FuzzyMatch.genNextLowestCombination(wordResult))
             allCombGenSet = set([tuple(combResult[1]) for combResult in allCombGen])
-            # print(f"AllCombGen {len(allCombGen)}")
+
             self.assertSetEqual(allCombSet, allCombGenSet)
 
+            for idx in range(len(allCombGen)): # Make sure score is ordered
+                if idx == 0:
+                    continue
+                self.assertTrue(allCombGen[idx][0] <= allCombGen[idx-1][0])
+            totalCombResult += len(allComb)*2
+        print(f"Generated {totalCombResult} combinations for the generation test")
+
+    # @unittest.skip("Turning off FuzzyMatch for now")
     def test_13_fuzzyMatchPerformance(self):
         "Test actual fuzzy match instead of just utilities"
 
@@ -420,8 +429,11 @@ class UtilsMethodTest(unittest.TestCase):
         testquery = 'drunk nurse'
         testquery2 = 'no nut november'
         testquery3 = 'no no no yes'
-        testquery4 = 'n n n n n n' # WORST CASE*
-        testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z' # WORST CASE
+        testquery4 = 'n n n n n n' # WORST OVERLAP CASE
+        # WORST TEST ALL comb case
+        testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z' 
+        testquery6 = 'a b c d e f g h i j k l m n no o p q r s t u v w x y z' # WORST COMB test case*
+        testquery7 = 'na ni nu ne no'
 
 
         # score, matchList = FuzzyMatch.fuzzyMatcherWordRestricted(testquery2, testList[0])
@@ -432,12 +444,16 @@ class UtilsMethodTest(unittest.TestCase):
             for fuzzyResult in testWordAll:
                 print(f"Score: {fuzzyResult.score}, query: {query_str}, matchStr: {FuzzyMatch.debugUpperLetter(fuzzyResult.target_str, fuzzyResult.ltMatchTuple)}")
         
-        testFuzzyMatch(testquery, testList)
-        testFuzzyMatch(testquery2, testList)
-        testFuzzyMatch(testquery3, testList)
-        # testFuzzyMatch(testquery4, testList) # FIXME: This causes combinatory explosion. Need to handle this case
+        # testFuzzyMatch(testquery, testList)
+        # testFuzzyMatch(testquery2, testList)
+        # testFuzzyMatch(testquery3, testList)
+
         # FIXME: By doing a letter frequency match, I can check premptively if ANY words overlap
-        testFuzzyMatch(testquery5, testList)
+        # testFuzzyMatch(testquery4, testList) # FIXME: This causes combinatory explosion. Need to handle this case
+        
+        # testFuzzyMatch(testquery5, testList)
+        testFuzzyMatch(testquery6, testList)
+        testFuzzyMatch(testquery7, testList)
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"

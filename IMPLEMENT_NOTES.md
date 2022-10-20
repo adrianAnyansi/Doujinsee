@@ -161,6 +161,9 @@ With a prelim linearMerge and the frozenset handling the perfect overlap situati
 2) Create a second cache with generated fzsets. Instead of creating every subset comb, search the 2ndCache to get the largest value. This prevents empty iteration for overlapValues.
 3) On true float up, do the same combination stuff as remainderset
 
+15/10/22
+I think linearMerge works pretty well as far as I can tell. Its gotten to complex to simply keep in my head anymore. The alphabet case is very fast (mostly cause of no overlap and an early out). But using a high comb & 1 overlap can cause a huge number of combinations and cache checks. This can be negated by only comparing words that have similar letters. HOWEVER I'm chasing this way too much. Going back to the index stuff.
+
 
 ## Index
 Here IndexTerm is any word that can be indexed aka artist/tag/group
@@ -214,13 +217,35 @@ Im going to treat the index like a link/slack/discord name that cannot be edited
 During input, the commas are not included in the highlight.
 Comma, ENTER & TAB are used to trigger logic to add the current word to an indexList and retrigger highlighting. Letters not in the indexList are disgarded.
 
+#### Read-Only Text
+Figured out a way to do read-only text.
+
+Input Text needs to be able to handle this read-only text
+
+imagine text = AB and AB is read-only
+obj = 0, AB -> 0, 0+2
+cursor can be at 0, 2 but not between at 1
+
+for A , 0,1
+cursor can be at 0,1
+
 ### IndexSuggestion
 
-Suggestion box for getting index values into text boxes. Trying to understand how I want this to work by writing notes.
-ISW must be 
-1) reuseable: I can create widgets per textbox but this is better. Also it means that the widget shows ontop of everything* can be set to the parent of the textbox.
-2) generic: should work for adding any index in any situation
-3) flexible: it must be easy to setup the suggest box. All functions must be controlled by the text box signals and handled by generic isw signals. That means the logic is controlled by the textbox alone.
+Suggestion box for getting index/string values into text boxes. Goals:
+
+1) reuseable: Global widget I can reuse with any input widget. Can float on-top of the whole application for free.
+2) generic: Works for any string/index needed to be added to anything accepting those.
+3) flexible: Easy to setup, easy to integrate with other widgets/signals. Logic should allow for mouse/key input for selection and work the same for anything.
+
+Currently I'm considering: suggestion always works with STRINGS. An index is just a object with a string & I need to filter a string anyway. So I think the parent should control whats sent (strings) and then the data is just the index of the original list. So if the parent wants to do special processing before insertion, it can do that. If it has multiple objects with the same string, thats the parent's problem.
+
+Well if I want to colour stuff in ISW based on that, I don't want to push logic that into ISW. (not to mention hard-coding that). I kinda want to get to the problem and solve it then, I don't know my use-cases yet to generalize. 
+Actually yeah I want indexes to have a different background. Not doing that now though.
+
+So yeah with indexes, I can differeniate strings with colours, but I can 
+
+
+
 
 So it can work like this:
 Textbox -> 
@@ -233,7 +258,6 @@ So Im thinking of making a fuzzyCompiler option to keep track of the
 ltLocation objs & wordBreak obj later
 and maybe the letter transverse cache obj too
 
-I think its best to recreate the list everytime since the letters visually need to be redone by resetting text. (If I can store the highlight text separately, might swap the item idx around.)
 
 ISW ->
   - selected - send signal to textbox to add text/etc (so the connect must be used only when the textbox is focused)
@@ -251,6 +275,10 @@ Hm I kinda cant think of anything else, most likely I'd fiddle with some focus s
   Finally I can do general as long as search is not a valid searchExp, so I can literally put everything into 1 class. So yeah, :clap:
 
 - Searchbox: This is the shelf format, full syntax SQL stuff. Suggestions should be based on the specific property during the value part.
+
+
+
+
 
 # Features 
 

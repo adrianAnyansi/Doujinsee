@@ -803,7 +803,8 @@ class DetailsPane(QScrollArea):
 
         self.artistStng = SettingsProperty(title="Artists:",
             desc="IndexList of artists that created this work.",
-            value='artists here')
+            value=None, type=SettingsType.INDEX)
+            
         self.groupStng = SettingsProperty(title="Group:",
             desc="IndexList of groups that created this work.",
             value='groups here')
@@ -839,7 +840,8 @@ class DetailsPane(QScrollArea):
         self.titleStng.setValue(self.readable.details.title)
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)
 
-        self.artistStng.setValue(''.join(self.readable.details.artists.strList))
+        # self.artistStng.setValue(''.join(self.readable.details.artists.strList))
+        self.artistStng.setValue(self.readable.details.artists)
         self.groupStng.setValue(''.join(self.readable.details.groups.strList))
         self.tagsStng.setValue(''.join(self.readable.details.tags.strList))
 
