@@ -444,15 +444,18 @@ class UtilsMethodTest(unittest.TestCase):
             for fuzzyResult in testWordAll:
                 print(f"Score: {fuzzyResult.score}, query: {query_str}, matchStr: {FuzzyMatch.debugUpperLetter(fuzzyResult.target_str, fuzzyResult.ltMatchTuple)}")
         
-        # testFuzzyMatch(testquery, testList)
-        # testFuzzyMatch(testquery2, testList)
-        # testFuzzyMatch(testquery3, testList)
+        testFuzzyMatch(testquery, testList)
+        testFuzzyMatch(testquery2, testList)
+        testFuzzyMatch(testquery3, testList)
 
         # FIXME: By doing a letter frequency match, I can check premptively if ANY words overlap
-        # testFuzzyMatch(testquery4, testList) # FIXME: This causes combinatory explosion. Need to handle this case
+        # FIXME: This causes combinatory explosion. Need to handle this case
         
+        # testFuzzyMatch(testquery4, testList) 
+
         # testFuzzyMatch(testquery5, testList)
-        testFuzzyMatch(testquery6, testList)
+        # testFuzzyMatch(testquery6, testList)
+
         testFuzzyMatch(testquery7, testList)
 
 class FakeComicFile(ComicFile):

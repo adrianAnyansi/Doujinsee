@@ -736,6 +736,7 @@ class FuzzyMatch(object):
                 updateOverlapCacheNSizeSet(fzSet, mergedList, overlapIdx < 0)
                 return overlapCache[fzSet]
 
+        # TODO: Need to review this after gutting the inferring part
         def linearMergeLists(allLtMatchLists:List[Tuple[bool]]):
             """
             Iterative/Breath merge to calculate overlap & merge value of all sets
@@ -743,7 +744,7 @@ class FuzzyMatch(object):
             nonlocal overlapCache
             nonlocal cacheChecked, setChecked, partialChecked, inferAdd
 
-            if len(allLtMatchLists) <= 1: # TODO: Move outside this
+            if len(allLtMatchLists) <= 1:
                 return allLtMatchLists[0], True
 
             keyFzSet:FrozenSet = frozenset(allLtMatchLists)
@@ -1414,7 +1415,7 @@ def genAllCombinations(iter:Iterable[Any]) -> List[Any]:
         
 def boolDipole(bool_condition:bool, incl_negative=False) -> int:
     """
-    Return [0,1] or [-1,1] depending on condition value
+    Return [1,0] or [1,-1] depending on condition value
     I use this a lot for binary checks/direction checks
     """
 
@@ -1424,3 +1425,6 @@ def boolDipole(bool_condition:bool, incl_negative=False) -> int:
         return -1
     else:
         return 0
+        
+def util_hash(hash_value:Any) -> int:
+    pass

@@ -90,17 +90,8 @@ class MainWindow(QMainWindow):
         self.leftSidebarLayout.addWidget(listCollapse)
         self.leftSideBar.setLayout(self.leftSidebarLayout)
 
-
-        # Center panel
-        # TODO: Move all this to the UI class
-        self.centerTabWidget.setStyleSheet("""QTabWidget::pane { background-color: #F33 }""")
-
-        # Generate home/library tab. TODO: Change to flow layout
-        self.librarySAWidget:ReadableLibrary = ReadableLibrary()
-        self.centerTabWidget.addTab(self.librarySAWidget, "Library")
-
-        # ------------------------------------------------------------
-
+        # ToolTip/Suggestion
+        # -----------------------------------------------------------------------------
         
         def moveSuperISW(event:QMouseEvent):
             # self.logger.info("Recieved mouse event")
@@ -111,6 +102,20 @@ class MainWindow(QMainWindow):
         
         self.superISW = IndexSuggestionWidget(parent=self)
         self.superISW.hide()
+
+
+        # Center panel
+        # -----------------------------------------------------------------------------
+        # TODO: Move all this to the UI class
+        self.centerTabWidget.setStyleSheet("""QTabWidget::pane { background-color: #F33 }""")
+
+        # Generate home/library tab. TODO: Change to flow layout
+        self.librarySAWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
+        self.centerTabWidget.addTab(self.librarySAWidget, "Library")
+
+        # -----------------------------------------------------------------------------
+
+        
         # self.setMouseTracking(True)
         # self.mouseMoveEvent = moveSuperISW
 
@@ -255,6 +260,7 @@ class MainWindow(QMainWindow):
     def mainLibraryLoadedSlot(self):
         "This get called when main library loads all panels"
         self.logger.info(f"Finished adding all comicPanels and thumbnails {self.timing.readWatchMsStr('startup')}") 
+        # self.logger.info(f"available fonts are: {QFontDatabase.families()}")
 
     def comicFilesLoadedSlot(self):
         "After comicFiles has been loaded, start thread to create comicObjs"
@@ -286,7 +292,7 @@ class MainWindow(QMainWindow):
             comicPanel:ComicPanel = ComicPanel(comic)
             # self.logger.debug(self.timing.stopWatchMsStr('panelCreation'))
             self.timing.startWatch('schedulerLoad')
-            # comic.getPage(0, cacheOnly=False)
+            comic.getPage(0, cacheOnly=False)
             # comicPanel.showImage(0)
             req_id = self.schedulePageLoad(comicPanel.readable, 0, partial(comicPanel.showImage, 0))
             self.comicPanelTracker['dict'][req_id] = True

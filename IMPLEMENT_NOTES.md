@@ -217,6 +217,10 @@ Im going to treat the index like a link/slack/discord name that cannot be edited
 During input, the commas are not included in the highlight.
 Comma, ENTER & TAB are used to trigger logic to add the current word to an indexList and retrigger highlighting. Letters not in the indexList are disgarded.
 
+Here's how Im planning the hierarchy.
+Textbox controls most of the stuff. Links to SuggestWidget.
+Somehow pass the suggestWidget to the 
+
 #### Read-Only Text
 Figured out a way to do read-only text.
 

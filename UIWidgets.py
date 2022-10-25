@@ -1,14 +1,15 @@
 # UI Widgets
 
 from datetime import datetime
-import logging
-from shutil import SameFileError
+import logging, sys
+from random import randint
+from typing import Optional, List, Dict, Tuple, Any, Iterable, Union
+
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
-from typing import Optional, List, Dict, Tuple, Any
-from DatabaseModules import DB_Manager, IndexSet
 
+from DatabaseModules import DB_Manager, IndexSet, IndexTerm
 from dds_utils import AppTiming, FuzzyMatch, boolDipole, parseSearchString, SearchExp
 
 UIWidgetLogger = logging.getLogger('UIWidget')
@@ -92,7 +93,7 @@ class IndexSuggestionWidget(QListWidget):
 
     bgColour = "#202020"
     bgAlternateColour = "#2c2d2e"
-    bgHighlightColour = "#242424"
+    bgHighlightColour = "#14264a"
     bgHoverColour = "3b4240"
 
     fontColour = "#DFDFDF"
@@ -100,6 +101,8 @@ class IndexSuggestionWidget(QListWidget):
 
     OPT_IDX_ROLE = Qt.ItemDataRole.UserRole
     OPT_STRING_ROLE = Qt.ItemDataRole.UserRole+1
+    OPT_BG_ROLE = Qt.ItemDataRole.UserRole+2
+    OPT_FG_ROLE = Qt.ItemDataRole.UserRole+3
 
     class HTMLDelegate(QStyledItemDelegate):
         
@@ -153,7 +156,7 @@ class IndexSuggestionWidget(QListWidget):
         def sizeHint(self, option: 'QStyleOptionViewItem', index: QModelIndex) -> QSize:
             return super().sizeHint(option, index)
 
-    class IndexOptionItem(object):
+    class IndexItem(object):
         """
         Special QtItem that has custom background & foreground colour
         """
@@ -162,6 +165,11 @@ class IndexSuggestionWidget(QListWidget):
             self.string = string
             self.bg_colour = bg_colour
             self.fg_colour = fg_colour
+
+    def __bool__(self):
+        """Object exists therefore true
+        __len__ returns number of widgets which is a problem"""
+        return True
 
     def __init__(self, parent: Optional['QWidget'] = None, optionList:List[Any]=[]) -> None:
         super().__init__(parent)
@@ -189,22 +197,29 @@ class IndexSuggestionWidget(QListWidget):
         
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, parent=self))
         
-        self.updateOptList(optionList)
+        self.optionList:List[str] = None
         self.logger = logging.getLogger("SuggestWidget")
         self.timing = AppTiming()
-        
+
+        self.updateOptList(optionList)
 
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        
-        self.activated.connect(self.handleItemSelection)
+        self.activated.connect(self.handleItemModelIdxSelection)
         self.itemClicked.connect(self.handleItemSelection)
         # self.itemEntered.connect(self.hoverItem)
         # self.currentRowChanged.connect(self.handleItemIdxSelection)
         # self.itemSelectionChanged.connect(self.handleItemSelection)
 
-    def updateOptList(self, optionList:List[Any]) -> None:
-        "Update the option list for the widget"
+    def updateOptList(self, optionList:List[str], colorList:List[Iterable[Union[str, str]]] = None) -> None:
+        """
+        Update the option list for the suggestion widget
+        If the optionList is the same, quit
+        Simply changes text & make new items if necessary
+        ColorList [bg,fg]
+        """
 
+        if optionList == self.optionList:
+            return # dont refresh # TODO: Need to unsort?
         self.optionList = optionList
         idx = 0
 
@@ -214,13 +229,16 @@ class IndexSuggestionWidget(QListWidget):
         for idx in range(self.count()):
             if idx < len(optionList):
                 item = self.item(idx)
-                if isinstance(optionList[idx], IndexSuggestionWidget.IndexOptionItem):
-                    item.setText(optionList[idx].string)
-                    item.setData(IndexSuggestionWidget.OPT_BG_COLOUR, optionList[idx].bg_colour)
-                    # item.setData(IndexSuggestionWidget.OPT_FG_COLOUR, optionList[idx][2])
-                else:
-                    item.setText(str(optionList[idx]))
+
+                # if isinstance(optionList[idx], IndexSuggestionWidget.IndexItem):
+                #     item.setText(optionList[idx].string)
+                #     item.setData(IndexSuggestionWidget.OPT_BG_ROLE, optionList[idx].bg_colour)
+                #     # item.setData(IndexSuggestionWidget.OPT_FG_COLOUR, optionList[idx][2])
+                # else:
+                item.setText(str(optionList[idx]))
                 item.setData(IndexSuggestionWidget.OPT_IDX_ROLE, idx) # NOTE: User role for data value
+                
+                item.setData(IndexSuggestionWidget.OPT_BG_ROLE, colorList[idx][0] if colorList else None)
                 # item.setData(IndexSuggestionWidget.OPT_STRING_ROLE, optionList[idx]) # NOTE: User role for data value
                 # I'm not super sure how to use this but working on it
                 self.item(idx).setHidden(False)
@@ -241,7 +259,7 @@ class IndexSuggestionWidget(QListWidget):
         scoredResults:List[FuzzyMatch.FuzzyResult, int] = [(FuzzyMatch.fuzzyMatcherWordRestricted(query_str, target_str), idx)
                 for idx, target_str in enumerate(self.optionList)]
         scoredResults.sort(key=lambda sResult: sResult[0].score, reverse=True)
-        self.logger.info(f"FuzzyMatchSorted {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
+        self.logger.debug(f"FuzzyMatchSorted {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
 
         for item_idx in range(len(scoredResults)):
             sResult:FuzzyMatch.FuzzyResult
@@ -249,16 +267,19 @@ class IndexSuggestionWidget(QListWidget):
             # TODO: Negative scores should be hidden/recoloured
             self.highlightListItemText(item_idx, old_idx, sResult.target_str, sResult.ltMatchTuple)
 
-        self.logger.info(f"FuzzyMatchSortedDisplayewd {len(self.optionList)} in {self.timing.stopWatchMsStr('filterOptList')}")
+        self.logger.debug(f"FuzzyMatchDisply {len(self.optionList)} in {self.timing.stopWatchMsStr('filterOptList')}")
 
-    # def highlightListItemText(self, itemWidget:QListWidgetItem, text_str:str, ltMatchTuple:Tuple[bool]):
     def highlightListItemText(self, newIdx:int, oldIdx:int, text_str:str, ltMatchTuple:Tuple[bool]):
         """
         Structure the html text based on tuple. 
         Change text instead of trying to match last location
         """
 
-        # TODO: Reuse the searchWidget colouring
+        itemWidget = self.item(newIdx)
+        backgroundStyle = None
+        if itemWidget.data(IndexSuggestionWidget.OPT_BG_ROLE):
+            backgroundStyle = f"background:{itemWidget.data(IndexSuggestionWidget.OPT_BG_ROLE)}"
+        
         startSpan = f'<span style="color:{IndexSuggestionWidget.highlightTextColour}; font-weight:800;">'
         endSpan = '</span>'
         htmlArr = []
@@ -280,7 +301,8 @@ class IndexSuggestionWidget(QListWidget):
         else:
             htmlArr.append(text_str[lastIdx:])
 
-        itemWidget = self.item(newIdx)
+        if backgroundStyle:
+            htmlArr = [f'<span style="{backgroundStyle}">'] + htmlArr + [endSpan]
         # self.insertItem(newIdx, item)
         itemWidget.setText(''.join(htmlArr))
         itemWidget.setData(IndexSuggestionWidget.OPT_IDX_ROLE, oldIdx)
@@ -310,7 +332,13 @@ class IndexSuggestionWidget(QListWidget):
         self.show()
         self.move(point['x'], point['y'])
         
-    
+    def refreshOptionList(self):
+        "Helper function to resize & scroll to top optionList"
+
+        self.resize(self.sizeHint())
+        self.scrollToTop()
+        self.setCurrentRow(0)
+
     # def keyPressEvent(self, e: QKeyEvent) -> None:
     #     "This shouldn't accept key events but just in case"
     #     if e.key == Qt.Key.Key_Enter or e.key == Qt.Key.Key_Return:
@@ -340,6 +368,8 @@ class IndexSuggestionWidget(QListWidget):
         currentItemIdx = self.currentRow()
         mov_direction = +1 if down_direction else -1
         currentItemIdx = (currentItemIdx + mov_direction) % self.count() # loop
+        while self.item(currentItemIdx).isHidden():
+            currentItemIdx = (currentItemIdx + mov_direction) % self.count() # loop
         self.setCurrentRow(currentItemIdx)
         self.scrollToItem(self.item(currentItemIdx))
 
@@ -577,16 +607,6 @@ class IndexSearchWidget(QWidget):
                 itemIdxes = self.suggestWidget.selectedIndexes()
                 self.suggestWidget.handleItemModelIdxSelection(itemIdxes[0])
 
-                # itemData = self.suggestWidget.currentItem().data(Qt.ItemDataRole.UserRole)
-                # if itemIdxes: # only 1 can be selected
-                #     itemData = itemIdxes[0].data(Qt.ItemDataRole.UserRole)
-                
-                # # TODO: If editing a search expression, only replace that data
-                # # Otherwise replace everything
-                # self.searchTextEdit.setPlainText(str(itemData))
-                # self.searchTextEdit.moveCursor(QTextCursor.MoveOperation.EndOfWord,
-                #     QTextCursor.MoveMode.MoveAnchor)
-
         elif keyEvent.key() == Qt.Key.Key_Down:
             if self.suggestWidget:
                 self.suggestWidget.moveSelected(down_direction=True)
@@ -600,14 +620,43 @@ class IndexSearchWidget(QWidget):
 
 class IndexTagColor(object):
 
+    PUNC_WHITESPACE = ' '
+
     ARTIST = QColor("#20248a") # dark blue
     GROUP = QColor("#8a206a") # Purplish
     TAG = QColor("#298a20") # ForestGreen
 
+    NEW_INDEX = QColor("#2b2e33")
+    DEFAULT = QColor("#fa6a2d")
+    dict = {
+        IndexTerm.Flag.ARTIST: ARTIST,
+        IndexTerm.Flag.GROUP: GROUP
+    }
+
+    def calcColor(indexTerm:IndexTerm=None, flag:IndexTerm.Flag=None) -> QColor:
+        if indexTerm and isinstance(indexTerm, IndexTerm):
+            tagColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
+        
+            if indexTerm.flag != IndexTerm.Flag.TAG:
+                true_str = indexTerm.true_str
+                index_hash_num = hash(true_str)/2**sys.hash_info.width *15/15 * 70 + 70
+                tagColor = tagColor.darker(index_hash_num)
+        elif flag:
+            tagColor = IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX)
+        else: # return default
+            tagColor = IndexTagColor.DEFAULT
+        
+        return tagColor
+
+
+
 class QCustomTextEdit(QTextEdit):
     """
     Custom TextEdit to handle the majority of cases I have
+    Handles read-only text additions & locking
     Along with fixed styling rules
+    NOTE: Even if suggestWidget is set, the parent is expected to handle the listObjSelected signal,
+          and what text is submitted to the SuggestWdg
     """
 
     # class ReadOnlyRef(object):
@@ -628,27 +677,38 @@ class QCustomTextEdit(QTextEdit):
         else:
             fontMetrics = self.fontMetrics()
             height = fontMetrics.height()
+            # NOTE: Set 2 lines as default, should be expandable
             self.setMaximumHeight(height*2+self.document().documentMargin()*2)
 
         self.readOnlyList:List[List[int, str]] = [] # in start_idx, string format
-        self.lastCursorIdx:int = 0
+        self.lastCursorIdx:int = 0 # tracking cursor location
         self.lastText:str = ""
         self.logger:logging.Logger = logging.getLogger('CustomText')
 
+        self.suggestWidget = None
+        self.suggestWidgetConn = None
+        self.optionList:List[str] = None # NOTE: Simply a string list required for filtering and sent to the suggestwidget
+        self.colorList:List[str,str] = None # List[bg, fg] also sent to suggest widget
+
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByKeyboard | 
+            Qt.TextInteractionFlag.TextEditable)
+
         self.document().contentsChange.connect(self.handleContentsChange)
         self.cursorPositionChanged.connect(self.handleCursorChange)
+        # self.selectionChanged.connect(self.handleSelectionChanged) # NOTE Occurs after contentChange
+        
         # self.keyPressEvent
 
     # TODO: Use custom cursor as default cursor disappears on gray background
     # TODO: Single line, no word wrap option. Disable Return Key
 
     def clearReadOnlyText(self):
-
-        
+        "Clear all read-only values"
         self.readOnlyList = []
         # TODO: Finish, also unformat everything after the fact(?)
 
-    def setReadOnlyText(self, text_str:str=None, st_idx:int=None, end_idx:int=None, ):
+    def setReadOnlyText(self, text_str:str=None, st_idx:int=None, end_idx:int=None, 
+            BG_color:QColor=None, FG_color:QColor=None):
         """
         Set read-only text based on text. Highlight text by blue currently
         Decide if exceptions should be raised*
@@ -662,23 +722,67 @@ class QCustomTextEdit(QTextEdit):
             if st_idx < 0:
                 return False
             
-            self.readOnlyList.append([st_idx, text_str])
-            self.highlightText(start_idx=st_idx, end_idx=st_idx+len(text_str),
-                back=IndexTagColor.ARTIST)
+        currTextFormat = self.currentCharFormat() # Hope this is a copy
+        if FG_color:
+            currTextFormat.setForeground(FG_color)
+        currTextFormat.setBackground(BG_color or 
+            QBrush(IndexTagColor.NEW_INDEX, Qt.BrushStyle.Dense3Pattern))
+        # currTextFormat.setFontUnderline(True)
+        # currTextFormat.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SingleUnderline)
+
+        self.readOnlyList.append([st_idx, text_str])
+        self.highlightText(start_idx=st_idx, end_idx=st_idx+len(text_str), fmt=currTextFormat)
+    
+    def recalcReadOnlyList(self):
+        "Calculate the read-only by going through the whole string"
         
-        # if currText[st_idx:st_idx+len(text_str)] == text_str:
-        #     self.readOnlyList.append()
+        currText = self.toPlainText()
+        unFoundROIdxs = set(list(range(self.readOnlyList)))
+        lt_pt = 0
+        while lt_pt < len(currText):
+            lt = currText[lt_pt]
+            if not unFoundROIdxs:
+                break
+            for ro_idx in unFoundROIdxs:
+                st_idx, ro_str = self.readOnlyList[ro_idx]
+                if lt == ro_str[st_idx] and currText[lt_pt:lt_pt+len(ro_str)] == ro_str:
+                    self.readOnlyList[ro_idx][0] = lt_pt
+                    lt_pt += len(ro_str)-1
+                    unFoundROIdxs.remove(ro_idx)
+                    break
+            lt_pt += 1
+        
+        # delete unFoundROIdxs
+        for ro_idx in unFoundROIdxs:
+            del self.readOnlyList[ro_idx]
+
+    def getEditablePlainText(self):
+        "Return only the editable text in this textBox"
+        # TODO: Allow st & end limits
+        text_str = self.toPlainText()
+        # Create arr of read-only text
+        edit_text_arr = []
+        lt_pt = 0
+        for st_idx, ro_str in self.readOnlyList:
+            edit_text_arr.append(text_str[lt_pt:st_idx])
+            lt_pt = st_idx+len(ro_str)
+        edit_text_arr.append(text_str[lt_pt:])
+
+        return ''.join(edit_text_arr)
 
     def paintEvent(self, event:QPaintEvent): # Thanks to Scheff's Cat from SO for a brilliant explanation
-        # use paintEvent() of base class to do the main work
-        QTextEdit.paintEvent(self, event)
+        "Exists for custom Cursor color"
+        QTextEdit.paintEvent(self, event) # use paintEvent() of base class to do the main work
         # draw cursor (if widget has focus)
+        # TODO: Figure out why suggest stuff is preventing paint events
+        # self.logger.info("paint TE")
         if self.hasFocus():
             rect = self.cursorRect(self.textCursor())
             rect.setWidth(2)
             painter = QPainter(self.viewport())
             # painter.fillRect(rect, self.textColor())
             if datetime.now().second % 2 != 0: # TODO: Figure out timer for QT and match that
+                
                 painter.fillRect(rect, QColor('red'))
 
     def highlightText(self, start_idx:int, end_idx:int, fore:QColor=None, back:QColor=None, fmt:QTextCharFormat=None, returnAnchor=True):
@@ -713,17 +817,29 @@ class QCustomTextEdit(QTextEdit):
         self.blockSignals(False)
         self.document().blockSignals(False)
 
-    def handleContentsChange(self, from_:int, charsRemoved:int, charsAdded:int):
 
-        logging.getLogger('CustomText').debug(f"ContentsChange {from_, charsRemoved, charsAdded}")
+    def handleContentsChange(self, from_:int, charsRemoved:int, charsAdded:int):
+        """
+        Manage deleting read-only text & tracking idx locations
+        NOTE: On mouse-double-click, this removes and re-adds the text
+        """
+        self.logger.debug(f"ContentsChange {from_, charsRemoved, charsAdded}")
         
+        # If removed == added, this could be a selected event
+        # replacePossibleBool = charsRemoved == charsAdded
+        # plainTxt = self.toPlainText()
+        # if replacePossibleBool:
+        #     self.logger.info(f"{charsAdded} were replaced*")
+            # replacingText = self.toPlainText()[from_:from_+charsAdded]
+
         # Determine new locations of read-only strings
         deleteList = []
         for idx, readOnlyObj in enumerate(self.readOnlyList):
             st_idx, ro_string = readOnlyObj
-            if from_ <= st_idx and charsRemoved >= len(ro_string):
-                # ro was deleted, remove from list
-                deleteList.append(idx)
+            if from_ <= st_idx and from_+charsRemoved >= st_idx+len(ro_string):
+                # if replacePossibleBool and ro_string == plainTxt[st_idx:st_idx+len(ro_string)]:
+                #     continue # ro_string replaced by identical value
+                deleteList.append(idx) # ro was deleted, remove from list
             elif from_ <= st_idx: # string before cursor change, upd location
                 readOnlyObj[0] = st_idx + charsAdded - charsRemoved
             elif from_ > st_idx + len(ro_string): # string after content change, ignore
@@ -731,11 +847,11 @@ class QCustomTextEdit(QTextEdit):
                 pass
             elif st_idx < from_ and st_idx+len(ro_string) > from_: # string was edited somehow*
                 self.logger.warning(f"Read-only string {ro_string} was edited!?")
-            
+                # throw exception probably
 
         deleteList.sort(reverse=True)
         for idx in deleteList:
-            self.logger.info(f"Deleted idx {self.readOnlyList[idx]}")
+            self.logger.info(f"Deleted RO_string @ {self.readOnlyList[idx]}")
             # self.readOnlyList[idx] = None
             del self.readOnlyList[idx]
             
@@ -744,7 +860,7 @@ class QCustomTextEdit(QTextEdit):
         "Pass over read-only indexes if intersecting"
 
         # Determine edited string
-        self.logger.debug("Cursor Change")
+        # self.logger.debug("Cursor Change")
 
         currCursor = self.textCursor()
         cursorIdx:int = self.textCursor().position()
@@ -756,30 +872,49 @@ class QCustomTextEdit(QTextEdit):
                 self.logger.debug(f"Moved cursor to position {cursorIdx}")
                 self.blockSignals(True)
                 # TODO: Use QGuiApplication::queryKeyboardModifiers() to query Shift
-                currCursor.setPosition(cursorIdx, QTextCursor.MoveMode.MoveAnchor)
+                if Qt.KeyboardModifier.ShiftModifier in QGuiApplication.queryKeyboardModifiers():
+                    currCursor.setPosition(cursorIdx, QTextCursor.MoveMode.KeepAnchor)
+                else:
+                    currCursor.setPosition(cursorIdx, QTextCursor.MoveMode.MoveAnchor)
                 self.setTextCursor(currCursor)
                 self.blockSignals(False)
-                break
+                # break
+
+        # NOTE: if selecting, dont reset format as it causes cursor to redraw highlighted info
+        if not currCursor.hasSelection():
+            currCursor.setCharFormat(QTextCharFormat())
+        self.setTextCursor(currCursor)
 
         self.lastCursorIdx = cursorIdx
-
-    def handleTextChanged(self):
-        pass
 
     def keyPressEvent(self, keyEvent: QKeyEvent) -> None:
         "Handle basic keyEvents"
         # self.logger.info("Key on the custom text edit")
 
-        if self.singleLine and \
-            (keyEvent.key() == Qt.Key.Key_Enter or keyEvent.key() == Qt.Key.Key_Return):
-            return # Ignore new-line events
-        elif keyEvent.key() == Qt.Key.Key_Delete or keyEvent.key() == Qt.Key.Key_Backspace:
+        if self.singleLine and (keyEvent.key() in [Qt.Key.Key_Enter, Qt.Key.Key_Return]):
+            pass # Ignore new-line events
+
+        elif self.suggestWidget and self.suggestWidget.isVisible() and \
+            keyEvent.key() == Qt.Key.Key_Tab:
+                items = self.suggestWidget.selectedItems()
+                self.suggestWidget.handleItemSelection(items[0])
+        
+        elif self.suggestWidget and self.suggestWidget.isVisible() and \
+            keyEvent.key() in [Qt.Key.Key_Down, Qt.Key.Key_Up]:
+
+                dir_bool = Qt.Key.Key_Down == keyEvent.key()
+                self.suggestWidget.moveSelected(down_direction=dir_bool)
+        
+        elif keyEvent.key() == Qt.Key.Key_Delete or keyEvent.key() == Qt.Key.Key_Backspace \
+            and not self.textCursor().hasSelection():
             cursorIdx = self.textCursor().position()
             
             # Check if cursorIdx is deleting a readOnly
             # TODO: Can move to contents changed, but might double input
+            cursorDelIdx = cursorIdx - boolDipole(keyEvent.key() == Qt.Key.Key_Backspace, incl_negative=True)
+
             for st_idx, text_str in self.readOnlyList:
-                if cursorIdx-1 > st_idx and cursorIdx-1 < st_idx+len(text_str):
+                if cursorDelIdx > st_idx and cursorDelIdx < st_idx+len(text_str):
                     newCursor = self.textCursor()
                     self.blockSignals(True)
                     newCursor.setPosition(st_idx, QTextCursor.MoveMode.MoveAnchor)
@@ -788,10 +923,85 @@ class QCustomTextEdit(QTextEdit):
                     self.blockSignals(False)
                     self.logger.info("highlighted readonly text*")
                     break
-            super().keyPressEvent(keyEvent)
+            super().keyPressEvent(keyEvent) # Continue with delete action
         else:
-            super().keyPressEvent(keyEvent)
+            if not self.keyPressAfterEvent(keyEvent): # if after returns False
+                super().keyPressEvent(keyEvent)
         keyEvent.accept()
+
+    def keyPressAfterEvent(self, keyEvent:QKeyEvent) -> bool:
+        "Can be overloaded to perform actions after regular key presses. Must return True if handled"
+        pass
+
+    def setSuggestWidget(self, suggestWidget:IndexSuggestionWidget, type=None, 
+        optList:List[str]=None, colorList:List[Union[str, str]]=None):
+        """
+        Set suggestWidget & enable events
+        NOTE: OptionList[str] is saved to the textbox
+        """
+
+        self.suggestWidget = suggestWidget
+        self.suggestWidgetConn = None
+
+        # self.optionList = optList
+        # self.colorList = colorList
+
+        self.setOptionColorList(type, optList, colorList)
+
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        # TODO: Find the source code and figure out how paint event is linked to focus*
+        self.focusInEvent = self.focusTextEdit
+        self.focusOutEvent = self.blurTextEdit
+
+    def setOptionColorList(self, type=None, optList:List[str]=None, colorList:List[Union[str, str]]=None):
+        "Set self optionList/colorList for the focus event"
+
+        self.optionList = optList
+        self.colorList = colorList
+
+        if type == IndexTerm.Flag.ARTIST:
+            self.optionList = DB_Manager.bookByArtist.keys()
+
+    def showSuggestBelowCursor(self):
+        """
+        Helper function to show cursor
+        """
+        viewPortCursorPos = self.cursorRect().bottomRight()
+        globalCursorPos = self.viewport().mapToGlobal(viewPortCursorPos)
+        self.suggestWidget.showAt(globalCursorPos)
+
+    def connectSuggestWidget(self, func):
+        "Helper function, connects if not connected"
+        if not self.suggestWidgetConn:
+            self.suggestWidgetConn = self.suggestWidget.listObjSelected.connect(
+                        func, type=Qt.ConnectionType.UniqueConnection)
+
+    def disconnectSuggestWidget(self):
+        "Helper function, disconnects if connected"
+        if self.suggestWidgetConn:
+            self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConn)
+            self.suggestWidgetConn = None
+
+    def focusTextEdit(self, focusEvent:QFocusEvent):
+        "Focus in by mouse/other. If suggestWidget, refresh & take control of suggestion box"
+        if self.suggestWidget != None :
+            self.logger.info(f"Custom suggestWidget Focus")
+            if self.suggestWidget.isVisible():
+                self.suggestWidget.hide()
+            self.suggestWidget.updateOptList(self.optionList, self.colorList)
+
+    def blurTextEdit(self, focusEvent:QFocusEvent):
+        "Blur widget, release suggestion box"
+        if self.suggestWidget != None:
+            self.logger.info(f"Custom suggestWidget Blur")
+            self.suggestWidget.hide()
+            if self.suggestWidgetConn:
+                self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConn)
+                self.suggestWidgetConn = None
+
+    
+
+
 
 # ========================================================================================
 
@@ -806,7 +1016,11 @@ class SettingsProperty(QWidget):
 
     """
 
-    def __init__(self, title:str, desc:str, value:Any, type:SettingsType=SettingsType.STRING, parent: Optional['QWidget'] = None, flags: Qt.WindowType = Qt.WindowType.Widget) -> None:
+    def __init__(self, title:str, desc:str, value:Any, 
+        type:SettingsType=SettingsType.STRING, suggestWidget:IndexSuggestionWidget=None,
+        parent: Optional['QWidget'] = None, 
+        flags: Qt.WindowType = Qt.WindowType.Widget) -> None:
+        
         super().__init__(parent, flags)
 
         self.vLayout = QVBoxLayout()
@@ -818,7 +1032,7 @@ class SettingsProperty(QWidget):
         
         self.title_str = title
         self.titleLabel:QLabel = QLabel(title)
-        self.titleLabel.setFont(QFont("Consolas", 14, QFont.Weight.Bold))
+        self.titleLabel.setFont(QFont("Consolas", 12, QFont.Weight.Bold))
         self.titleLabel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         # self.titleLabel.setStyleSheet('background:red')
         self.vLayout.addWidget(self.titleLabel)
@@ -834,9 +1048,10 @@ class SettingsProperty(QWidget):
 
         self.type:SettingsType = type
         self.lastCursorPos = -1
-        self.indexRefList:List[List[int, int, str]] = None
+        # self.indexRefList:List[List[int, int, str]] = None
         self.indexList:IndexSet = None
-        self.value = None
+        self.optObjList:List[Any] = None
+        self.value:str = None
 
         # TODO: Set editable widget based on the SettingType
         if self.type == SettingsType.STRING:
@@ -847,6 +1062,7 @@ class SettingsProperty(QWidget):
                 border: none;
                 font-weight: bold;
             """)
+            self.textBox.document().setDefaultFont(QFont('Gadugi', pointSize=10, weight=600))
             self.vLayout.addWidget(self.textBox)
 
         elif self.type == SettingsType.INDEX:
@@ -857,6 +1073,18 @@ class SettingsProperty(QWidget):
                 background-color: #9458e3; 
                 border: none
             """)
+            baseFont = QFont('Gadugi', pointSize=10, weight=600)
+            baseFont.setWordSpacing(4)
+            self.textBox.document().setDefaultFont(baseFont)
+            
+            # self.textBox.setFontFamily('Georgia')
+            # self.textBox.setFontWeight(600)
+            if suggestWidget:
+                self.textBox.setSuggestWidget(suggestWidget)
+                self.textBox.textChanged.connect(self.manageTextChangeEvent)
+                self.textBox.keyPressAfterEvent = self.handleKeyAfterEvent
+                # self.optionList = [indexTerm.true_str for indexTerm in DB_Manager.bookByArtist.keys()]
+                # self.textBox.optionList = self.optionList
             
             self.vLayout.addWidget(self.textBox)
             
@@ -875,82 +1103,137 @@ class SettingsProperty(QWidget):
         if self.type == SettingsType.STRING:
             self.value = value
             self.textBox.setText(value)
-        elif self.type == SettingsType.INDEX:
-            self.indexList:IndexSet = value
+        # elif self.type == SettingsType.INDEX:
+        #     self.indexList:IndexSet = value
 
-            self.textBox.clearReadOnlyText()
-            self.textBox.setText('')
-            for indexStr in self.indexList.strList:
-                padIndexStr = f' {indexStr} '
-                self.textBox.insertPlainText(padIndexStr)
-                self.textBox.setReadOnlyText(text_str=padIndexStr)
-            # self.textBox.setText(' '.join(value.strList))
-            # self.highlightIndexList()
+        #     self.textBox.clearReadOnlyText()
+        #     self.textBox.setText('')
 
-    def manageCursorChangeEvent(self):
-        "Check if cursor is currently within an index, skip over it if so"
-        # NOTE: Determine current cursor location
-        currCursor = self.textBox.textCursor()
-        cursorPos = currCursor.position()
-        
-        # NOTE: cursor position is between letters, imagine it shifted by -0.5
-        # I.E abc is 0|a|1|b|2|c|3 where # is cursorPos. 
-        # NOTE: If I track currentPlainText, indexRefList doesn't need recalc 
-        indexRefList = self.highlightIndexList(performHighlight=False)
-        for indexRef in indexRefList:
-            if indexRef[0] < cursorPos and indexRef[1] > cursorPos: # inside an index
-                # Inside index, move cursor to opposite end
-                moveToIdx = indexRef[1] if (self.lastCursorPos - cursorPos) < 0 else indexRef[0]
-                currCursor.setPosition(moveToIdx, QTextCursor.MoveMode.MoveAnchor)
+        #     for indexStr in self.indexList.strList:
+        #         index_hash_num = hash(indexStr)/2**sys.hash_info.width *15/15 * 70 + 80
+        #         bg_color = IndexTagColor.ARTIST.darker(index_hash_num)
+        #         self.addPaddedIndexStr(indexStr, bg_color=bg_color)
+        #         if self.textBox.suggestWidget:
+        #             self.textBox.suggestWidget.hide()
 
-        self.lastCursorPos = cursorPos # update last known cursorPos
-        self.indexRefList = indexRefList
-
-    def manageTextChangeEvent(self, event):
+    def setIndexValue(self, value:IndexSet, optList:List[IndexTerm]=[]):
         """
+        Set an indexlist as the value and update the option list
+        Currently optionlist will not be dynamically updated
+        """
+        self.indexList:IndexSet = value
+        self.value = None
+
+        self.textBox.clearReadOnlyText()
+        self.textBox.setText('')
+        
+        for indexTerm in self.indexList:
+            tagColor = IndexTagColor.calcColor(indexTerm)
+            self.addPaddedIndexStr(indexTerm.true_str, bg_color=tagColor)
+            if self.textBox.suggestWidget:
+                self.textBox.suggestWidget.hide()
+        
+        self.setOptList(optList)
+
+    def setOptList(self, optionList:List[Any]):
+        "Set optionlist for suggestion widget"
+        self.optObjList:List[Any] = optionList
+        # NOTE: disable suggestWidget focus/blur if not optionList 
+        if optionList and isinstance(optionList[0], IndexTerm):
+            self.textBox.colorList = [(IndexTagColor.calcColor(indexTerm).name(), None) for indexTerm in optionList]
+
+        self.textBox.optionList = [str(opt) for opt in optionList]
+
+    def manageTextChangeEvent(self):
+        """
+        Handle textChanged
         NOTE: Triggers on addition, deletion and formatting changes*
+        When text changes, calc the suggestion widget
         """
         
-        # indexRefList = self.indexRefList # Updated from cursorChange
-        # Don't re-highlight unless the append is called from the suggestionBox
-
-        # NOTE: Since the cursor cannot be between an index, nothing should be done for now
+        edit_text_str:str = self.textBox.getEditablePlainText().strip()
+        # filter read-only-text out of string
+        # TODO: If I return a list[str], depending on cursor pos I can pick one+loc
         
+        if self.textBox.suggestWidget != None:
+            if edit_text_str == "":
+                self.textBox.suggestWidget.hide()
+            else:
+                self.textBox.connectSuggestWidget(self.addIndexToText)
+                self.textBox.suggestWidget.filterOptionList(edit_text_str)
+                self.textBox.suggestWidget.refreshOptionList()
+                self.textBox.showSuggestBelowCursor()
 
-    def highlightIndexList(self, performHighlight=True):
+    def handleKeyAfterEvent(self, keyEvent:QKeyEvent):
+        "Add new indexes if Enter is pressed"
+
+        if keyEvent.key() in [Qt.Key.Key_Return] and self.textBox.suggestWidget.isVisible():
+            # Add raw text as a new index with null background
+            edit_str = self.textBox.getEditablePlainText().strip()
+            itemIdxes = self.textBox.suggestWidget.selectedIndexes()
+            item_idx = self.textBox.suggestWidget.itemFromIndex(itemIdxes[0]).data(IndexSuggestionWidget.OPT_IDX_ROLE)
+            
+            if edit_str.lower() == str(self.optObjList[item_idx]).lower():
+                self.addIndexToText(actual_text=edit_str, item_idx=item_idx, new_index_bool=False)
+            else:
+                self.addIndexToText(actual_text=edit_str, new_index_bool=True)
+            keyEvent.accept()
+            return True
+        return False
+            
+
+    def addPaddedIndexStr(self, ro_text:str, bg_color:QColor=None):
+        "Helper func to add read-only text"
+        # padIndexStr = f' {ro_text} '
+        padIndexStr = IndexTerm.convertToDisplayStr(ro_text)
+        self.textBox.insertPlainText(padIndexStr)
+        self.textBox.setReadOnlyText(text_str=padIndexStr, BG_color=bg_color)
+        # self.textBox.textCursor().setCharFormat(QTextCharFormat())
+        # self.textBox.insertPlainText(" ")
+
+    # TODO: On enter pressed, add new index to read-only
+
+    def addIndexToText(self, actual_text:str, item_idx:int=None, new_index_bool:bool=False):
         """
-        If using the index type, go through the string and highlight indexes
-        Only re-highlight on creation & on new index addition since indexes are immutable
+        Remove editable text from the text and add new index
         """
+        if item_idx:
+            new_index = str(self.optObjList[item_idx])
+        else:
+            new_index = actual_text
+
+        for s_i, ro_str in self.textBox.readOnlyList:
+            if IndexTerm.convertToDisplayStr(new_index) == ro_str:
+                return
+
+        # Manipulate cursor to delete editable text
+        # TODO: Ignore whitespace during removal
+        self.textBox.blockSignals(True)
+        currText = self.textBox.toPlainText()
+        lt_pt = 0
+        for st_idx, ro_str in self.textBox.readOnlyList+[(len(currText),'')]:
+            diff = st_idx - lt_pt
+            if diff > 0:
+                tempCursor = self.textBox.textCursor()
+                tempCursor.setPosition(lt_pt, QTextCursor.MoveMode.MoveAnchor)
+                for i in range(diff):
+                    tempCursor.deleteChar()
+            lt_pt += len(ro_str)
         
-        currPlainText = self.textBox.toPlainText()
-        # Going to assume the text is unchanged
-        indexRefList = [[-1,-1, index] for index in self.indexList.strList]
-
-        idx = 0
-        while idx < len(currPlainText):
-            # lt = currPlainText[idx]
-            for indexRef in indexRefList:
-                if indexRef[0] != -1:
-                    continue
-                indexStr = indexRef[2]
-                if currPlainText[idx] == indexStr[0] and currPlainText[idx:idx+len(indexStr)] == indexStr:
-                    # Found index
-                    indexRef[0] = idx
-                    indexRef[1] = idx+len(indexStr)
-                    idx += len(indexStr)-1
-                    break
-            idx += 1
-
-        # Assume all indexes found, highlight each word
-        if performHighlight:
-            indexCharFormat = self.indexList.indexFlag
-            for indexRef in indexRefList:
-                self.textBox.highlightText(indexRef[0], indexRef[1], back=QColor('lightblue'))
+        # Set cursor to the end of the line
+        currCursor = self.textBox.textCursor()
+        currCursor.movePosition(QTextCursor.MoveOperation.End)
+        self.textBox.setTextCursor(currCursor)
+        self.textBox.blockSignals(False)
         
-        return indexRefList
-
-    def setSuggestWidget(self, suggestWidget, type):
-        "Set suggestWidget"
-
-        self.suggestWidget = suggestWidget
+        if not new_index_bool and self.indexList:
+            bg_color = IndexTagColor.calcColor(self.optObjList[item_idx])
+            # index_hash_num = hash(new_index)/2**sys.hash_info.width *15/15 * 70 + 70
+            # bg_color = IndexTagColor.ARTIST.darker(index_hash_num)
+        else:
+            bg_color = None
+        self.addPaddedIndexStr(new_index, bg_color=bg_color)
+        
+        if self.textBox.suggestWidget:
+            self.textBox.disconnectSuggestWidget()
+            self.textBox.suggestWidget.hide()

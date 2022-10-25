@@ -31,10 +31,10 @@ class IndexTerm(object):
 
     class Flag(object):
         "Flags/namespaces for the index"
-        generic = "Z:"
-        artistFlag = "A:"
-        groupFlag = "G:"
-        tagFlag = "TG:"
+        GENERIC = "Z:"
+        ARTIST = "A:"
+        GROUP = "G:"
+        TAG = "TG:"
 
     def __init__(self, string:str, flag:"IndexTerm.Flag") -> None:
         self.true_str = string
@@ -54,6 +54,15 @@ class IndexTerm(object):
     # Required for dict hash to work as intended
     def __eq__(self, other:"IndexTerm") -> bool:
         return self.hash_val == other.hash_val
+
+    @property
+    def displayStr(self) -> str:
+        return f"「{self.true_str}」"
+
+    def convertToDisplayStr(string:str):
+        return f"「{string}」"
+
+    # TODO: Move IndexColor class here 
 
 class IndexSet(object):
     """
@@ -302,11 +311,11 @@ class DB_Manager(object):
 
     def getIndexGroup(flag) -> Tuple[Set[IndexTerm], Dict[IndexTerm, Set]]:
         "Helper function to retrieve indexGrouping by indexFlag"
-        if flag == IndexTerm.Flag.artistFlag:
+        if flag == IndexTerm.Flag.ARTIST:
             return DB_Manager.artistIndexGrouping
-        elif flag == IndexTerm.Flag.groupFlag:
+        elif flag == IndexTerm.Flag.GROUP:
             return DB_Manager.groupIndexGrouping
-        elif flag == IndexTerm.Flag.tagFlag:
+        elif flag == IndexTerm.Flag.TAG:
             return DB_Manager.tagIndexGrouping
         else:
             raise Exception("Invalid flag")
@@ -510,9 +519,9 @@ class ComicReadable(object):
         """
 
         INDEX_MAPPING = {
-            'artists': IndexTerm.Flag.artistFlag,
-            'groups': IndexTerm.Flag.groupFlag,
-            'tags': IndexTerm.Flag.tagFlag
+            'artists': IndexTerm.Flag.ARTIST,
+            'groups': IndexTerm.Flag.GROUP,
+            'tags': IndexTerm.Flag.TAG
         }
 
         @property
@@ -533,9 +542,9 @@ class ComicReadable(object):
 
             # indexed terms
             # TODO: Should make a class called IndexSet that handles validating and string formats
-            self.artists:IndexSet = IndexSet(IndexTerm.Flag.artistFlag, strList=artistList)
-            self.groups:IndexSet = IndexSet(IndexTerm.Flag.groupFlag, strList=groupList)
-            self.tags:IndexSet = IndexSet(IndexTerm.Flag.tagFlag, strList=tagList)
+            self.artists:IndexSet = IndexSet(IndexTerm.Flag.ARTIST, strList=artistList)
+            self.groups:IndexSet = IndexSet(IndexTerm.Flag.GROUP, strList=groupList)
+            self.tags:IndexSet = IndexSet(IndexTerm.Flag.TAG, strList=tagList)
             # self.artists:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(artistList, IndexTerm.Flag.artistFlag)
             # self.groups:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(groupList, IndexTerm.Flag.groupFlag)
             # self.tags:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(tagList, IndexTerm.Flag.tagFlag)
@@ -560,9 +569,9 @@ class ComicReadable(object):
 
             # set all the indexes 
             # TODO: Make this more programmatic in matching index to flag
-            comicDetails.artists = IndexSet(IndexTerm.Flag.artistFlag, strList=comicDetails.artists)
-            comicDetails.groups = IndexSet(IndexTerm.Flag.groupFlag, strList=comicDetails.groups)
-            comicDetails.tags = IndexSet(IndexTerm.Flag.tagFlag, strList=comicDetails.tags)
+            comicDetails.artists = IndexSet(IndexTerm.Flag.ARTIST, strList=comicDetails.artists)
+            comicDetails.groups = IndexSet(IndexTerm.Flag.GROUP, strList=comicDetails.groups)
+            comicDetails.tags = IndexSet(IndexTerm.Flag.TAG, strList=comicDetails.tags)
             
             return comicDetails
 
@@ -572,9 +581,9 @@ class ComicReadable(object):
             Validate all current indexes against the Index database, replacing Indexes already stored in the DB
             """
 
-            self.artists = DB_Manager.retrieveIndexTerms(self.artists, IndexTerm.Flag.artistFlag)
-            self.groups = DB_Manager.retrieveIndexTerms(self.groups, IndexTerm.Flag.groupFlag)
-            self.tags = DB_Manager.retrieveIndexTerms(self.tags, IndexTerm.Flag.tagFlag)
+            self.artists = DB_Manager.retrieveIndexTerms(self.artists, IndexTerm.Flag.ARTIST)
+            self.groups = DB_Manager.retrieveIndexTerms(self.groups, IndexTerm.Flag.GROUP)
+            self.tags = DB_Manager.retrieveIndexTerms(self.tags, IndexTerm.Flag.TAG)
             self.indexValidFlag = True
 
             # TODO: Validate/set all index terms in their own function

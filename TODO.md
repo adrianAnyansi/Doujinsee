@@ -1,35 +1,50 @@
 # TODO List:
 
+- Details Pane
+    Compress titles/formatting a little
+    Add Save button to make/test simple changes
+      Run function to create diffs for Detail Pane
+      Find good place to put the thing (or flick to different corners*)
+      Or make draggable over everything else
+    Add tooltips over current details
+    Add separators/line breaks
+    Make dirty flags for textbox & indexes
+
+- IndexEdit
+    fix Mouse Selection*
+    Copy/Paste functionality for the indexes
+    Make dynamic scaling for multiple lines in textEdit
+    
+    Add a test of the available tag colours in Widget Tester
+    Need to separate out the logic for
+      single line*
+      index with suggestions
+      index without suggestions (cause Enter don't work rn)
+
+- SuggestionWidget
+    Figure out update/signal path for changes in an IndexList* for future
+
 - TextEditStuff
     Gotta finish debugging textedit, and then move those functions (suggestion included) to my custom class
 
-- Details Pane
-    Finish the Details Pane so I can start to correct/view errors in Readables
-    Allow Details pane to update details and indexes
-    Finish the index editing rich text so I can edit those properly
-
-Index Editing
-  - Finished cursor change, finished orig highlight
-
 - Library Layout
     Flow Layout
-    - Let Comic Panel be true size* (need to recalc thumbnails)
-      Fix the scaling issue with current comicpanels and add artist/rating stuff
+      - Let Comic Panel be true size* (need to recalc thumbnails)
+        Fix the scaling issue with current comicpanels and add artist/rating stuff
+    Fix Generic Search to quickly parse comics by the generic search
 
-- Fix Search to quickly parse comics by the generic search
+- ComicReader
+  Cleanup styling a bit
+  Context menu to do stuff that I can't currently do mouse-only
 
+- Utils
+  Consistent hash required
 
-
-
-Code cleanup- everything's in 3 classes now and its hella confusing
-
-Library - Rewrite layout so I can animate it and scale it properly
-Search - Link search to library & etc so it works
-
-ComicReader - cleanup on styling & controls
-
-Details - Add detail view and editing for comics
 Options - Have to track adding comicFiles & etc in scripts tab
+
+With Dinner between the Flower & the Pig pg 141.png, is compressed via deflate64 and requires either an external zip lib or a workaround.
+
+Since Python hash is not consistent (on purpose), I need a special 
 
 ## Current work (This para will get constantly updated)
 

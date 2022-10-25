@@ -19,7 +19,7 @@ from functools import reduce, partial
 
 from DatabaseModules import ComicFile, ComicReadable, DB_Manager
 from Scripting import QThreadSignals
-from UIWidgets import SettingsProperty, SettingsType, TransparentScrollBar
+from UIWidgets import IndexSuggestionWidget, SettingsProperty, SettingsType, TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, parseSearchString
 
 class ComicPanel (QFrame):
@@ -624,7 +624,7 @@ class ReadableLibrary(QScrollArea):
 
     loadedPanels = pyqtSignal()
     
-    def __init__(self:"ReadableLibrary", readableList:List[ComicReadable]=None):
+    def __init__(self:"ReadableLibrary", suggestWidget:IndexSuggestionWidget, readableList:List[ComicReadable]=None):
         """
         Create Readable Library
         """
@@ -665,7 +665,7 @@ class ReadableLibrary(QScrollArea):
         # self.libContainerWidget.update()
         # self.libContainerWidget.repaint()
 
-        self.detailPane = DetailsPane(self)
+        self.detailPane = DetailsPane(gblSuggestWidget=suggestWidget, parent=self)
         self.detailPane.move(0,0) # TODO: Pick left/right depending on location
 
     def libSAResizeHandler(self, resizeEvent:QResizeEvent):
@@ -755,7 +755,7 @@ class DetailsPane(QScrollArea):
 
     detailsChanged = pyqtSignal()
 
-    def __init__(self, parent:QWidget = None) -> None:
+    def __init__(self, gblSuggestWidget=None, parent:QWidget = None) -> None:
         "Create DetailsPanel"
         super().__init__(parent)
 
@@ -765,6 +765,8 @@ class DetailsPane(QScrollArea):
 
         # scrollArea should match the height of the parent widget.
         # absolute positioning is used
+
+        self.suggestWidget:IndexSuggestionWidget = gblSuggestWidget
 
         self.containerWidget = QWidget()
         self.contnLayout = QVBoxLayout()
@@ -776,6 +778,7 @@ class DetailsPane(QScrollArea):
 
         # self.setFixedHeight(parent.size().height()) # resize function needed yay
         self.containerWidget.resize(600, 600)
+        self.setMaximumWidth(500)
         # self.containerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
         self.resizeEvent = self.resizeHandler # override
 
@@ -803,15 +806,15 @@ class DetailsPane(QScrollArea):
 
         self.artistStng = SettingsProperty(title="Artists:",
             desc="IndexList of artists that created this work.",
-            value=None, type=SettingsType.INDEX)
+            value=None, type=SettingsType.INDEX, suggestWidget=gblSuggestWidget)
             
         self.groupStng = SettingsProperty(title="Group:",
             desc="IndexList of groups that created this work.",
-            value='groups here')
+            value=None, type=SettingsType.INDEX, suggestWidget=gblSuggestWidget)
 
         self.tagsStng = SettingsProperty(title="Tags:",
             desc="IndexList of tags contained in this work",
-            value="tags here")
+            value=None, type=SettingsType.INDEX)
         
         # Group elements and add them to layout
         defaultComicElem = [
@@ -841,12 +844,22 @@ class DetailsPane(QScrollArea):
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)
 
         # self.artistStng.setValue(''.join(self.readable.details.artists.strList))
-        self.artistStng.setValue(self.readable.details.artists)
-        self.groupStng.setValue(''.join(self.readable.details.groups.strList))
-        self.tagsStng.setValue(''.join(self.readable.details.tags.strList))
+        # self.artistStng.setValue(self.readable.details.artists)
+        self.artistStng.setIndexValue(self.readable.details.artists,
+            list(DB_Manager.bookByArtist.keys()))
+
+        self.groupStng.setIndexValue(self.readable.details.groups,
+            [indexTerm for indexTerm in DB_Manager.bookByGroup.keys()])
+        
+        self.tagsStng.setIndexValue(self.readable.details.tags)
+        # self.groupStng.setValue(''.join(self.readable.details.groups.strList))
+        # self.tagsStng.setValue(''.join(self.readable.details.tags.strList))
+
+        # self.artistStng.setOptList([indexTerm.true_str for indexTerm in DB_Manager.bookByArtist.keys()])
 
     def resizeHandler(self, resizeEvent:QResizeEvent):
         # self.logger.info(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
         # Send resize to lib container widget
-        self.resize(400, 500)
-        # self.containerWidget.resize(300, resizeEvent.size().height())
+        # self.resize(resizeEvent.size().width(), 600)
+        self.containerWidget.resize(resizeEvent.size().width(), 
+            600)
