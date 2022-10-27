@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import logging, sys
+from pathlib import Path
 from random import randint
 from typing import Optional, List, Dict, Tuple, Any, Iterable, Union
 
@@ -662,7 +663,7 @@ class QCustomTextEdit(QTextEdit):
     # class ReadOnlyRef(object):
     #     "Helper class for read-only objects"
 
-
+    readOnlyChangeSgl = pyqtSignal(str, bool) # read-only-text, added
 
     def __init__(self, parent=None, singleLine=True):
         super().__init__(parent)
@@ -731,6 +732,7 @@ class QCustomTextEdit(QTextEdit):
         # currTextFormat.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SingleUnderline)
 
         self.readOnlyList.append([st_idx, text_str])
+        self.readOnlyChangeSgl.emit(text_str, True)
         self.highlightText(start_idx=st_idx, end_idx=st_idx+len(text_str), fmt=currTextFormat)
     
     def recalcReadOnlyList(self):
@@ -851,16 +853,17 @@ class QCustomTextEdit(QTextEdit):
 
         deleteList.sort(reverse=True)
         for idx in deleteList:
+            del_ro_obj = self.readOnlyList[idx]
             self.logger.info(f"Deleted RO_string @ {self.readOnlyList[idx]}")
-            # self.readOnlyList[idx] = None
             del self.readOnlyList[idx]
+            self.readOnlyChangeSgl.emit(del_ro_obj[1], False)
             
 
     def handleCursorChange(self):
         "Pass over read-only indexes if intersecting"
 
         # Determine edited string
-        # self.logger.debug("Cursor Change")
+        # self.logger.info("Cursor Change")
 
         currCursor = self.textCursor()
         cursorIdx:int = self.textCursor().position()
@@ -972,13 +975,17 @@ class QCustomTextEdit(QTextEdit):
 
     def connectSuggestWidget(self, func):
         "Helper function, connects if not connected"
+        
         if not self.suggestWidgetConn:
+            # self.logger.info(f"Connect suggest widget {self.suggestWidgetConn}")
             self.suggestWidgetConn = self.suggestWidget.listObjSelected.connect(
                         func, type=Qt.ConnectionType.UniqueConnection)
 
     def disconnectSuggestWidget(self):
         "Helper function, disconnects if connected"
         if self.suggestWidgetConn:
+            # TODO: Signal/slot is not synchronous, causes a race-condition*
+            # self.logger.info(f"Disconnect suggest widget {self.suggestWidgetConn}")
             self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConn)
             self.suggestWidgetConn = None
 
@@ -995,9 +1002,10 @@ class QCustomTextEdit(QTextEdit):
         if self.suggestWidget != None:
             self.logger.info(f"Custom suggestWidget Blur")
             self.suggestWidget.hide()
-            if self.suggestWidgetConn:
-                self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConn)
-                self.suggestWidgetConn = None
+            self.disconnectSuggestWidget()
+            # if self.suggestWidgetConn:
+            #     self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConn)
+            #     self.suggestWidgetConn = None
 
     
 
@@ -1016,12 +1024,17 @@ class SettingsProperty(QWidget):
 
     """
 
+    isValueDiffSgl = pyqtSignal(QWidget, bool)
+
     def __init__(self, title:str, desc:str, value:Any, 
         type:SettingsType=SettingsType.STRING, suggestWidget:IndexSuggestionWidget=None,
         parent: Optional['QWidget'] = None, 
         flags: Qt.WindowType = Qt.WindowType.Widget) -> None:
         
         super().__init__(parent, flags)
+
+        self.logger = logging.getLogger("SettingsProperty")
+        self.isChangingReadOnly = False
 
         self.vLayout = QVBoxLayout()
         self.setLayout(self.vLayout)
@@ -1030,21 +1043,33 @@ class SettingsProperty(QWidget):
         self.layout().setContentsMargins(0, 10, 0, 10)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         
+        self.titleHLayout = QHBoxLayout()
+        self.titleCtnWidget = QWidget()
+
         self.title_str = title
         self.titleLabel:QLabel = QLabel(title)
         self.titleLabel.setFont(QFont("Consolas", 12, QFont.Weight.Bold))
         self.titleLabel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         # self.titleLabel.setStyleSheet('background:red')
+        self.titleLabel.setToolTip(desc)
+        
         self.vLayout.addWidget(self.titleLabel)
 
-        self.desc_str = desc
-        self.descLabel = QLabel(desc)
-        self.descLabel.setFont(QFont("Consolas", 10))
-        self.descLabel.setStyleSheet("color: lightgray")
-        self.descLabel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        # self.descLabel.setStyleSheet('background:blue')
-        self.descLabel.setContentsMargins(0, 0, 0, 0)
-        self.vLayout.addWidget(self.descLabel)
+        # self.desc_str = desc
+        # self.descLabel = QLabel(desc)
+        # self.descLabel.setFont(QFont("Consolas", 10))
+        # self.descLabel.setStyleSheet("color: lightgray")
+        # self.descLabel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        # # self.descLabel.setStyleSheet('background:blue')
+        # self.descLabel.setContentsMargins(0, 0, 0, 0)
+        # self.vLayout.addWidget(self.descLabel)
+
+        self.dirtyFlagLabel = QPushButton()
+        self.dirtyFlagLabel.setFlat(True)
+        self.dirtyFlagLabel.setIcon(QIcon(str(Path('icons/black-flag-icon.webp').absolute())))
+        self.dirtyFlagLabel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
+        self.dirtyFlagLabel.hide()
+        self.vLayout.addWidget(self.dirtyFlagLabel)
 
         self.type:SettingsType = type
         self.lastCursorPos = -1
@@ -1064,6 +1089,7 @@ class SettingsProperty(QWidget):
             """)
             self.textBox.document().setDefaultFont(QFont('Gadugi', pointSize=10, weight=600))
             self.vLayout.addWidget(self.textBox)
+            self.textBox.textChanged.connect(self.manageTextChangeEvent)
 
         elif self.type == SettingsType.INDEX:
             # Might not be created with an index set
@@ -1077,44 +1103,28 @@ class SettingsProperty(QWidget):
             baseFont.setWordSpacing(4)
             self.textBox.document().setDefaultFont(baseFont)
             
-            # self.textBox.setFontFamily('Georgia')
-            # self.textBox.setFontWeight(600)
             if suggestWidget:
                 self.textBox.setSuggestWidget(suggestWidget)
-                self.textBox.textChanged.connect(self.manageTextChangeEvent)
+                self.textBox.textChanged.connect(self.manageIndexTextChangeEvent)
                 self.textBox.keyPressAfterEvent = self.handleKeyAfterEvent
-                # self.optionList = [indexTerm.true_str for indexTerm in DB_Manager.bookByArtist.keys()]
-                # self.textBox.optionList = self.optionList
+            
+            self.textBox.readOnlyChangeSgl.connect(
+                lambda: self.handleDirtyFlagChange(self.isIndexValueDiff()))
             
             self.vLayout.addWidget(self.textBox)
-            
-            if value and not isinstance(IndexSet, value):
-                raise Exception("Value is not an IndexSet")
             
         else:
             raise Exception('Where you at?')
 
-    def setValue(self, value:Any):
+    def setValue(self, value:str):
         """
         Set the value of the current text object (or other object)
         Still deciding what types to add to this
         """
 
-        if self.type == SettingsType.STRING:
-            self.value = value
-            self.textBox.setText(value)
-        # elif self.type == SettingsType.INDEX:
-        #     self.indexList:IndexSet = value
-
-        #     self.textBox.clearReadOnlyText()
-        #     self.textBox.setText('')
-
-        #     for indexStr in self.indexList.strList:
-        #         index_hash_num = hash(indexStr)/2**sys.hash_info.width *15/15 * 70 + 80
-        #         bg_color = IndexTagColor.ARTIST.darker(index_hash_num)
-        #         self.addPaddedIndexStr(indexStr, bg_color=bg_color)
-        #         if self.textBox.suggestWidget:
-        #             self.textBox.suggestWidget.hide()
+        self.value = value
+        self.textBox.setText(value)
+        self.indexList = None
 
     def setIndexValue(self, value:IndexSet, optList:List[IndexTerm]=[]):
         """
@@ -1135,6 +1145,15 @@ class SettingsProperty(QWidget):
         
         self.setOptList(optList)
 
+    def getValue(self):
+        "Convert value to expected type by parent"
+
+        if self.type == SettingsType.STRING:
+            return self.textBox.toPlainText()
+        elif self.type == SettingsType.INDEX:
+            return IndexSet(self.optObjList[0].flag, 
+                [ro_str[1:-1] for i,ro_str in self.textBox.readOnlyList])
+
     def setOptList(self, optionList:List[Any]):
         "Set optionlist for suggestion widget"
         self.optObjList:List[Any] = optionList
@@ -1144,16 +1163,17 @@ class SettingsProperty(QWidget):
 
         self.textBox.optionList = [str(opt) for opt in optionList]
 
-    def manageTextChangeEvent(self):
+    def manageIndexTextChangeEvent(self):
         """
         Handle textChanged
         NOTE: Triggers on addition, deletion and formatting changes*
-        When text changes, calc the suggestion widget
+        When text changes, calc the suggestion widget options
         """
         
-        edit_text_str:str = self.textBox.getEditablePlainText().strip()
-        # filter read-only-text out of string
-        # TODO: If I return a list[str], depending on cursor pos I can pick one+loc
+        # self.logger.info("Handling index text change")
+        if self.isChangingReadOnly:
+            return
+        edit_text_str:str = self.textBox.getEditablePlainText().strip() # filter-read-only
         
         if self.textBox.suggestWidget != None:
             if edit_text_str == "":
@@ -1163,6 +1183,16 @@ class SettingsProperty(QWidget):
                 self.textBox.suggestWidget.filterOptionList(edit_text_str)
                 self.textBox.suggestWidget.refreshOptionList()
                 self.textBox.showSuggestBelowCursor()
+        
+        # self.isValueDiffSgl.emit(self, self.isIndexValueChanged())
+        
+
+    def manageTextChangeEvent(self):
+        """
+        Handle textChanged for non-index file
+        """
+        # self.isValueDiffSgl.emit(self, self.textBox.toPlainText() != self.value)
+        self.handleDirtyFlagChange(self.textBox.toPlainText() != self.value)
 
     def handleKeyAfterEvent(self, keyEvent:QKeyEvent):
         "Add new indexes if Enter is pressed"
@@ -1186,18 +1216,19 @@ class SettingsProperty(QWidget):
         "Helper func to add read-only text"
         # padIndexStr = f' {ro_text} '
         padIndexStr = IndexTerm.convertToDisplayStr(ro_text)
+        # with QSignalBlocker(self.textBox):
+        self.textBox.textChanged.disconnect(self.manageIndexTextChangeEvent)
         self.textBox.insertPlainText(padIndexStr)
         self.textBox.setReadOnlyText(text_str=padIndexStr, BG_color=bg_color)
-        # self.textBox.textCursor().setCharFormat(QTextCharFormat())
-        # self.textBox.insertPlainText(" ")
-
-    # TODO: On enter pressed, add new index to read-only
-
+        self.textBox.textChanged.connect(self.manageIndexTextChangeEvent)
+        # self.textBox.moveCursor(QTextCursor.MoveOperation.NoMove) # Simulate move so 
+        # self.handleDirtyFlagChange(self.isIndexValueDiff())
+    
     def addIndexToText(self, actual_text:str, item_idx:int=None, new_index_bool:bool=False):
         """
         Remove editable text from the text and add new index
         """
-        if item_idx:
+        if item_idx != None:
             new_index = str(self.optObjList[item_idx])
         else:
             new_index = actual_text
@@ -1235,5 +1266,28 @@ class SettingsProperty(QWidget):
         self.addPaddedIndexStr(new_index, bg_color=bg_color)
         
         if self.textBox.suggestWidget:
-            self.textBox.disconnectSuggestWidget()
+            # self.textBox.disconnectSuggestWidget()
             self.textBox.suggestWidget.hide()
+
+    
+    def isIndexValueDiff(self):
+        "Return True if read-only & indexList differ"
+        
+        duplSet = [str(itm) for itm in self.indexList.indexSet]
+        for i, ro_str in self.textBox.readOnlyList:
+            ro_index = ro_str[1:-1]
+            try:
+                duplSet.remove(ro_index)
+            except:
+                return True
+        
+        return len(duplSet) > 0
+
+    def handleDirtyFlagChange(self, isValueDiff):
+        "Show/hide dirty flag based on value"
+
+        if isValueDiff:
+            self.dirtyFlagLabel.show()
+        else:
+            self.dirtyFlagLabel.hide()
+        self.isValueDiffSgl.emit(self, isValueDiff)

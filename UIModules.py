@@ -14,7 +14,7 @@ from PyQt6.QtGui import * # TODO: Reduce imports but searching for every stupid 
 # from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QTimer, QTimerEvent, QSize 
 from PyQt6.QtCore import *
         
-from typing import Iterator, List, Tuple
+from typing import Iterator, List, Set, Tuple
 from functools import reduce, partial
 
 from DatabaseModules import ComicFile, ComicReadable, DB_Manager
@@ -665,8 +665,11 @@ class ReadableLibrary(QScrollArea):
         # self.libContainerWidget.update()
         # self.libContainerWidget.repaint()
 
+        # Detail pane
         self.detailPane = DetailsPane(gblSuggestWidget=suggestWidget, parent=self)
         self.detailPane.move(0,0) # TODO: Pick left/right depending on location
+        self.detailPane.hide()
+        self.detailPane.detailsClose.connect(self.hideDetailsPane)
 
     def libSAResizeHandler(self, resizeEvent:QResizeEvent):
         self.logger.debug(f"Resize event for SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
@@ -722,7 +725,7 @@ class ReadableLibrary(QScrollArea):
             QApplication.processEvents()
 
         self.update()
-        self.detailPane.setReadable(comicList[0])
+        # self.detailPane.setReadable(comicList[0])
 
     def outputThreads(self):
         "Tracking how long it takes for panel to load in callback"
@@ -738,6 +741,11 @@ class ReadableLibrary(QScrollArea):
 
         # TODO: Show detail pane with animation*
         self.detailPane.setReadable(readable)
+        self.detailPane.show()
+
+    def hideDetailsPane(self):
+        "Hide details pane"
+        self.detailPane.hide()
 
 class DetailsPane(QScrollArea):
     """
@@ -751,49 +759,74 @@ class DetailsPane(QScrollArea):
     """
 
     backgroundColor = '#613a99'
+    bgDisabledColor = '#40226b'
     color = 'snow'
 
     detailsChanged = pyqtSignal()
+    detailsClose = pyqtSignal()
 
-    def __init__(self, gblSuggestWidget=None, parent:QWidget = None) -> None:
-        "Create DetailsPanel"
+    def __init__(self, gblSuggestWidget, parent:QWidget = None) -> None:
+        "Create DetailsPanel, readable to be added later"
         super().__init__(parent)
 
-        self.readable = None # readable to be edited
-        self.locked = True      # locked editing
-        self.logger = logging.getLogger("DetailsPane")
+        # Variable declare
+        self.readable:ComicReadable = None  # readable to be edited
+        self.locked:bool = True             # locked editing
+        self.dirtyFlags:Set = set()         # ref to dirty values
+        self.logger:logging.Logger = logging.getLogger("DetailsPane")
+        self.gblSuggestWdg:IndexSuggestionWidget = gblSuggestWidget
 
-        # scrollArea should match the height of the parent widget.
-        # absolute positioning is used
-
-        self.suggestWidget:IndexSuggestionWidget = gblSuggestWidget
-
+        # Internal Widgets and styling
         self.containerWidget = QWidget()
         self.contnLayout = QVBoxLayout()
         self.containerWidget.setLayout(self.contnLayout)
-
         self.setWidget(self.containerWidget)
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False))
         # TODO: Disable horizontal, should never be larger than main window
 
-        # self.setFixedHeight(parent.size().height()) # resize function needed yay
+        self.resizeEvent = self.resizeHandler # override resize
         self.containerWidget.resize(600, 600)
-        self.setMaximumWidth(500)
+        self.setFixedWidth(500)
         # self.containerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
-        self.resizeEvent = self.resizeHandler # override
 
         self.containerWidget.setStyleSheet(f"""
+        QWidget {{
             background: {DetailsPane.backgroundColor};
             color: {DetailsPane.color};
+        }}
+        QToolTip {{
+            background-color: {DetailsPane.backgroundColor};
+            color: {DetailsPane.color};
+            border: 1px solid snow;
+        }}
             """
         )
 
+
         # Add editable fields within the container widget.
-
         self.indpTitle = QLabel("Details Pane")
-        self.indpTitle.setFont(QFont(self.font().family(), 16, QFont.Weight.Bold))
+        self.indpTitle.setFont(QFont(self.font().family(), 18, QFont.Weight.Bold))
+        self.indpTitle.setStyleSheet("color: white")
 
+        self.dragBtn = QPushButton("Drag")
+        self.saveChgBtn = QPushButton("Save")
+        self.exitBtn = QPushButton("Exit")
+        self.saveChgBtn.clicked.connect(self.updateReadableDetails)
+
+        self.dragBtn.setMaximumWidth(100)
+        
+        self.saveChgBtn.setDisabled(True)
+        self.saveChgBtn.setStyleSheet("""
+            QPushButton {background: forestgreen}
+            QPushButton::disabled {background: gray}""")
+
+        self.exitBtn.setStyleSheet("background: red")
+        self.exitBtn.clicked.connect(lambda: self.detailsClose.emit())
         # I need variables to tie text -> properties
+
+        self.comicFileDetails = QLabel("ComicFileDetails")
+        self.comicFileDetails.setFont(QFont("Consolas", 9))
+        self.comicFileDetails.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         
         # NOTE: Adding variables to display 
         self.titleStng = SettingsProperty(title='Title', 
@@ -814,11 +847,13 @@ class DetailsPane(QScrollArea):
 
         self.tagsStng = SettingsProperty(title="Tags:",
             desc="IndexList of tags contained in this work",
-            value=None, type=SettingsType.INDEX)
+            value=None, type=SettingsType.INDEX, suggestWidget=gblSuggestWidget)
         
         # Group elements and add them to layout
         defaultComicElem = [
-            self.indpTitle, self.titleStng, self.jpnTitleStng,
+            self.indpTitle, 
+            self.dragBtn, self.saveChgBtn, self.exitBtn,
+            self.titleStng, self.jpnTitleStng,
             self.artistStng, self.groupStng, self.tagsStng
         ]
 
@@ -827,6 +862,8 @@ class DetailsPane(QScrollArea):
             elem.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
             # self.logger.info(f"elem is {elem.sizeHint()}")
             self.contnLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
+            if isinstance(elem, SettingsProperty):
+                elem.isValueDiffSgl.connect(self.handleValueDiffSgl)
             
         # TODO: Set minimum size to height of parent
         self.contnLayout.addStretch(1)
@@ -840,6 +877,9 @@ class DetailsPane(QScrollArea):
         """
         
         self.readable = readable
+
+        self.comicFileDetails.setText(''.join([cf.filename for cf in readable.comicFileList]))
+
         self.titleStng.setValue(self.readable.details.title)
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)
 
@@ -851,7 +891,8 @@ class DetailsPane(QScrollArea):
         self.groupStng.setIndexValue(self.readable.details.groups,
             [indexTerm for indexTerm in DB_Manager.bookByGroup.keys()])
         
-        self.tagsStng.setIndexValue(self.readable.details.tags)
+        self.tagsStng.setIndexValue(self.readable.details.tags, 
+            [DB_Manager.bookByGroup.keys()])
         # self.groupStng.setValue(''.join(self.readable.details.groups.strList))
         # self.tagsStng.setValue(''.join(self.readable.details.tags.strList))
 
@@ -861,5 +902,34 @@ class DetailsPane(QScrollArea):
         # self.logger.info(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
         # Send resize to lib container widget
         # self.resize(resizeEvent.size().width(), 600)
-        self.containerWidget.resize(resizeEvent.size().width(), 
-            600)
+        self.containerWidget.resize(resizeEvent.size().width(), 600)
+
+    def handleValueDiffSgl(self, setWidget, bool_value):
+        "Keep a running tab of changed values"
+
+        if bool_value:
+            self.dirtyFlags.add(setWidget)
+        elif setWidget in self.dirtyFlags:
+            self.dirtyFlags.remove(setWidget)
+
+        self.saveChgBtn.setDisabled(not (len(self.dirtyFlags) > 0))
+
+    def updateReadableDetails(self):
+        "Detail Pane updates the readable based on current values"
+
+        dirtySettings = self.dirtyFlags.copy()
+        
+        for settingProp in dirtySettings:
+            if settingProp == self.titleStng:
+                DB_Manager.modifyReadableProperty(self.readable, 
+                    ComicReadable.ComicDetails.Prop.TITLE, self.titleStng.getValue())
+                self.titleStng.setValue(self.readable.details.title)
+                # self.readable.details.title = self.titleStng.getValue()
+            if settingProp == self.artistStng:
+                newIndexSet = self.artistStng.getValue().indexSet
+                
+                removeDiff = self.readable.details.artists.indexSet - newIndexSet
+                addDiff = newIndexSet - self.readable.details.artists.indexSet
+                
+
+    

@@ -1,12 +1,9 @@
 # Database Modules (data)
-from ast import In
 from io import BufferedWriter
 from os import listdir, scandir, getcwd, environ
 
 # import sys
 import logging, json
-from os.path import join as path_join
-from os.path import abspath
 from pathlib import Path
 from types import MethodType
 from typing import Any, List, Tuple, Set, Dict, Iterable
@@ -114,25 +111,27 @@ class DB_Manager(object):
 
     root_location:Path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
     root_db_filename:Path = root_location.joinpath(ProgramSettings.ROOT_DB)
-
     monitoredFolders:Set[Path] = set()
 
     # TODO: Add lock for comic_id/volume_id
     comic_seed:int = 1
     volume_seed:int = 1
 
+    # NOTE: List of objects/files in no order
     comicFileSet:Set[ComicFile] = set() # All comic-files
     comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
     comicObjList:List["Comic"] = [] # All comics
     # volumeObjList:List["Volume"] = [] # All volumes
     # shelfObjList:List["Shelf"] = [] # All shelf objects
 
-    # IndexTerm sets NOTE: Might not need this and use dict.keys
+    # NOTE: Index sets for each attr
     artistIndexSet: Set[str] = set()
     groupIndexSet: Set[str] = set()
     # artistGroupIndexSet: Set[str] = set() # Might do union if its not slow
-    titleIndexSet: Set[str] = set()
+    # titleIndexSet: Set[str] = set()
     tagIndexSet: Set[str] = set()
+
+    # rootIndexSet = {}
 
     # Indexing by book
     bookByArtist: Dict[IndexTerm, Set] = {}
@@ -170,17 +169,18 @@ class DB_Manager(object):
         DB_Manager.comic_seed:int = 1
         DB_Manager.volume_seed:int = 1
 
+        # NOTE: List of objects/files in no order
         DB_Manager.comicFileSet:Set[ComicFile] = set() # All comic-files
         DB_Manager.comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
         DB_Manager.comicObjList:List["Comic"] = [] # All comics
         # volumeObjList:List["Volume"] = [] # All volumes
         # shelfObjList:List["Shelf"] = [] # All shelf objects
 
-        # IndexTerm sets NOTE: Might not need this and use dict.keys
+        # NOTE: Index Sets (for indexes in/not-use)
         DB_Manager.artistIndexSet: Set[str] = set()
         DB_Manager.groupIndexSet: Set[str] = set()
         # artistGroupIndexSet: Set[str] = set() # Might do union if its not slow
-        DB_Manager.titleIndexSet: Set[str] = set()
+        # DB_Manager.titleIndexSet: Set[str] = set()
         DB_Manager.tagIndexSet: Set[str] = set()
 
         # Indexing by book
@@ -363,14 +363,40 @@ class DB_Manager(object):
                 indexRef.setdefault(ind_index, set()).add(comic) # add to index ref
         
         # NOTE: Resolve duplicate titles
-        DB_Manager.bookByTitle[c_details.title] = comic
+        # DB_Manager.bookByTitle[c_details.title] = comic
+        DB_Manager.updateReadableTitleIndex(comic, None, c_details.title)
 
     def removeComicFromIndex(comic:"Comic"):
         """
         Remove comic from all indexes. Keep list of indexes to clean up after
         """
         pass
-            
+
+    def modifyReadableProperty(readable:"ComicReadable", propName:str, new_prop:Any=None):
+        "Helper function when the prop already exists in DB"
+
+        return DB_Manager.updateReadableProperty(readable, propName, getattr(readable.details, propName), new_prop)
+
+
+    def updateReadableProperty(readable:"ComicReadable", propName:str, remove_prop:Any=None, add_prop:Any=None):
+        """
+        Non-index changes to comicDetails.
+        """
+        if isinstance(remove_prop, List) and isinstance(remove_prop[0], IndexTerm):
+            raise ValueError("IndexTerm used in non-index term function")
+
+        if propName == ComicReadable.ComicDetails.Prop.TITLE:
+            DB_Manager.updateReadableTitleIndex(readable, remove_prop, add_prop)
+                
+    def updateReadableTitleIndex(readable:"ComicReadable", remove_prop:str=None, add_prop:str=None):
+        "Update the readable detail title. NOTE: either remove/add can be omitted"
+
+        if remove_prop and readable.details.title in DB_Manager.bookByTitle:
+            del DB_Manager.bookByTitle[readable.details.title]
+        if add_prop:
+            readable.details.title = add_prop
+            DB_Manager.bookByTitle[readable.details.title] = readable
+        
 
     def addComicToShelf(new_comic):
         "Add comic manually to shelf"
@@ -524,12 +550,17 @@ class ComicReadable(object):
             'tags': IndexTerm.Flag.TAG
         }
 
+        class Prop(object):
+            "Enum for linking attribute name for other programs"
+            TITLE =     'title'
+            ARTISTS =   'artists'
+            GROUPS =    'groups'
+            TAGS =      'tags'
+
         @property
         def indexList(self):
             "Return current valid index list"
             return [self.artists, self.groups, self.tags]
-
-        
 
         def __init__(self, title, artistList=[], groupList=[], tagList=[], characters=[], parodySet=[],
             language=ComicLanguageEnum.ENGLISH, createDate=None, jpnTitle="", **kwargs) -> None:
@@ -545,22 +576,24 @@ class ComicReadable(object):
             self.artists:IndexSet = IndexSet(IndexTerm.Flag.ARTIST, strList=artistList)
             self.groups:IndexSet = IndexSet(IndexTerm.Flag.GROUP, strList=groupList)
             self.tags:IndexSet = IndexSet(IndexTerm.Flag.TAG, strList=tagList)
+            
             # self.artists:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(artistList, IndexTerm.Flag.artistFlag)
             # self.groups:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(groupList, IndexTerm.Flag.groupFlag)
             # self.tags:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(tagList, IndexTerm.Flag.tagFlag)
             
             # Ignore these indexes for now
-            self.characters:Set[IndexTerm] = characters 
-            self.parodies:Set[IndexTerm] = parodySet
+            self.characters:IndexSet = characters 
+            self.parodies:IndexSet = parodySet
+            self.translators:IndexSet = None
 
             self.language:ComicLanguageEnum = language
 
             self.createDate:datetime = createDate
             
-            self.indexValidFlag = False # check that indexes have been updated correctly
+            # self.indexValidFlag = False # check that indexes have been updated correctly
 
         def BuildComicDetails(comic_detail_dict:Dict):
-            "Build comic details object based on dictionary"
+            "Build comic details object based on JSON dictionary"
 
             comicDetails = ComicReadable.ComicDetails('')
 
@@ -576,15 +609,15 @@ class ComicReadable(object):
             return comicDetails
 
         # TODO: Move index validation away from this function into DB_Manager
-        def validateIndexes(self):
-            """
-            Validate all current indexes against the Index database, replacing Indexes already stored in the DB
-            """
+        # def validateIndexes(self):
+        #     """
+        #     Validate all current indexes against the Index database, replacing Indexes already stored in the DB
+        #     """
 
-            self.artists = DB_Manager.retrieveIndexTerms(self.artists, IndexTerm.Flag.ARTIST)
-            self.groups = DB_Manager.retrieveIndexTerms(self.groups, IndexTerm.Flag.GROUP)
-            self.tags = DB_Manager.retrieveIndexTerms(self.tags, IndexTerm.Flag.TAG)
-            self.indexValidFlag = True
+        #     self.artists = DB_Manager.retrieveIndexTerms(self.artists, IndexTerm.Flag.ARTIST)
+        #     self.groups = DB_Manager.retrieveIndexTerms(self.groups, IndexTerm.Flag.GROUP)
+        #     self.tags = DB_Manager.retrieveIndexTerms(self.tags, IndexTerm.Flag.TAG)
+        #     self.indexValidFlag = True
 
             # TODO: Validate/set all index terms in their own function
 

@@ -386,8 +386,8 @@ class MainWindow(QMainWindow):
         # allThreadsExited = QThreadPool.globalInstance().waitForDone(10)
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
-        self.DB_Manager.writeRootDatabase()
-        self.logger.info("Wrote database to file")
+        # self.DB_Manager.writeRootDatabase()
+        # self.logger.info("Wrote database to file")
 
         while QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
