@@ -19,6 +19,7 @@ from functools import reduce, partial
 
 from data.DatabaseModules import ComicFile, IndexTerm, Readable, DB_Manager
 from Scripting import QThreadSignals
+from ui.FlowLayout import FlowLayout
 from ui.UIWidgets import IndexSuggestionWidget, IndexTagColor, SettingsProperty, SettingsType, TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, parseSearchString
 
@@ -79,8 +80,16 @@ class ComicPanel (QFrame):
         # Set title to max width
         self.titleLabel = QLabel(readable.details.title)
         self.titleLabel.toolTip = readable.details.title
+        # self.titleLabel.setGraphicsEffect(QGraphicsDropShadowEffect())
         self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + horizontalOffset)
-        self.titleLabel.setStyleSheet("QLabel { background-color: blue; color: white}")
+        self.titleLabel.setFont(QFont('Candara', 11, weight=600))
+        self.titleLabel.setStyleSheet("""
+            QLabel {
+            background-color: rgba(74, 2, 64, 150); 
+            color: white;
+            padding: 2px 1em;
+            }
+            """)
 
         self.resizeImgAndTitle(Image_Framing.VERTICAL)
 
@@ -652,21 +661,25 @@ class ReadableLibrary(QScrollArea):
 
         # Generate home/library tab. TODO: Change to flow layout
         self.resizeEvent = self.libSAResizeHandler
-        self.gLayout = QGridLayout()
+        # self.gLayout = QGridLayout()
+        
         # TODO: Dynamically set height/sizeHint based on layout contents
         # self.gLayout.setSizeConstraint(QGridLayout.SizeConstraint.SetMaximumSize)
 
-        for i in range(self.columnCount):
-            self.gLayout.setColumnStretch(i, 0)
-        for i in range(100):
-            self.gLayout.setRowStretch(i, 1)
+        # for i in range(self.columnCount):
+        #     self.gLayout.setColumnStretch(i, 0)
+        # for i in range(100):
+        #     self.gLayout.setRowStretch(i, 1)
         
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False))
 
         # Grid -> Container -> ScrollArea -> CenterTab
         self.containerWidget = QWidget()
-        self.containerWidget.resizeEvent = self.libraryWidgetResizeHandler
-        self.containerWidget.setLayout(self.gLayout)
+        self.containerWidget.resizeEvent = self.containerLibWidgetResizeHandler
+        
+        self.fLayout = FlowLayout()
+        # self.containerWidget.setLayout(self.gLayout)
+        self.containerWidget.setLayout(self.fLayout)
         self.setWidget(self.containerWidget)
         # self.logger.debug(f"Scroll Area policy is {self.libraryScrollArea.sizePolicy().horizontalPolicy(), self.libraryScrollArea.sizePolicy().verticalPolicy()}")
 
@@ -688,13 +701,16 @@ class ReadableLibrary(QScrollArea):
         self.detailPane.detailsClose.connect(self.hideDetailsPane)
 
     def libSAResizeHandler(self, resizeEvent:QResizeEvent):
-        self.logger.debug(f"Resize event for SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
+        self.logger.debug(f"Resize event for Lib SA is {resizeEvent.size()}<-{resizeEvent.oldSize()}")
         # Send resize to lib container widget
-        self.containerWidget.resize(resizeEvent.size())
+        self.containerWidget.resize(resizeEvent.size().width(), 
+            self.fLayout.heightForWidth(self.containerWidget.width()))
 
-    def libraryWidgetResizeHandler(self, resizeEvent:QResizeEvent):
+    def containerLibWidgetResizeHandler(self, resizeEvent:QResizeEvent):
         "Resize handler"
-        self.logger.debug(f"Resize event for the libContainerWidget {resizeEvent.size()} {resizeEvent.oldSize()}")
+        self.logger.debug(f"Resize event for the libContainerWidget {resizeEvent.size()}<-{resizeEvent.oldSize()}")
+        # self.containerWidget.setMinimumWidth(resizeEvent.size().width())
+        self.containerWidget.setFixedHeight(self.fLayout.heightForWidth(resizeEvent.size().width()))
 
     def placeCell(self, span=1):
         """
@@ -727,6 +743,7 @@ class ReadableLibrary(QScrollArea):
         self.debugTimer.timeout.connect(self.outputThreads)
         self.debugTimer.start(1000)
 
+        cachedFixedHeight = -1
         for readable in self.displayReadableList:
             comicPanel:ComicPanel = ComicPanel(readable)
 
@@ -735,13 +752,19 @@ class ReadableLibrary(QScrollArea):
             self.threadList.append(coverImgThread)
             coverImgThread.signals.loadedPage.connect(comicPanel.showCoverImage)
             QThreadPool.globalInstance().start(coverImgThread)
-            self.placePanel(comicPanel)
+            # self.placePanel(comicPanel)
+            self.fLayout.addWidget(comicPanel)
             comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
             
             # TODO: Define things that ReadableLib is allowed to do/send
             comicPanel.openComicSignal.connect(lambda x: self.openComicSignal.emit(x))
             comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
             # self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
+            
+            totalHeight = self.fLayout.heightForWidth(self.containerWidget.width())
+            if cachedFixedHeight != totalHeight:
+                self.containerWidget.setFixedHeight(totalHeight)
+                cachedFixedHeight = totalHeight
             QApplication.processEvents()
 
         self.update() # re-paints the window

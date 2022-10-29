@@ -10,13 +10,11 @@ Actually its Library layout time >:(
 - With Dinner between the Flower & the Pig pg 141.png, is compressed via deflate64 and requires either an external zip lib or a workaround.
 - Mouse click in textedit sends cursor in the wrong position
 - On blur, the cursor does not disappear (Qt cursor not mine)
+- Bug when you resize ComicReader and switch pages, the curr page is not resized
 
 # TODO List:
 
 - Library Layout
-    Flow Layout
-      - Let Comic Panel be true size* (need to recalc thumbnails)
-        Fix the scaling issue with current comicpanels and add artist/rating stuff
     Fix Generic Search to quickly parse comics
     Implement keyboard navigation?
     Implement middle-click scroll?

@@ -50,6 +50,8 @@ class FlowLayout(QLayout):
 
     def itemAt(self, idx:int) -> QLayoutItem:
         "Return item at idx"
+        if idx < 0 or idx >= len(self.itemList):
+            return None # For QList, the default return value for pointer-types is None
         return self.itemList[idx]
 
     def takeAt(self, idx:int) -> QLayoutItem:
@@ -83,7 +85,7 @@ class FlowLayout(QLayout):
 
     def minimumSize(self) -> QSize:
         "Minimum size of the layout"
-        size:QSize
+        size:QSize = QSize()
         for item in self.itemList:
             size = size.expandedTo(item.minimumSize())
 
