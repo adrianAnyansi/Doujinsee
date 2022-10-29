@@ -11,7 +11,7 @@ from json import loads as json_loads
 
 from PyQt6.QtCore import QRunnable, pyqtSignal, QObject
 
-from DatabaseModules import ComicFile, DB_Manager, ComicReadable, Comic, GetComicObject
+from data.DatabaseModules import ComicFile, DB_Manager, Readable, Comic, GetComicObject
 from dds_utils import ProgramSettings, parseDoujinshiFileName
 
 # NOTE: To use signals, QRunnable is neccessary, but I need a generic thread thats 
@@ -199,7 +199,7 @@ class ComicFileImageLoader(QRunnable):
     def run(self):
         "Daemon thread to wait on queue. When loaded, page returns to MainApp callback"
 
-        def processLoadPageRequest(req_id:int, comic:ComicReadable, page_idx):
+        def processLoadPageRequest(req_id:int, comic:Readable, page_idx):
             "Load page async"
             # fuzz(4)
             # self.logger.debug(f"Executor: loading request {req_id}")
@@ -210,7 +210,7 @@ class ComicFileImageLoader(QRunnable):
         with ThreadPoolExecutor(max_workers=4) as executor:
             while not self.stopThread:
                 try:
-                    img_req:Tuple[int, ComicReadable, int] = self.imageLoadQueue.get(block=True, timeout=0.1)
+                    img_req:Tuple[int, Readable, int] = self.imageLoadQueue.get(block=True, timeout=0.1)
                     # self.logger.debug(f"Processing request {img_req[0]} for Comic {img_req[1]} page {img_req[2]}")
                     executor.submit(processLoadPageRequest, *img_req)
                 except Empty:

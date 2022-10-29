@@ -1,18 +1,64 @@
+# Active thoughts
+
+Now that detail pane is finished, need a new task. QMovie might be next
+Or might do some refactoring?
+Actually its Library layout time >:(
+
+# Bug list:
+- When index is removed and box is empty, the dirty flag is not reset
+- jpnTitle editing is not supported
+- With Dinner between the Flower & the Pig pg 141.png, is compressed via deflate64 and requires either an external zip lib or a workaround.
+- Mouse click in textedit sends cursor in the wrong position
+- On blur, the cursor does not disappear (Qt cursor not mine)
+
 # TODO List:
+
+- Library Layout
+    Flow Layout
+      - Let Comic Panel be true size* (need to recalc thumbnails)
+        Fix the scaling issue with current comicpanels and add artist/rating stuff
+    Fix Generic Search to quickly parse comics
+    Implement keyboard navigation?
+    Implement middle-click scroll?
+
+- Widget Tester
+    Add the index color testing to this for viewing
+
+- ComicPanel
+    Properly show the image size as well as allow fixed sizes
+    Pretty up the styling
+      Title background/font
+      Add the rating stuff
+
+- Index Viewer Tab
+    Shows all Indexes and the number of books in that index
+    Different internal tabs for each indexBook?
+
+- ComicReader
+    Cleanup styling a bit
+    Context menu to do stuff that I can't currently do mouse-only
+    Support QMovie on GIFs
+    Add DetailPane to this window
+    Make it so the image cannot be a certain max size compared to the window
+    Images are 1px too wide
+    Need to sync details between different detailPanes
 
 - Details Pane
     Compress titles/formatting a little
-    Add Save button to make/test simple changes
-      Run function to create diffs for Detail Pane
+      - Push the buttons into a layout
+    Implement drag button
       Find good place to put the thing (or flick to different corners*)
       Or make draggable over everything else
-    Add tooltips over current details
-    Add separators/line breaks
-    Make dirty flags for textbox & indexes
+    Add separators/line breaks?
+    Implement dirty flag to reset, also put in layout
+    Maybe pin main buttons to fixed so its always visible
+    Add page editor
+
+- DB
+  Need to write the DB in background to ensure that I dont lose data
 
 - IndexEdit
-    fix Mouse Selection*
-    Copy/Paste functionality for the indexes
+    Copy/Paste functionality for the indexes*
     Make dynamic scaling for multiple lines in textEdit
     
     Add a test of the available tag colours in Widget Tester
@@ -21,34 +67,24 @@
       index with suggestions
       index without suggestions (cause Enter don't work rn)
 
-- SuggestionWidget
-    Figure out update/signal path for changes in an IndexList* for future
+- IndexSearchWidget
+    Start using the custom text/suggest widgets here
 
-- TextEditStuff
-    Gotta finish debugging textedit, and then move those functions (suggestion included) to my custom class
 
-- Library Layout
-    Flow Layout
-      - Let Comic Panel be true size* (need to recalc thumbnails)
-        Fix the scaling issue with current comicpanels and add artist/rating stuff
-    Fix Generic Search to quickly parse comics by the generic search
-
-- ComicReader
-  Cleanup styling a bit
-  Context menu to do stuff that I can't currently do mouse-only
 
 - Utils
   Consistent hash required
 
-Options - Have to track adding comicFiles & etc in scripts tab
-
-With Dinner between the Flower & the Pig pg 141.png, is compressed via deflate64 and requires either an external zip lib or a workaround.
-
-Since Python hash is not consistent (on purpose), I need a special 
+- Options - Have to track adding comicFiles & etc in scripts tab
 
 ## Current work (This para will get constantly updated)
 
-Going to work on Detail pane, need to write a widget that prettifies the textbox. Or just read the styling
+Thinking about the coupling of comicDetails and the programming.
+I can declare all the indexes using this references and they tie into the tag flag.
+But I can't share the tag flag as the : is an invalid variable name.
+So I can link the prop name to indexes- but whats the advantage in programmatically creating stuff. 
+I need to do tag -> prop anyways. Lets see the use cause for prop-index outside the grouping stuff
+
 
 Need to fix the ComicPanel stuff cause it slightly goes over to limits without working in the grid format.
 

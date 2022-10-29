@@ -19,11 +19,11 @@ from os import scandir, DirEntry
 from typing import List, Set, Tuple
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
-from UIWidgets import IndexSearchWidget, IndexSuggestionWidget, QCustomTextEdit
 
 from dds_utils import File_Formats, getFileExtension, parseDoujinshiFileName, AppTiming
-from UIModules import ComicPanel, ComicReader, ReadableLibrary
-from DatabaseModules import ComicFile, ComicReadable, DB_Manager, GetComicObject, Comic
+from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary
+from ui.UIWidgets import IndexSearchWidget, IndexSuggestionWidget, QCustomTextEdit
+from data.DatabaseModules import ComicFile, Readable, DB_Manager, GetComicObject, Comic
 from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileCreator, ComicFileImageLoader, QR_LoadRootDatabase
 
 # TODO: Use path objects instead of string concat
@@ -148,7 +148,7 @@ class MainWindow(QMainWindow):
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread
         self.closeTabAction = QAction("Close")
-        self.closeTabAction.setShortcuts([QKeySequence('Ctrl+W'), QKeySequence.StandardKey.Cancel])
+        self.closeTabAction.setShortcuts([QKeySequence('Ctrl+W')])
         self.closeTabAction.triggered.connect(self.closeTabHandler)
         self.centerTabWidget.addAction(self.closeTabAction)
 
@@ -232,7 +232,7 @@ class MainWindow(QMainWindow):
     #       Page load specific stuff
     # ==========================================================================================
 
-    def schedulePageLoad(self, comicReadable:ComicReadable, page_idx:int, callbackFn):
+    def schedulePageLoad(self, comicReadable:Readable, page_idx:int, callbackFn):
         """
         If page in cache, call func immediately with page.
         If page not in cache, load page via thread and then callback
@@ -335,7 +335,7 @@ class MainWindow(QMainWindow):
     # ====================== GUI HANDLERS ========================
 
 
-    def openComicFile(self, comicReadable:ComicReadable, switchTab=False):
+    def openComicFile(self, comicReadable:Readable, switchTab=False):
         "Open this comic in a new tab"
         # TODO: If not readable (movie), do something different
         # self.logger.info(f"open comic with switchTab={switchTab}")
@@ -386,8 +386,8 @@ class MainWindow(QMainWindow):
         # allThreadsExited = QThreadPool.globalInstance().waitForDone(10)
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
-        # self.DB_Manager.writeRootDatabase()
-        # self.logger.info("Wrote database to file")
+        self.DB_Manager.writeRootDatabase()
+        self.logger.info("Wrote database to file")
 
         while QThreadPool.globalInstance().activeThreadCount() > 0:
             pass

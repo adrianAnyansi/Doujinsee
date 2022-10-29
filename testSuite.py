@@ -1,7 +1,7 @@
 import unittest
 from dds_utils import *
-from UIModules import *
-from DatabaseModules import *
+from ui.UIModules import *
+from data.DatabaseModules import *
 from random import randint, random
 from random import choice as randchoice
 

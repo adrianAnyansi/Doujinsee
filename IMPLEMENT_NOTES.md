@@ -166,6 +166,16 @@ I think linearMerge works pretty well as far as I can tell. Its gotten to comple
 
 
 ## Index
+An index is basically a unique case-insensitive string that describes a comic/volume in some way. 
+Currently this is artist/tag/groups. Its gets complicated after this.
+
+When an index is added, it gets added to the fullIndexDict for lookup via addIndexTerm.
+When a readable index is updated, #
+  1) the indexes get added to the right indexBook (working name) so there's a set of X index
+  2) the indexToReadable(working name) gets updated
+
+
+### Notes to get deleted
 Here IndexTerm is any word that can be indexed aka artist/tag/group
 Check: terms are unique across groupings, an artist:term =/= a tag:term??
 Check: Should terms include spaces? No reason we should treat blah blah = blahblah

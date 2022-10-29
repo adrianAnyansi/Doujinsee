@@ -14,12 +14,12 @@ from PyQt6.QtGui import * # TODO: Reduce imports but searching for every stupid 
 # from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QTimer, QTimerEvent, QSize 
 from PyQt6.QtCore import *
         
-from typing import Iterator, List, Set, Tuple
+from typing import Iterator, List, Set, Tuple, Dict
 from functools import reduce, partial
 
-from DatabaseModules import ComicFile, ComicReadable, DB_Manager
+from data.DatabaseModules import ComicFile, IndexTerm, Readable, DB_Manager
 from Scripting import QThreadSignals
-from UIWidgets import IndexSuggestionWidget, SettingsProperty, SettingsType, TransparentScrollBar
+from ui.UIWidgets import IndexSuggestionWidget, IndexTagColor, SettingsProperty, SettingsType, TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, parseSearchString
 
 class ComicPanel (QFrame):
@@ -42,14 +42,14 @@ class ComicPanel (QFrame):
     classLogger = logging.getLogger("ComicPanel")
 
     # Signals are declared as class variables but used as instances
-    openComicSignal = pyqtSignal(ComicReadable, name="open_comic_signal")
-    openAndReadComicSignal = pyqtSignal(ComicReadable, name="open_read_comic_signal")
-    editComicDetailsSignal = pyqtSignal(ComicReadable, name="edit_comic_details_signal")
+    openComicSignal = pyqtSignal(Readable, name="open_comic_signal")
+    openAndReadComicSignal = pyqtSignal(Readable, name="open_read_comic_signal")
+    editComicDetailsSignal = pyqtSignal(Readable, name="edit_comic_details_signal")
 
     # Required global reference to the Main Window
     MAIN_WINDOW_REF = None
 
-    def __init__(self, readable:ComicReadable):
+    def __init__(self, readable:Readable):
     # def __init__(self, parent=None):
         """
         New init that creates a blank image BG & displays other info
@@ -71,6 +71,7 @@ class ComicPanel (QFrame):
 
         # Set title to max width
         self.titleLabel = QLabel(readable.details.title)
+        self.titleLabel.toolTip = readable.details.title
         self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + horizontalOffset)
         self.titleLabel.setStyleSheet("QLabel { background-color: blue; color: white}")
 
@@ -128,6 +129,7 @@ class ComicPanel (QFrame):
 
         self.classLogger.debug(f"Showing image {self.readable.coverImageFileName} from readable {self.readable}")
         image_sz = qimg.size()
+        # NOTE: If thumbnail, regen the thumbnail
         if image_sz.height() == 0:
             self.classLogger.warning(f"Image not found/retrieved from {self.readable}")
             return
@@ -170,9 +172,9 @@ class ComicPanel (QFrame):
         
     class LoadCreateCoverImage(QRunnable):
         "Thread for loading cover image"
-        def __init__(self, readable:ComicReadable, type=None) -> None:
+        def __init__(self, readable:Readable, type=None) -> None:
             super().__init__()
-            self.readable:ComicReadable = readable
+            self.readable:Readable = readable
             self.signals = QThreadSignals()
             # Type loads different types of icons
             self.deleted = False
@@ -193,14 +195,14 @@ class ComicReader(QScrollArea):
 
     PAGE_MAX_WIDTH = 1280
 
-    def __init__(self, readable:ComicReadable, inputSize=None, initialPageIdx:int=0, prefetchAmount:int=3, loadInitial=False, parent=None):
+    def __init__(self, readable:Readable, inputSize=None, initialPageIdx:int=0, prefetchAmount:int=3, loadInitial=False, parent=None):
         super(ComicReader, self).__init__(parent=parent)
 
         self.logger:logging.Logger = logging.getLogger("ComicReader")
         self.logger.debug(f"ComicReader displaying {readable.details.title}")
 
 
-        self.readable:ComicReadable = readable
+        self.readable:Readable = readable
         self.debug:bool = False
         self.timing = AppTiming()
         # NOTE: if readable is a volume, some UI stuff will be different
@@ -624,7 +626,7 @@ class ReadableLibrary(QScrollArea):
 
     loadedPanels = pyqtSignal()
     
-    def __init__(self:"ReadableLibrary", suggestWidget:IndexSuggestionWidget, readableList:List[ComicReadable]=None):
+    def __init__(self:"ReadableLibrary", suggestWidget:IndexSuggestionWidget, readableList:List[Readable]=None):
         """
         Create Readable Library
         """
@@ -696,7 +698,7 @@ class ReadableLibrary(QScrollArea):
         "Helper function to place thingy"
         self.gLayout.addWidget(widget, *self.placeCell(row_span), 1, row_span)
 
-    def addReadableList(self, comicList:List[ComicReadable], format=None):
+    def addReadableList(self, comicList:List[Readable], format=None):
         """
         Adds a list of readables to be displayed in this Library
         NOTE: Might have a special class that emits when list is changed elsewhere
@@ -770,7 +772,7 @@ class DetailsPane(QScrollArea):
         super().__init__(parent)
 
         # Variable declare
-        self.readable:ComicReadable = None  # readable to be edited
+        self.readable:Readable = None  # readable to be edited
         self.locked:bool = True             # locked editing
         self.dirtyFlags:Set = set()         # ref to dirty values
         self.logger:logging.Logger = logging.getLogger("DetailsPane")
@@ -811,7 +813,6 @@ class DetailsPane(QScrollArea):
         self.dragBtn = QPushButton("Drag")
         self.saveChgBtn = QPushButton("Save")
         self.exitBtn = QPushButton("Exit")
-        self.saveChgBtn.clicked.connect(self.updateReadableDetails)
 
         self.dragBtn.setMaximumWidth(100)
         
@@ -819,6 +820,7 @@ class DetailsPane(QScrollArea):
         self.saveChgBtn.setStyleSheet("""
             QPushButton {background: forestgreen}
             QPushButton::disabled {background: gray}""")
+        self.saveChgBtn.clicked.connect(self.updateReadableDetails)
 
         self.exitBtn.setStyleSheet("background: red")
         self.exitBtn.clicked.connect(lambda: self.detailsClose.emit())
@@ -851,7 +853,7 @@ class DetailsPane(QScrollArea):
         
         # Group elements and add them to layout
         defaultComicElem = [
-            self.indpTitle, 
+            self.indpTitle, self.comicFileDetails,
             self.dragBtn, self.saveChgBtn, self.exitBtn,
             self.titleStng, self.jpnTitleStng,
             self.artistStng, self.groupStng, self.tagsStng
@@ -868,9 +870,25 @@ class DetailsPane(QScrollArea):
         # TODO: Set minimum size to height of parent
         self.contnLayout.addStretch(1)
         self.contnLayout.setSpacing(2)
+
+        self.indexFlagMap:Dict[SettingsProperty, DB_Manager.IndexBook] = {
+            self.tagsStng: DB_Manager.tagIndexBook,
+            self.artistStng: DB_Manager.artistIndexBook,
+            self.groupStng: DB_Manager.groupIndexBook,
+        }
+
+        self.saveAction = QAction("Save")
+        self.saveAction.setShortcuts([QKeySequence.StandardKey.Save])
+        self.saveAction.triggered.connect(self.updateReadableDetails)
+        self.saveChgBtn.addAction(self.saveAction)
+
+        self.closeAction = QAction("Close")
+        self.closeAction.setShortcuts([QKeySequence(QKeySequence.StandardKey.Cancel)])
+        self.closeAction.triggered.connect(lambda: self.detailsClose.emit())
+        self.exitBtn.addAction(self.closeAction)
         
 
-    def setReadable(self, readable:ComicReadable):
+    def setReadable(self, readable:Readable):
         """
         Set values and editable properties to display
         Also shift display depending on volume/comic view
@@ -891,12 +909,10 @@ class DetailsPane(QScrollArea):
         self.groupStng.setIndexValue(self.readable.details.groups,
             [indexTerm for indexTerm in DB_Manager.bookByGroup.keys()])
         
+        # TODO: Settings doesn't handle empty lists
         self.tagsStng.setIndexValue(self.readable.details.tags, 
-            [DB_Manager.bookByGroup.keys()])
-        # self.groupStng.setValue(''.join(self.readable.details.groups.strList))
-        # self.tagsStng.setValue(''.join(self.readable.details.tags.strList))
+            list(DB_Manager.tagMasterIndexSet))
 
-        # self.artistStng.setOptList([indexTerm.true_str for indexTerm in DB_Manager.bookByArtist.keys()])
 
     def resizeHandler(self, resizeEvent:QResizeEvent):
         # self.logger.info(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
@@ -917,19 +933,42 @@ class DetailsPane(QScrollArea):
     def updateReadableDetails(self):
         "Detail Pane updates the readable based on current values"
 
-        dirtySettings = self.dirtyFlags.copy()
+        dirtySettings:Set[SettingsProperty] = self.dirtyFlags.copy()
         
         for settingProp in dirtySettings:
             if settingProp == self.titleStng:
+                old_value = self.readable.details.getProp(Readable.ComicDetails.Prop.TITLE)
                 DB_Manager.modifyReadableProperty(self.readable, 
-                    ComicReadable.ComicDetails.Prop.TITLE, self.titleStng.getValue())
+                    Readable.ComicDetails.Prop.TITLE, self.titleStng.getValue())
                 self.titleStng.setValue(self.readable.details.title)
                 # self.readable.details.title = self.titleStng.getValue()
-            if settingProp == self.artistStng:
-                newIndexSet = self.artistStng.getValue().indexSet
+
+                self.logger.info(f"Saved & Updated prop {Readable.ComicDetails.Prop.TITLE} from {old_value} to {self.readable.details.getProp(Readable.ComicDetails.Prop.TITLE)}")
+            elif settingProp in self.indexFlagMap:
                 
-                removeDiff = self.readable.details.artists.indexSet - newIndexSet
-                addDiff = newIndexSet - self.readable.details.artists.indexSet
+                indexStrList = settingProp.getValue()
+                currIndexBook = self.indexFlagMap[settingProp]
+                indexFlag = self.indexFlagMap[settingProp].indexFlag
+                newIndexSet = set([IndexTerm(i_str, indexFlag) for i_str in indexStrList])
+                
+                detailPropName = self.indexFlagMap[settingProp].indexPropName
+                
+                # NOTE: Inefficient but can't spend time here
+                
+                readableIndexSet = self.readable.details.getProp(detailPropName).int_indexSet
+                removeDiff = readableIndexSet - newIndexSet
+                addDiff = newIndexSet - readableIndexSet
+
+                oldSet = readableIndexSet.copy()
+
+                DB_Manager.updateReadableProperty(self.readable,
+                    currIndexBook.indexPropName, remove_prop=removeDiff, add_prop=addDiff)
+                
+                settingProp.setIndexValue(self.readable.details.getProp(detailPropName), 
+                    optObjList=list(currIndexBook.indexMasterSet))
+        
+                self.logger.info(f"Saved/Updated prop {currIndexBook.indexPropName} from {oldSet} to {newIndexSet}")
+                
                 
 
     
