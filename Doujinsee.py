@@ -111,6 +111,8 @@ class MainWindow(QMainWindow):
 
         # Generate home/library tab. TODO: Change to flow layout
         self.librarySAWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
+        self.librarySAWidget.openComicSignal.connect(self.openComicFile)
+        self.librarySAWidget.openAndReadComicSignal.connect(partial(self.openComicFile, switchTab=True))
         self.centerTabWidget.addTab(self.librarySAWidget, "Library")
 
         # -----------------------------------------------------------------------------
@@ -463,6 +465,9 @@ if __name__ == "__main__":
 
     # stack_lines = traceback.format_stack() # TODO: Show stack trace to add in debugging
     qInstallMessageHandler(qtMessageHandler)
+    # https://stackoverflow.com/questions/71458968/pyqt6-how-to-set-allocation-limit-in-qimagereader
+    # workaround for QImageReader limit
+    # QImageReader.setAllocationLimit(0)
     # qInfo('important text')
 
     if '-d' in sys.argv:

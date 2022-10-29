@@ -637,6 +637,7 @@ class IndexTagColor(object):
 
     NEW_INDEX = QColor("#2b2e33")
     DEFAULT = QColor("#fa6a2d")
+    
     dict = {
         IndexTerm.Flag.ARTIST: ARTIST,
         IndexTerm.Flag.GROUP: GROUP,

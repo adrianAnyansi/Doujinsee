@@ -22,6 +22,11 @@ from Scripting import QThreadSignals
 from ui.UIWidgets import IndexSuggestionWidget, IndexTagColor, SettingsProperty, SettingsType, TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, parseSearchString
 
+class ReadableSignals(object):
+    openComicSignal:pyqtSignal = pyqtSignal(Readable, name="open_comic_signal")
+    openAndReadComicSignal:pyqtSignal = pyqtSignal(Readable, name="open_read_comic_signal")
+    editComicDetailsSignal:pyqtSignal = pyqtSignal(Readable, name="edit_comic_details_signal")
+
 class ComicPanel (QFrame):
     """
     Displays a comic/volume in the library. 
@@ -42,9 +47,10 @@ class ComicPanel (QFrame):
     classLogger = logging.getLogger("ComicPanel")
 
     # Signals are declared as class variables but used as instances
-    openComicSignal = pyqtSignal(Readable, name="open_comic_signal")
-    openAndReadComicSignal = pyqtSignal(Readable, name="open_read_comic_signal")
-    editComicDetailsSignal = pyqtSignal(Readable, name="edit_comic_details_signal")
+    
+    openComicSignal:pyqtSignal = ReadableSignals.openComicSignal
+    openAndReadComicSignal:pyqtSignal = ReadableSignals.openAndReadComicSignal
+    editComicDetailsSignal:pyqtSignal = ReadableSignals.editComicDetailsSignal
 
     # Required global reference to the Main Window
     MAIN_WINDOW_REF = None
@@ -57,6 +63,7 @@ class ComicPanel (QFrame):
         super(ComicPanel, self).__init__(parent=None)
         
         self.readable = readable # details included in readable
+        self.timing = AppTiming()
         # self.details = details
 
         self.gridLayout = QGridLayout()
@@ -94,15 +101,15 @@ class ComicPanel (QFrame):
         self.setLayout(self.gridLayout)
 
         # NOTE: Figure out better way that this static reference
-        self.openComicSignal.connect(ComicPanel.MAIN_WINDOW_REF.openComicFile) 
-        self.openAndReadComicSignal.connect(partial(ComicPanel.MAIN_WINDOW_REF.openComicFile, switchTab=True))
+        # self.openComicSignal.connect(ComicPanel.MAIN_WINDOW_REF.openComicFile) 
+        # self.openAndReadComicSignal.connect(partial(ComicPanel.MAIN_WINDOW_REF.openComicFile, switchTab=True))
         # self.imageLabel.update()
 
     def showImage(self, page_idx):
         """Update image Label with current image index"""
 
         randstr = genRandomStr(9)
-        self.MAIN_WINDOW_REF.timing.startWatch(f'Set_ComicPanel_{randstr}')
+        self.timing.startWatch(f'Set_ComicPanel_{randstr}')
         qimg:QImage = self.readable.getPage(page_idx, cacheOnly=True) # NOTE: Assuming that page is already in cache
         
         self.classLogger.debug(f"Showing image {page_idx} from readable {self.readable}")
@@ -110,7 +117,7 @@ class ComicPanel (QFrame):
         image_sz = qimg.size()
         if image_sz.height() == 0:
             self.classLogger.warning(f"Image not found/retrieved from {self.readable}")
-            self.MAIN_WINDOW_REF.timing.stopWatch(f'Set_ComicPanel_{randstr}')
+            self.timing.stopWatch(f'Set_ComicPanel_{randstr}')
             return
             # raise Exception("Image not found/retrieved")
 
@@ -119,7 +126,7 @@ class ComicPanel (QFrame):
                 Qt.TransformationMode.SmoothTransformation)))
 
         self.readable.unloadPage(page_idx)
-        self.classLogger.debug(f"Set ComicPanel took {self.MAIN_WINDOW_REF.timing.stopWatch(f'Set_ComicPanel_{randstr}')}ms")
+        self.classLogger.debug(f"Set ComicPanel took {self.timing.stopWatch(f'Set_ComicPanel_{randstr}')}ms")
         self.MAIN_WINDOW_REF.statusBarLabel.setText(f"Loaded {self.readable.id}")
         self.imageLabel.update()
 
@@ -625,12 +632,19 @@ class ReadableLibrary(QScrollArea):
     # TODO: Add support for different view
 
     loadedPanels = pyqtSignal()
+    openComicSignal:pyqtSignal = ReadableSignals.openComicSignal
+    openAndReadComicSignal:pyqtSignal = ReadableSignals.openAndReadComicSignal
     
     def __init__(self:"ReadableLibrary", suggestWidget:IndexSuggestionWidget, readableList:List[Readable]=None):
         """
         Create Readable Library
         """
         super(ReadableLibrary, self).__init__()
+
+        # Internal variables
+        self.displayReadableList = None
+        self.panelList = []
+        self.threadList = []
 
         self.cellCount = 0
         self.columnCount = 5
@@ -723,11 +737,17 @@ class ReadableLibrary(QScrollArea):
             QThreadPool.globalInstance().start(coverImgThread)
             self.placePanel(comicPanel)
             comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
+            
+            # TODO: Define things that ReadableLib is allowed to do/send
+            comicPanel.openComicSignal.connect(lambda x: self.openComicSignal.emit(x))
+            comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
             # self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
             QApplication.processEvents()
 
-        self.update()
+        self.update() # re-paints the window
         # self.detailPane.setReadable(comicList[0])
+
+    # def bubbleComicOpen(self, readable, )
 
     def outputThreads(self):
         "Tracking how long it takes for panel to load in callback"

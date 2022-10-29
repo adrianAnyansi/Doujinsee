@@ -1,0 +1,142 @@
+# Flow Layout implementation
+
+from PyQt6.QtCore import *
+from PyQt6.QtWidgets import QLayout, QWidget, QLayoutItem, QStyle, QSizePolicy
+from PyQt6.QtGui import *
+from typing import Dict, Tuple, Set, List
+
+class FlowLayout(QLayout):
+    "Flow layout with dynamic positioning"
+    
+    def __init__(self, parent:QWidget = None, margin:int = -1, 
+        hSpacing:int = -1, vSpacing:int = -1) -> None:
+        "Init FlowLayout"
+        
+        super().__init__(parent)
+        
+        self.setContentsMargins(*[margin]*4)
+        
+        self.itemList:List[QLayoutItem] = []
+        self.m_hSpace:int = hSpacing
+        self.m_vSpace:int = vSpacing
+
+    def destroy(self):
+        "Destroy the layout and delete all items"
+        item:QLayoutItem = self.takeAt(0)
+        while item:
+            del item
+            item = self.takeAt(0)
+
+    def addItem(self, item: QLayoutItem) -> None:
+        "Add item to layout"
+        return self.itemList.append(item)
+
+    def horizontalSpacing(self) -> int:
+        "Returns horizontal spacing for layout"
+        if (self.m_hSpace >= 0):
+            return self.m_hSpace
+        else:
+            return self.smartSpacing(QStyle.PixelMetric.PM_LayoutHorizontalSpacing)
+
+    def verticalSpacing(self) -> int:
+        "Returns vertical spacing for layout"
+        if (self.m_vSpace >= 0):
+            return self.m_vSpace
+        else:
+            return self.smartSpacing(QStyle.PixelMetric.PM_LayoutVerticalSpacing)
+    
+    def count(self) -> int:
+        return len(self.itemList)
+
+    def itemAt(self, idx:int) -> QLayoutItem:
+        "Return item at idx"
+        return self.itemList[idx]
+
+    def takeAt(self, idx:int) -> QLayoutItem:
+        "Get and remove an item from index"
+        item:QLayoutItem = None
+        if idx >= 0 and idx < len(self.itemList):
+            item = self.itemList.pop(idx) # NOTE: Should do a swap
+        return item
+
+    def expandingDirections(self) -> Qt.Orientation:
+        "Returns the orientations which the layout can make use of more space than its sizeHint()"
+        return Qt.Orientation() # NOTE: I dunno what to return
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        """
+        Widgets whose height depends on width get passed to doLayout
+        doLayout uses the arg for the layout rect-> bounds which the items are laid out
+        """
+        height:int = self.doLayout(QRect(0, 0, width, 0), testOnly=True)
+        return height
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self.doLayout(rect, False)
+
+    def sizeHint(self) -> QSize:
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:
+        "Minimum size of the layout"
+        size:QSize
+        for item in self.itemList:
+            size = size.expandedTo(item.minimumSize())
+
+        margins:QMargins = self.contentsMargins()
+        size += QSize(margins.left()+margins.right(),
+                        margins.top()+margins.bottom())
+        return size
+
+    def doLayout(self, rect:QRect, testOnly:bool) -> int:
+        "Sets the spacing and geometry of each item based available space"
+        
+        left, top, right, bottom = self.getContentsMargins()
+        effectiveRect:QRect = rect.adjusted(+left, +top, -right, -bottom)
+        x:int = effectiveRect.x()
+        y:int = effectiveRect.y()
+        lineHeight:int = 0
+
+        LABEL_SZ_POLICY = QSizePolicy.ControlType.Label
+
+        for item in self.itemList:
+            wid:QWidget = item.widget()
+            # NOTE: Why am I calculating this every item
+            spaceX:int = self.horizontalSpacing()
+            if spaceX == -1:
+                spaceX = wid.style().layoutSpacing(
+                    LABEL_SZ_POLICY, LABEL_SZ_POLICY, Qt.Orientation.Horizontal)
+            spaceY:int = self.verticalSpacing()
+            if spaceY == -1:
+                spaceY = wid.style().layoutSpacing(
+                    LABEL_SZ_POLICY, LABEL_SZ_POLICY, Qt.Orientation.Vertical)
+            
+            nextX:int = x + item.sizeHint().width() + spaceX
+            if (nextX - spaceX > effectiveRect.right() and lineHeight > 0):
+                x = effectiveRect.x()
+                y = y + lineHeight + spaceY
+                nextX = x + item.sizeHint().width() + spaceX
+                lineHeight = 0
+
+            if (not testOnly):
+                item.setGeometry(QRect(QPoint(x, y), item.sizeHint()))
+            
+            x = nextX
+            lineHeight = max(lineHeight, item.sizeHint().height())
+        
+        return y + lineHeight - rect.y() + bottom
+
+    def smartSpacing(self, pm:QStyle.PixelMetric) -> int:
+        parent:QObject = self.parent()
+        if not parent:
+            return -1
+        elif parent.isWidgetType():
+            parentWdg:QWidget = parent # Pretend Im casting :)
+            return parentWdg.style().pixelMetric(pm, None, parentWdg)
+        else:
+            parentLayout:QLayout = parent
+            return parentLayout.spacing()

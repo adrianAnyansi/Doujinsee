@@ -22,8 +22,9 @@ from dds_utils import IconSettings, ProgramSettings, genRandomStr, ComicLanguage
 # Currently Indexing, DB_Manager and ComicDetails, Readable are very tightly coupled.
 # This is because ComicDetails uses DB_Manager to validate indexes and its impossible to separate that logic
 # from DB_Manager "managing" Readables.
-# I think I could make a subclass that only does index validation
-# then DB_Manager inherits that and Details uses that but I'd look at it later.
+# TODO: By making two subclasses- one that implements retrieveTerms + fullIndexDict so IndexSet is removed from DB_Manager
+#       2nd does BuildComic for ComicFile retrival or simply move that command away from Comic
+# That should solve the issue here.
 # ==============================================================================================================
 
 class IndexTerm(object):
@@ -64,6 +65,7 @@ class IndexTerm(object):
     def displayStr(self) -> str:
         return f"「{self.true_str}」"
 
+    # Static function
     def convertToDisplayStr(string:str):
         return f"「{string}」"
 
