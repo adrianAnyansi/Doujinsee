@@ -3,7 +3,7 @@ from functools import reduce
 import heapq
 import itertools
 from string import ascii_letters
-from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, Any
+from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, Any, Callable
 import logging, time
 from pathlib import Path
 from random import randint
@@ -1428,3 +1428,15 @@ def boolDipole(bool_condition:bool, incl_negative=False) -> int:
         
 def util_hash(hash_value:Any) -> int:
     pass
+
+def getFirstTrue(func:Callable, iter:Iterable) -> bool:
+    """
+    Return the True if func(iter_val) is truthy, else return False
+    func/lambda return value will be checked for truthy instead of bool value
+    """
+
+    for val in iter:
+        if func(val):
+            return True
+
+    return False

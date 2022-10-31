@@ -20,8 +20,8 @@ from functools import reduce, partial
 from data.DatabaseModules import ComicFile, IndexTerm, Readable, DB_Manager
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
-from ui.UIWidgets import IndexSuggestionWidget, IndexTagColor, SettingsProperty, SettingsType, TransparentScrollBar
-from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, parseSearchString
+from ui.UIWidgets import SearchWidget, SuggestionWidget, IndexTagColor, SettingsProperty, SettingsType, TransparentScrollBar
+from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, getFirstTrue, parseSearchString
 
 class ReadableSignals(object):
     openComicSignal:pyqtSignal = pyqtSignal(Readable, name="open_comic_signal")
@@ -80,12 +80,17 @@ class ComicPanel (QFrame):
         # Set title to max width
         self.titleLabel = QLabel(readable.details.title)
         self.titleLabel.toolTip = readable.details.title
-        # self.titleLabel.setGraphicsEffect(QGraphicsDropShadowEffect())
+        textShadow = QGraphicsDropShadowEffect()
+        textShadow.setBlurRadius(2)
+        textShadow.setOffset(2)
+        textShadow.setColor(QColor("black"))
+        self.titleLabel.setGraphicsEffect(textShadow)
         self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + horizontalOffset)
         self.titleLabel.setFont(QFont('Candara', 11, weight=600))
         self.titleLabel.setStyleSheet("""
             QLabel {
             background-color: rgba(74, 2, 64, 150); 
+            background: transparent;
             color: white;
             padding: 2px 1em;
             }
@@ -644,15 +649,15 @@ class ReadableLibrary(QScrollArea):
     openComicSignal:pyqtSignal = ReadableSignals.openComicSignal
     openAndReadComicSignal:pyqtSignal = ReadableSignals.openAndReadComicSignal
     
-    def __init__(self:"ReadableLibrary", suggestWidget:IndexSuggestionWidget, readableList:List[Readable]=None):
+    def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, readableList:List[Readable]=None):
         """
         Create Readable Library
         """
         super(ReadableLibrary, self).__init__()
 
         # Internal variables
-        self.displayReadableList = None
-        self.panelList = []
+        self.displayReadableList:List[Readable] = None
+        self.panelList:List[ComicPanel] = []
         self.threadList = []
 
         self.cellCount = 0
@@ -700,11 +705,23 @@ class ReadableLibrary(QScrollArea):
         self.detailPane.hide()
         self.detailPane.detailsClose.connect(self.hideDetailsPane)
 
+        # Search Widget
+        self.searchWidget:SearchWidget = SearchWidget(parent=self, suggestWidget=suggestWidget)
+        self.searchWidget.move(self.width()-self.searchWidget.width(), 0)
+        self.searchWidget.searchTextChangedSgl.connect(self.filterLibrary)
+        self.searchWidget.hide()
+
+        self.searchAction:QAction = QAction('Find/Search')
+        self.searchAction.setShortcut(QKeySequence.StandardKey.Find)
+        self.searchTimer = QTimer()
+        self.searchAction.triggered.connect(self.showHideSearch)
+        self.addAction(self.searchAction)
+
     def libSAResizeHandler(self, resizeEvent:QResizeEvent):
         self.logger.debug(f"Resize event for Lib SA is {resizeEvent.size()}<-{resizeEvent.oldSize()}")
         # Send resize to lib container widget
-        self.containerWidget.resize(resizeEvent.size().width(), 
-            self.fLayout.heightForWidth(self.containerWidget.width()))
+        self.searchWidget.move(self.width()-self.searchWidget.width(), 0)
+        self.containerWidget.resize(resizeEvent.size())
 
     def containerLibWidgetResizeHandler(self, resizeEvent:QResizeEvent):
         "Resize handler"
@@ -727,6 +744,13 @@ class ReadableLibrary(QScrollArea):
     def placePanel(self, widget, row_span=1):
         "Helper function to place thingy"
         self.gLayout.addWidget(widget, *self.placeCell(row_span), 1, row_span)
+
+    def showHideSearch(self):
+        "Show hide search widget depending on index"
+        if self.searchWidget.isVisible():
+            self.searchWidget.hide()
+        else:
+            self.searchWidget.show()
 
     def addReadableList(self, comicList:List[Readable], format=None):
         """
@@ -754,9 +778,10 @@ class ReadableLibrary(QScrollArea):
             QThreadPool.globalInstance().start(coverImgThread)
             # self.placePanel(comicPanel)
             self.fLayout.addWidget(comicPanel)
-            comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
-            
+            self.panelList.append(comicPanel)
+
             # TODO: Define things that ReadableLib is allowed to do/send
+            comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
             comicPanel.openComicSignal.connect(lambda x: self.openComicSignal.emit(x))
             comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
             # self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
@@ -766,11 +791,50 @@ class ReadableLibrary(QScrollArea):
                 self.containerWidget.setFixedHeight(totalHeight)
                 cachedFixedHeight = totalHeight
             QApplication.processEvents()
+            self.update()
 
         self.update() # re-paints the window
         # self.detailPane.setReadable(comicList[0])
 
-    # def bubbleComicOpen(self, readable, )
+    def filterLibrary(self, search_txt:str, timerEventCheck=False):
+        "Filter current library to show relevant comics"
+
+        # if not timerEventCheck:
+        #     self.searchTimer.start(100) # if timer is running, it gets restarted
+        #     self.searchTimer.timeout.connect(partial(self.filterLibrary, search_txt=search_txt, timerEventCheck=True))
+        #     return
+
+        # self.searchTimer.stop()
+        cmPanel:ComicPanel
+        self.containerWidget.hide() # Hiding the container means the repaint occurs once instead of each widget
+        if search_txt == "":
+            [cmPanel.setDisabled(False) for cmPanel in self.panelList]
+        else:
+            for cmPanel in self.panelList:
+                readable:Readable = cmPanel.readable
+                if search_txt in readable.details.title.lower():
+                    cmPanel.setDisabled(False)
+                    continue
+                
+                allIndexStrs = [n.lower() for n in readable.details.artists.strList + readable.details.tags.strList +readable.details.groups.strList]
+                cmPanel.setDisabled(not getFirstTrue(lambda val: search_txt in val, allIndexStrs))
+
+                # foundIndexSubStrBool = False
+                # for indexStr in allIndexStrs:
+                #     if search_txt in indexStr:
+                #         foundIndexSubStrBool = True
+                #         break
+                
+                # if foundIndexSubStrBool:
+                #     cmPanel.setDisabled(False)
+                # else:
+                #     cmPanel.setDisabled(True)
+            pass
+        # Force re-layout manually
+        self.containerWidget.layout().doLayout(self.containerWidget.contentsRect(), testOnly=False)
+        self.containerWidget.show()
+        # self.containerWidget.layout().activate()
+        # self.containerWidget.update()
 
     def outputThreads(self):
         "Tracking how long it takes for panel to load in callback"
@@ -780,6 +844,8 @@ class ReadableLibrary(QScrollArea):
             self.debugTimer.stop()
             self.loadedPanels.emit()
             # self.logger.info(f"Library thread completed is {self.threadList}")
+
+    #========================================================
 
     def showDetailsPane(self, readable):
         "Show details pane and update properties"
@@ -819,7 +885,7 @@ class DetailsPane(QScrollArea):
         self.locked:bool = True             # locked editing
         self.dirtyFlags:Set = set()         # ref to dirty values
         self.logger:logging.Logger = logging.getLogger("DetailsPane")
-        self.gblSuggestWdg:IndexSuggestionWidget = gblSuggestWidget
+        self.gblSuggestWdg:SuggestionWidget = gblSuggestWidget
 
         # Internal Widgets and styling
         self.containerWidget = QWidget()

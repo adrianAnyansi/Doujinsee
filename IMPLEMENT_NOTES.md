@@ -8,38 +8,69 @@ Contains code stuff and class explanations, will remove most of these as I write
 More descriptive text for stuff that doesnt fit well in checklists or need to be explained
 
 ## Terms
-Comic: list of pictures that make up a single comic  
+
+### Comic Reading
 Page:  Single image/gif. (Pamphlet? page is a bad name)  
+Readable: Comprising of comic/volume, a collection of readable objects.
+          Usually has a details object with user defined info
+ComicFile: File on disk where pages are stored
+Comic: list of pictures that make up a single comic  
 Volume: list of comics that make up a volume  (collection?)
 
-Library:  List of comics within a folder* or the whole database
+### Organization
+Library:  List of comics in the whole database
 Shelf:    List of comics defined either by the user or a search function.
-Panel:    Viewable Tile with comic/volume details in a shelf/library
+ComicPanel:    Viewable Tile with comic/volume details within a shelf/library
 
-Index:  Searchable & indexed property on a readable object
+### Databasing
+Index:  Searchable & indexed property on a readable object. See ##Index
+IndexFlag: A unique flag that identifies an IndexTerm as part of an Index
+IndexTerm: A Single term within a index.
+IndexSet: This wraps a set-like property around IndexTerms
+
+### File-System
+
+ComicFile: File on disk where pages are stored
+RootDatabase: The 1st source of truth for Doujinsee. See #File/Comic/Database structure 
+DirDatabase: 2nd source of truth.
+ReadableDir: Directories to search for new comicFiles
+
+
 
 # Search
 
+Generic Search
+-----
+If no comparison operator is found, this is treated as a generic search. The search function will check if the searchStr is a substring of the title, artist, group or tag of the current Shelf.
+
+Because there are 2 valid search edge cases:
+  - Case 1: I type something in a title which is also a tag: like boob. Honestly this case is so small I can't even find another option.
+
+  - Case 2: I want to type a title/tag/artist but I don't want to double click and pick which one. In that case, without the title:<query> format, it should just search everything. 
+  Here's the thing: writing that search is basically the generic search lol. I deliberately made a compressed search syntax for the quick prop search case.
+
+## SearchExpression Description
 A realtime search is available for any library/list by searching all values of the comic/volume in the current library/shelf.
-By typing a string that is dynamically parsed, the visible comics in the list will be reduced. The same syntax for searching is also used for creating auto-shelves.
+By typing a string that is dynamically parsed, the visible comics in the list will be reduced. The same syntax for searching is also used for creating Auto-Shelves.
+A use of the search syntax is called a SearchExp
 
 Here's the syntax for search. Note evaluation is left to right.
 
 ## Syntax
 This is a single searchExpression
 `<obj>.<prop> <comparison> <value>` 
-- <obj>         type of object
-- <prop>        is some property of a comic/volume/page.
-- <comparison>  is a typical comparison operator
+- <obj>         type of object (readable, comic, etc)
+- <prop>        is some property of a comic/volume/page. (title, tags, etc)
+- <comparison>  is a typical comparison operator (>, <, ==, etc)
 - <value>       is a value when valid, keeps the comic in the search bar. 
 
 ### Operator
 `<searchExp> <operator> <searchExp>`
 - <operator>    an logical operator that combines expressions
 
-### Edge cases
+### SearchExp Cases
 > `<prop> <comparison> <value>` or `.<prop> <comparison> <value>`
-Valid, the default object becomes all objects in library/shelf
+Valid, the default object becomes all objects in library/shelf matching the query
 
 > `<prop> <operator> ...` or `<prop> <comparison> <operator> ...`
 Invalid, but all text before the operator is considered a prop if a comparison cannot be found.
@@ -71,10 +102,9 @@ Invalid but the operator is treated as operator TRUE operator
 - `~`: approximately equals (string). For integers this is +- (10%+5) 
 - `>`/`<`/`>=`/`<=`: typical int comparisons (date/int) only
 
-### Logical statements
+### Logical statements (operators)
 - `&`/`^` : and/or to join multiple statements 
 NOTE: Not doing unary NOT, cause its annoying and I'm tired of expanding my class
-There's 
 
 
 ## SearchParser Notes
@@ -84,6 +114,7 @@ Each is tagged valid if the filter should use or ignore it.
 
 Parser also returns a type hint for colouring/marking searchExp locations.
 It only stores valid attributes/properties, so a searchExp with only a prop will have 1 type-hint and not 1+3 empty ones.
+
 
 
 ## Fuzzy Match
@@ -112,7 +143,7 @@ Then it combines the possible word matches and picks the highest score that has 
 Currently on my machine it takes around 0.030s for ~20 titles with 4 queries. Dunno if its better than the recursive JS one but its great so far.
 
 
-Optimizations
+Optimizations thoughts
 ---- 
 - Binary representation: Treating the matchStrs as binary should speed up a lot. Recursive updates become int-copy+addition instead of list duplication, overlap becomes a single bitwise-and, I expect maybe 30-40% increase. But need to write a class to handle all that.
 
@@ -127,7 +158,8 @@ Optimizations
 
 - Might change the limit ranges to not include center
 
-
+Optimization Notes
+----
 02/10/22
 Notes: Gains can be made from 
 from 0.222 fuzzyWordRestricted
@@ -165,14 +197,22 @@ With a prelim linearMerge and the frozenset handling the perfect overlap situati
 I think linearMerge works pretty well as far as I can tell. Its gotten to complex to simply keep in my head anymore. The alphabet case is very fast (mostly cause of no overlap and an early out). But using a high comb & 1 overlap can cause a huge number of combinations and cache checks. This can be negated by only comparing words that have similar letters. HOWEVER I'm chasing this way too much. Going back to the index stuff.
 
 
-## Index
-An index is basically a unique case-insensitive string that describes a comic/volume in some way. 
-Currently this is artist/tag/groups. Its gets complicated after this.
 
-When an index is added, it gets added to the fullIndexDict for lookup via addIndexTerm.
-When a readable index is updated, #
-  1) the indexes get added to the right indexBook (working name) so there's a set of X index
-  2) the indexToReadable(working name) gets updated
+
+
+# Index/IndexTerm
+An index is basically a unique case-insensitive string that describes a comic/volume in some way. Its intent to make it easy to add descriptive strings to Readables, and easy to search them when required.
+
+Currently only artist/tag/groups are indexed. Each has a corresponding flag to identify it.
+
+## Create/Validate Index
+Index == Index when `indexFlag+str.lower()` equal, meaning that the case_sensitive string can desync from each other. This means an index must be validated by confirming its either 1) not in the fullIndexDict 2) the same as the fullIndexDict. Only validated indexes should be used.
+
+## Add Readable to DB
+Once the index has been validated, a Readable can be added to the central database. 
+1) Each index gets validated
+2) The index gets added to a MasterIndexSet, which contains the indexes used so far from that tag.
+3) The IndexAppendix (Index -> Readable) has the readable added to it.
 
 
 ### Notes to get deleted
@@ -207,19 +247,10 @@ So index must be
   }
 ```
 
-FLOW-ADD
-ComicReadable gets added
-Indexes are generated/retrieved on the ComicReadable
-When ComicReadable is added to library, indexes are updated
 
-FLOW-MODIFY
-ComicReadable indexes get saved to buffer before edit lock is removed
-When modify complete, 
-  - calc the diff
-  - remove indexes and handle
-  - retrieve new indexes
+# TextEdit & Index input
 
-### IndexSet & Text Input
+## IndexSet & Text Input
 This is basically one of the really big things I need to get right, easy manipulation of tags and artists.
 
 Im going to treat the index like a link/slack/discord name that cannot be edited. If I need to spell-check an index, its best to do it in the Index Editor and just replace the one in the details pane.
@@ -228,22 +259,12 @@ During input, the commas are not included in the highlight.
 Comma, ENTER & TAB are used to trigger logic to add the current word to an indexList and retrigger highlighting. Letters not in the indexList are disgarded.
 
 Here's how Im planning the hierarchy.
-Textbox controls most of the stuff. Links to SuggestWidget.
-Somehow pass the suggestWidget to the 
+Textbox talks to SuggestWidget in a defined way that allows for TAB & search out of the box.
 
-#### Read-Only Text
-Figured out a way to do read-only text.
+### Read-Only Text
+CustomTextEdit now supports a read-only-text function, which locks text & the cursor around that text. The code speaks for itself but there's a lot of things to make it act like Discord names, but currently lacks mouse-support.
 
-Input Text needs to be able to handle this read-only text
-
-imagine text = AB and AB is read-only
-obj = 0, AB -> 0, 0+2
-cursor can be at 0, 2 but not between at 1
-
-for A , 0,1
-cursor can be at 0,1
-
-### IndexSuggestion
+## IndexSuggestion
 
 Suggestion box for getting index/string values into text boxes. Goals:
 
@@ -251,47 +272,11 @@ Suggestion box for getting index/string values into text boxes. Goals:
 2) generic: Works for any string/index needed to be added to anything accepting those.
 3) flexible: Easy to setup, easy to integrate with other widgets/signals. Logic should allow for mouse/key input for selection and work the same for anything.
 
-Currently I'm considering: suggestion always works with STRINGS. An index is just a object with a string & I need to filter a string anyway. So I think the parent should control whats sent (strings) and then the data is just the index of the original list. So if the parent wants to do special processing before insertion, it can do that. If it has multiple objects with the same string, thats the parent's problem.
+Still being tweaked but currently:
+It only works with strings. When activated, it signals both the string selected & the index selected. The parent of the suggestionWidget/textBox is in charge of sending the strings and managing the optionList sent.
 
-Well if I want to colour stuff in ISW based on that, I don't want to push logic that into ISW. (not to mention hard-coding that). I kinda want to get to the problem and solve it then, I don't know my use-cases yet to generalize. 
-Actually yeah I want indexes to have a different background. Not doing that now though.
-
-So yeah with indexes, I can differeniate strings with colours, but I can 
-
-
-
-
-So it can work like this:
-Textbox -> 
-  - filterUpdate signal - update list of options based on the new text & ordered optionList
-  - optionMove signal - key inputs to scroll the option list.
-  - select signal - key input to choose the input
-
-So with this, the filter update option needs to have variables stored in the textbox. 
-So Im thinking of making a fuzzyCompiler option to keep track of the 
-ltLocation objs & wordBreak obj later
-and maybe the letter transverse cache obj too
-
-
-ISW ->
-  - selected - send signal to textbox to add text/etc (so the connect must be used only when the textbox is focused)
-Hm I kinda cant think of anything else, most likely I'd fiddle with some focus stuff
-
-### Search Types
-
-- General Search: This contains the artist, title & tag indexes combined. However when the text is entered, should it care which index?
-
-  Ok artist doesn't matter. There's near zero overlap
-  - Case 1: I type something in a title which is also a tag: like boob. Honestly this case is so small I can't even find another option.
-  - Case 2: I want to type a title/tag/artist but I don't want to double click and pick which one. In that case, without the title:<query> format, it should just search everything. 
-  Here's the thing: writing that search is basically the searchbox lol. I deliberately made a compressed search syntax for this reason. So... general is all indexes, searchbox can do what it wants.
-
-  Finally I can do general as long as search is not a valid searchExp, so I can literally put everything into 1 class. So yeah, :clap:
-
-- Searchbox: This is the shelf format, full syntax SQL stuff. Suggestions should be based on the specific property during the value part.
-
-
-
+Also supports a colorList for background/foreground colours.
+Also supports a filter that sorts/filters the string contents based on FuzzyMatch results.
 
 
 # Features 

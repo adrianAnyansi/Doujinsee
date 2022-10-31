@@ -10,19 +10,18 @@ from PyQt6.QtGui import *
 #             QTimer
 from PyQt6.QtCore import *
 
-import sys, time, logging
+import sys, time, logging, os
 
 from random import randint
 from datetime import datetime
 from queue import Empty, Queue
-from os import scandir, DirEntry
 from typing import List, Set, Tuple
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
 
 from dds_utils import File_Formats, getFileExtension, parseDoujinshiFileName, AppTiming
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary
-from ui.UIWidgets import IndexSearchWidget, IndexSuggestionWidget, QCustomTextEdit
+from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from data.DatabaseModules import ComicFile, Readable, DB_Manager, GetComicObject, Comic
 from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileCreator, ComicFileImageLoader, QR_LoadRootDatabase
 
@@ -100,7 +99,7 @@ class MainWindow(QMainWindow):
             self.superISW.showAt(mouse_pos)
             
         
-        self.superISW = IndexSuggestionWidget(parent=self)
+        self.superISW = SuggestionWidget(parent=self)
         self.superISW.hide()
 
 
@@ -124,21 +123,33 @@ class MainWindow(QMainWindow):
         # Generate tab for widget testing
         self.widgetBidget = QWidget()
         self.widgetBidget.setStyleSheet("background-color: lightblue")
-        self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Thingy')
+        self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
         
         # self.widgetBidget.setLayout()
         qwidget = QLabel('Hi', parent=self.widgetBidget)
-        self.testSearchWidget = IndexSearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, DB=self.DB_Manager)
+        qwidget.move(10, 0)
+
+        qlabelShadow = QLabel("Text", parent=self.widgetBidget)
+        qlabelShadow.move(100, 0)
+        qlabelShadow.setStyleSheet("border : 2px solid red; color: red; background: transparent")
+        textShadow = QGraphicsDropShadowEffect(qlabelShadow)
+        textShadow.setBlurRadius(1)
+        textShadow.setOffset(10,10)
+        textShadow.setColor(QColor("black"))
+        qlabelShadow.setGraphicsEffect(textShadow)
+
+        self.testSearchWidget = SearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, 
+            optionList=list('ABCSDFASDFDFSGO;FGL;JKHD'))
         self.testSearchWidget.move(0,30)
 
         self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
         self.testCustomTextEdit.setStyleSheet("""
         background-color: black; color: snow""")
         self.testCustomTextEdit.setText('This is not a drill!!!')
-        self.testCustomTextEdit.setReadOnlyText("drill")
+        self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
         self.testCustomTextEdit.move(0,100)
         # self.testSearchWidget.setTitleArtistOptList()
-        self.isw = IndexSuggestionWidget(parent=self.widgetBidget)
+        self.isw = SuggestionWidget(parent=self.widgetBidget)
         self.isw.move(0, 260)
         
 
@@ -223,9 +234,15 @@ class MainWindow(QMainWindow):
         self.timing.startWatch("comic_thumbnail_scheduler")
         self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
         self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
+        
+        # comicPanel:ComicPanel
+        # for comicPanel in self.librarySAWidget.panelList:
+        #     if "no nut" not in comicPanel.readable.details.title.lower():
+        #         comicPanel.hide()
 
         self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
-        self.testSearchWidget.setTitleArtistOptList()
+        # self.testSearchWidget.setTitleArtistOptList()
+        self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in DB_Manager.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
 
         self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
@@ -467,6 +484,7 @@ if __name__ == "__main__":
     qInstallMessageHandler(qtMessageHandler)
     # https://stackoverflow.com/questions/71458968/pyqt6-how-to-set-allocation-limit-in-qimagereader
     # workaround for QImageReader limit
+    os.environ['QT_IMAGEIO_MAXALLOC'] = "150"
     # QImageReader.setAllocationLimit(0)
     # qInfo('important text')
 

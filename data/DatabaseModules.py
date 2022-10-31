@@ -1,6 +1,5 @@
 # Database Modules (data)
 from io import BufferedWriter
-from operator import index
 from os import listdir, scandir, getcwd, environ
 
 # import sys

@@ -4,6 +4,7 @@ from PyQt6.QtCore import *
 from PyQt6.QtWidgets import QLayout, QWidget, QLayoutItem, QStyle, QSizePolicy
 from PyQt6.QtGui import *
 from typing import Dict, Tuple, Set, List
+import logging
 
 class FlowLayout(QLayout):
     "Flow layout with dynamic positioning"
@@ -14,7 +15,10 @@ class FlowLayout(QLayout):
         
         super().__init__(parent)
         
+        self.logger = logging.getLogger("FlowLayout")
         self.setContentsMargins(*[margin]*4)
+        self.layoutCache = {}
+        self.currGeometry = QRect(-1,-1,-1,-1)
         
         self.itemList:List[QLayoutItem] = []
         self.m_hSpace:int = hSpacing
@@ -66,19 +70,35 @@ class FlowLayout(QLayout):
         return Qt.Orientation() # NOTE: I dunno what to return
 
     def hasHeightForWidth(self) -> bool:
-        return True
+        """
+        Returns true if this layout's preferred height depends on its width; 
+        otherwise returns false. - QT Docs """
+        return False
 
     def heightForWidth(self, width: int) -> int:
         """
         Widgets whose height depends on width get passed to doLayout
         doLayout uses the arg for the layout rect-> bounds which the items are laid out
+        TODO: Caching is highly recommended
         """
+        # tupleList = tuple(self.itemList)
+        # if self.layoutCache.get(tupleList):
+        #     return self.layoutCache.get(tupleList)
+        # else:
+        #     height:int = self.doLayout(QRect(0, 0, width, 0), testOnly=True)
+        #     self.layoutCache[tupleList] = height
+        self.logger.debug(f"Height for width called {width}")
         height:int = self.doLayout(QRect(0, 0, width, 0), testOnly=True)
+        
         return height
 
     def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)
+        # if self.currGeometry != rect:
+        # self.logger.debug(f"Set geometry calling doLayout {rect.getRect()}")
+        # self.logger.info(f"Current list is {[e.widget().isVisible() for e in self.itemList]}")
         self.doLayout(rect, False)
+            # self.currGeometry = rect
 
     def sizeHint(self) -> QSize:
         return self.minimumSize()
@@ -96,6 +116,8 @@ class FlowLayout(QLayout):
 
     def doLayout(self, rect:QRect, testOnly:bool) -> int:
         "Sets the spacing and geometry of each item based available space"
+
+        # self.logger.info(f"Do Layout ran {rect}")
         
         left, top, right, bottom = self.getContentsMargins()
         effectiveRect:QRect = rect.adjusted(+left, +top, -right, -bottom)
@@ -104,10 +126,15 @@ class FlowLayout(QLayout):
         lineHeight:int = 0
 
         LABEL_SZ_POLICY = QSizePolicy.ControlType.Label
+        invisValues = 0
 
         for item in self.itemList:
             wid:QWidget = item.widget()
-            # NOTE: Why am I calculating this every item
+            if not wid.isEnabled():
+                wid.setGeometry(0, 0, 0, 0)
+                invisValues += 1
+                continue
+
             spaceX:int = self.horizontalSpacing()
             if spaceX == -1:
                 spaceX = wid.style().layoutSpacing(
@@ -129,6 +156,8 @@ class FlowLayout(QLayout):
             
             x = nextX
             lineHeight = max(lineHeight, item.sizeHint().height())
+
+        # self.logger.info(f'Invis is {invisValues}')
         
         return y + lineHeight - rect.y() + bottom
 

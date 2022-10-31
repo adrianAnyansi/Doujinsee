@@ -83,7 +83,7 @@ class TransparentScrollBar(QScrollBar):
             self.hoverFade.setDirection(QAbstractAnimation.Direction.Backward)
             self.hoverFade.start()
 
-class IndexSuggestionWidget(QListWidget):
+class SuggestionWidget(QListWidget):
     """
     This widget is a pop-up that appears below/above search/indexEditor with a list of possible suggestions
     Many of its utilities are implmented by QCustomTextEdit so refer to that, its only basic utility here
@@ -128,7 +128,7 @@ class IndexSuggestionWidget(QListWidget):
             
             # adding optional widget fixes background issues
             if index.row() % 2 == 1:
-                optionViewItem.backgroundBrush = QBrush(QColor(IndexSuggestionWidget.bgAlternateColour))
+                optionViewItem.backgroundBrush = QBrush(QColor(SuggestionWidget.bgAlternateColour))
             style.drawControl(QStyle.ControlElement.CE_ItemViewItem, optionViewItem, painter, optionViewItem.widget)
 
             ctx = QAbstractTextDocumentLayout.PaintContext()
@@ -179,24 +179,24 @@ class IndexSuggestionWidget(QListWidget):
     def __init__(self, parent: Optional['QWidget'] = None, optionList:List[Any]=[]) -> None:
         super().__init__(parent)
 
-        delegate = IndexSuggestionWidget.HTMLDelegate(self)
+        delegate = SuggestionWidget.HTMLDelegate(self)
         self.setItemDelegate(delegate)
 
         # QListWidget doesn't support alternate, so do check during item-delegate paint
         self.setStyleSheet(f"""
             QListView {{
-                background:{IndexSuggestionWidget.bgColour}; 
+                background:{SuggestionWidget.bgColour}; 
                 alternate-background-color: yellow;
-                color: {IndexSuggestionWidget.fontColour};
+                color: {SuggestionWidget.fontColour};
                 font-weight: 800;
             }}
             
             QListView::item:selected {{ 
-                background-color: {IndexSuggestionWidget.bgHighlightColour}; 
+                background-color: {SuggestionWidget.bgHighlightColour}; 
                 color: yellow;
             }}
             QListView::item:hover {{
-                background-color: "{IndexSuggestionWidget.bgHoverColour}";
+                background-color: "{SuggestionWidget.bgHoverColour}";
             }}
             """)
         
@@ -244,9 +244,9 @@ class IndexSuggestionWidget(QListWidget):
                 #     # item.setData(IndexSuggestionWidget.OPT_FG_COLOUR, optionList[idx][2])
                 # else:
                 item.setText(str(optionList[idx]))
-                item.setData(IndexSuggestionWidget.OPT_IDX_ROLE, idx) # NOTE: User role for data value
+                item.setData(SuggestionWidget.OPT_IDX_ROLE, idx) # NOTE: User role for data value
                 
-                item.setData(IndexSuggestionWidget.OPT_BG_ROLE, colorList[idx][0] if colorList else None)
+                item.setData(SuggestionWidget.OPT_BG_ROLE, colorList[idx][0] if colorList else None)
                 # item.setData(IndexSuggestionWidget.OPT_STRING_ROLE, optionList[idx]) # NOTE: User role for data value
                 # NOTE: I'm not super sure how to use this but working on it
                 self.item(idx).setHidden(False)
@@ -285,10 +285,10 @@ class IndexSuggestionWidget(QListWidget):
 
         itemWidget = self.item(newIdx)
         backgroundStyle = None
-        if itemWidget.data(IndexSuggestionWidget.OPT_BG_ROLE):
-            backgroundStyle = f"background:{itemWidget.data(IndexSuggestionWidget.OPT_BG_ROLE)}"
+        if itemWidget.data(SuggestionWidget.OPT_BG_ROLE):
+            backgroundStyle = f"background:{itemWidget.data(SuggestionWidget.OPT_BG_ROLE)}"
         
-        startSpan = f'<span style="color:{IndexSuggestionWidget.highlightTextColour}; font-weight:800;">'
+        startSpan = f'<span style="color:{SuggestionWidget.highlightTextColour}; font-weight:800;">'
         endSpan = '</span>'
         htmlArr = []
 
@@ -313,7 +313,7 @@ class IndexSuggestionWidget(QListWidget):
             htmlArr = [f'<span style="{backgroundStyle}">'] + htmlArr + [endSpan]
         # self.insertItem(newIdx, item)
         itemWidget.setText(''.join(htmlArr))
-        itemWidget.setData(IndexSuggestionWidget.OPT_IDX_ROLE, oldIdx)
+        itemWidget.setData(SuggestionWidget.OPT_IDX_ROLE, oldIdx)
         # itemWidget.setData(Qt.ItemDataRole.UserRole+1, ltMatchTuple)
 
     def showAt(self, best_global_pos:QPoint, verticalOffset:int=0):
@@ -361,15 +361,15 @@ class IndexSuggestionWidget(QListWidget):
 
     def handleItemSelection(self, item:QListWidgetItem) -> None:
         "Triggered on item selection"        
-        self.listObjSelected.emit(item.text(), item.data(IndexSuggestionWidget.OPT_IDX_ROLE))
+        self.listObjSelected.emit(item.text(), item.data(SuggestionWidget.OPT_IDX_ROLE))
 
     def handleItemIdxSelection(self, item_idx:int) -> None:
         item:QListWidgetItem = self.item(item_idx)
-        self.listObjSelected.emit(item.text(), item.data(IndexSuggestionWidget.OPT_IDX_ROLE))
+        self.listObjSelected.emit(item.text(), item.data(SuggestionWidget.OPT_IDX_ROLE))
 
     def handleItemModelIdxSelection(self, item_model_idx:QModelIndex) -> None:
         item:QListWidgetItem = self.itemFromIndex(item_model_idx)
-        self.listObjSelected.emit(item.text(), item.data(IndexSuggestionWidget.OPT_IDX_ROLE))
+        self.listObjSelected.emit(item.text(), item.data(SuggestionWidget.OPT_IDX_ROLE))
 
     def moveSelected(self, down_direction:bool) -> None:
         "Helper function to change selected item by other objects"
@@ -384,7 +384,7 @@ class IndexSuggestionWidget(QListWidget):
 
 
 
-class IndexSearchWidget(QWidget):
+class SearchWidget(QWidget):
     """
     The search widget for searching readables in a library, shelf or etc.
     It mimics the Ctrl+F finder of visual studio code.
@@ -396,113 +396,151 @@ class IndexSearchWidget(QWidget):
     valueFmt:QTextCharFormat = None
     operatorFmt:QTextCharFormat = None
 
-    suggestionSignal = pyqtSignal(str) # Set suggestion string 
+    # suggestionSignal = pyqtSignal(str) # Set suggestion string 
+    closeSearchWidgetSgl = pyqtSignal()
+    searchTextChangedSgl = pyqtSignal(str)
+    searchExpChangedSgl = pyqtSignal(list)
 
     def setCharFormats(logger:logging.Logger):
         "Set class formats"
-        IndexSearchWidget.propFmt = QTextCharFormat()
-        IndexSearchWidget.propFmt.setForeground(QBrush(QColor('orange')))
+        SearchWidget.propFmt = QTextCharFormat()
+        SearchWidget.propFmt.setForeground(QBrush(QColor('orange')))
 
-        IndexSearchWidget.objFmt = QTextCharFormat()
-        IndexSearchWidget.objFmt.setForeground(QBrush(QColor('darkorange')))
+        SearchWidget.objFmt = QTextCharFormat()
+        SearchWidget.objFmt.setForeground(QBrush(QColor('darkorange')))
         
-        IndexSearchWidget.compareFmt = QTextCharFormat()
-        IndexSearchWidget.compareFmt.setForeground(QBrush(QColor('lightblue')))
+        SearchWidget.compareFmt = QTextCharFormat()
+        SearchWidget.compareFmt.setForeground(QBrush(QColor('lightblue')))
 
-        IndexSearchWidget.valueFmt = QTextCharFormat()
-        IndexSearchWidget.valueFmt.setForeground(QBrush(QColor('teal')))
+        SearchWidget.valueFmt = QTextCharFormat()
+        SearchWidget.valueFmt.setForeground(QBrush(QColor('teal')))
 
-        IndexSearchWidget.operatorFmt = QTextCharFormat()
-        IndexSearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
+        SearchWidget.operatorFmt = QTextCharFormat()
+        SearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
 
         logger.info("Set char formats for syntax")
 
-    def __init__(self, parent:Optional[QWidget]=None, suggestWidget:IndexSuggestionWidget=None, 
-            DB:DB_Manager=None, optionList:List[Any]=None):
+    def __init__(self, parent:Optional[QWidget]=None, suggestWidget:SuggestionWidget=None, 
+            optionList:List[Any]=[]):
         # Create and set search bar
         super().__init__(parent=parent)
-        self.logger = logging.getLogger('IndexSearchWidget')
-        IndexSearchWidget.setCharFormats(self.logger)
-        self.setLayout(QVBoxLayout())
-        self.setStyleSheet('color: snow; background-color: rgba(20,20,20,70%); font-weight: 800; white-space: pre')
-
-        self.searchTextEdit = QTextEdit()
-        self.searchTextEdit.setPlaceholderText("Search...")
-        self.searchTextEdit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
-        self.searchTextEdit.setCursorWidth(2)
-        self.searchTextEdit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        height = self.searchTextEdit.fontMetrics().boundingRect('Generic Text').height()
+        self.logger = logging.getLogger('SearchWidget')
+        SearchWidget.setCharFormats(self.logger)
         
-        self.searchTextEdit.setFixedHeight(self.searchTextEdit.document().size().height()+3)
+        self.setLayout(QHBoxLayout())
+        self.setStyleSheet('''
+            QWidget {
+                border: 2px solid black;
+                background: red;
+                }
+            ''')
+
+        self.searchTextEdit = QCustomTextEdit(singleLine=True)
+        # self.searchTextEdit = QTextEdit()
+        # self.searchTextEdit.setPlaceholderText("Search...")
+        # self.searchTextEdit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        # self.searchTextEdit.setCursorWidth(2)
+        # self.searchTextEdit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # height = self.searchTextEdit.fontMetrics().boundingRect('Generic Text').height()
+        
+        # self.searchTextEdit.setFixedHeight(self.searchTextEdit.document().size().height()+3)
         # self.searchTextEdit.setMaximumHeight(30) # Use FontMetrics class for font sizes if necessary
         # TODO: Add X button and other options
+        self.closeBtn = QPushButton('X')
+        self.closeBtn.clicked.connect(lambda x: self.closeSearchWidgetSgl.emit())
+        escapeAction =  QAction()
+        escapeAction.setShortcut(QKeySequence.StandardKey.Cancel)
+        self.closeBtn.addAction(escapeAction)
+        self.closeBtn.setStyleSheet('background-color: red')
         
         self.layout().addWidget(self.searchTextEdit)
+        self.layout().addWidget(self.closeBtn)
         self.setFixedWidth(250)
         self.move(self.width()-self.width(), 0) # move this on resize
         
         self.searchTextEdit.setStyleSheet('color: lightgray; background-color: rgba(70,20,20,70%)')
-        self.searchTextEdit.textChanged.connect(self.handleSearchTextStrChange)
-        self.searchTextEdit.cursorPositionChanged.connect(self.handleCursorPosChange)
-        self.searchTextEdit.superKeyPressEvent = self.searchTextEdit.keyPressEvent
-        self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
+        
+        self.searchTextEdit.textChanged.connect(self.handleSearchTextChange)
+        # self.searchTextEdit.cursorPositionChanged.connect(self.handleCursorPosChange)
+        # self.searchTextEdit.superKeyPressEvent = self.searchTextEdit.keyPressEvent
+        # self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
 
-        self.searchTextEdit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.searchTextEdit.focusInEvent = self.focusWidgetEvent
-        self.searchTextEdit.focusOutEvent = self.blurWidgetEvent
+        # self.searchTextEdit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        # self.searchTextEdit.focusInEvent = self.focusWidgetEvent
+        # self.searchTextEdit.focusOutEvent = self.blurWidgetEvent
 
         self.type = None
         # TODO: This will be an enum so I can say i.e
         # Artist index, Title index, etc
 
-        # NOTE: For some reason, suggestWidget evals to false. Not sure why but gotta test it cause
-        self.suggestWidget:IndexSuggestionWidget = suggestWidget
-        self.suggestWidgetConnection = None
-        self.logger.info(f"suggestwidget = {bool(self.suggestWidget)}; parent = {bool(self.searchTextEdit)}")
-        self.DB_ref = DB
-        self.optionList = optionList
+        # self.suggestWidget:IndexSuggestionWidget = suggestWidget
+        # self.suggestWidgetConnection = None
+        # self.logger.info(f"suggestwidget = {bool(self.suggestWidget)}; parent = {bool(self.searchTextEdit)}")
+        # self.DB_ref = DB
+        self.optObjList = optionList
+        self.searchTextEdit.setSuggestWidget(suggestWidget, optionList)
         
         # self.suggestionSignal.connect(self.suggestWidget.filterOptionList)
 
-    def setTitleArtistOptList(self):
-        "Temp function. Setting the list"
+    # def setTitleArtistOptList(self):
+    #     "Temp function. Setting the list"
 
-        self.optionList = list(indexTerm.true_str for indexTerm in self.DB_ref.fullIndexDict.keys()) + list(self.DB_ref.bookByTitle.keys())        
-        self.suggestWidget.updateOptList(self.optionList)
+    #     self.optObjList = list(indexTerm.true_str for indexTerm in self.DB_ref.fullIndexDict.keys()) + list(self.DB_ref.bookByTitle.keys())        
+    #     self.suggestWidget.updateOptList(self.optObjList)
 
-    def focusWidgetEvent(self, focusEvent:QFocusEvent):
-        "Focus in via mouse. Refresh & take control the suggestion box"
+    # def focusWidgetEvent(self, focusEvent:QFocusEvent):
+    #     "Focus in via mouse. Refresh & take control the suggestion box"
 
-        self.logger.info(f"Focus on search widget")
+    #     self.logger.info(f"Focus on search widget")
 
-        if self.suggestWidget != None:
-            self.suggestWidget.hide() # take control of the suggestionWidget
-            # indexList = list(indexTerm.true_str for indexTerm in self.DB_ref.fullIndexDict.keys()) + list(self.DB_ref.bookByTitle.keys())
-            self.suggestWidget.updateOptList(self.optionList)
+    #     if self.suggestWidget != None:
+    #         self.suggestWidget.hide() # take control of the suggestionWidget
+    #         # indexList = list(indexTerm.true_str for indexTerm in self.DB_ref.fullIndexDict.keys()) + list(self.DB_ref.bookByTitle.keys())
+    #         self.suggestWidget.updateOptList(self.optObjList)
 
-    def blurWidgetEvent(self, focusEvent:QFocusEvent):
-        "Blur widget, release suggestion box"
+    # def blurWidgetEvent(self, focusEvent:QFocusEvent):
+    #     "Blur widget, release suggestion box"
 
-        self.logger.info(f"Blur search widget") 
+    #     self.logger.info(f"Blur search widget") 
 
-        if self.suggestWidget != None and self.suggestWidget.isVisible():
-            # return
-            self.suggestWidget.hide()
-            if self.suggestWidgetConnection:
-                self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConnection)
-                self.suggestWidgetConnection = None
+    #     if self.suggestWidget != None and self.suggestWidget.isVisible():
+    #         # return
+    #         self.suggestWidget.hide()
+    #         if self.suggestWidgetConnection:
+    #             self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConnection)
+    #             self.suggestWidgetConnection = None
+
+    def setSugtOptList(self, optObjList:List[Any]):
+        """
+        Set optionlist for suggestion widget
+        Generates colorList if Indexes are used
+        """
+
+        self.searchTextEdit.setOptOBJList(optObjList)
+        self.optObjList:List[Any] = optObjList
+        
+        # # NOTE: disable suggestWidget focus/blur if not optionList 
+        # if optObjList and isinstance(optObjList[0], IndexTerm):
+        #     self.searchTextEdit.colorList = [(IndexTagColor.calcColor(indexTerm).name(), None) for indexTerm in optObjList]
+        # else:
+        #     self.searchTextEdit.colorList = None
+
+        # self.searchTextEdit.optionList = [str(opt) for opt in optObjList]
 
     def addSuggestText(self, suggestText:str, item_idx:int):
         "Callback when text is selected from Suggestion Widget"
 
         self.logger.info(f"Got string {suggestText} from suggestWidget")
-        if self.suggestWidgetConnection:
-            self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConnection)
-            self.suggestWidgetConnection = None
+        
+        # if self.suggestWidgetConnection:
+        #     self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConnection)
+        #     self.suggestWidgetConnection = None
         
         # disconnect, update text
-        self.searchTextEdit.insertPlainText(self.optionList[item_idx]) 
-        self.suggestWidget.hide()
+        self.searchTextEdit.insertPlainText(str(self.optObjList[item_idx])) 
+        # self.searchTextEdit.disconnect()
+        self.searchTextEdit.suggestWidget.hide()
+
 
     def highlightSearchExprs(self, search_string:str):
         "Highlight search string using TextChar to highlight text"
@@ -517,10 +555,10 @@ class IndexSearchWidget(QWidget):
         propFmt.setForeground(QBrush(QColor('orange')))
         hint_pt = 0
         linkFmt = {
-            'obj': IndexSearchWidget.operatorFmt,
-            'prop': IndexSearchWidget.propFmt,
-            'value': IndexSearchWidget.valueFmt,
-            'compareOp': IndexSearchWidget.compareFmt
+            'obj': SearchWidget.operatorFmt,
+            'prop': SearchWidget.propFmt,
+            'value': SearchWidget.valueFmt,
+            'compareOp': SearchWidget.compareFmt
         }
 
         # self.logger.info(f'string text is {search_string}')
@@ -540,7 +578,7 @@ class IndexSearchWidget(QWidget):
                 textHint = textHintArr[hint_pt]
                 currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
                 currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-                currCursor.setCharFormat(IndexSearchWidget.operatorFmt)
+                currCursor.setCharFormat(SearchWidget.operatorFmt)
                 hint_pt += 1
         
         currCursor.setPosition(cursorPos, QTextCursor.MoveMode.MoveAnchor)
@@ -548,7 +586,7 @@ class IndexSearchWidget(QWidget):
         self.searchTextEdit.setTextCursor(currCursor)
         self.searchTextEdit.blockSignals(False)
 
-    def handleSearchTextStrChange(self):
+    def handleSearchTextChange(self):
         """
         Handle text changed: 
         Syntax highlighting of text when changed
@@ -557,73 +595,70 @@ class IndexSearchWidget(QWidget):
         # self.logger.info('text got changed')
 
         # Get pre-cursor locations and etc
-        viewPortCursorPos = self.searchTextEdit.cursorRect().bottomRight()
-        cursorPos = self.searchTextEdit.viewport().mapToGlobal(viewPortCursorPos)
+        # viewPortCursorPos = self.searchTextEdit.cursorRect().bottomRight()
+        # cursorPos = self.searchTextEdit.viewport().mapToGlobal(viewPortCursorPos)
 
+        
         text_str = self.searchTextEdit.toPlainText()
-        if text_str == "":
-            if self.suggestWidget:
-                self.suggestWidget.hide()
+        if text_str == "" and self.searchTextEdit.suggestWidget:
+            self.searchTextChangedSgl.emit(text_str)
+            self.searchTextEdit.suggestWidget.hide()
             return
         
-        # Parse current text
+        # Else parse current text into searchString
         searchArr, textHintArr = parseSearchString(text_str)
         
         # TODO: Finish iterating
         if searchArr and not searchArr[0].compareOp: # If no compare operator
             # General search, if at end of string give suggestion
-            if self.suggestWidget != None:
-                if not self.suggestWidgetConnection:
-                    self.suggestWidgetConnection = self.suggestWidget.listObjSelected.connect(
-                        self.addSuggestText, type=Qt.ConnectionType.UniqueConnection)
+
+            if self.searchTextEdit.suggestWidget and self.searchTextEdit.suggestWidget.optionList:
+                self.searchTextEdit.connectSuggestWidget(self.addSuggestText)
+            # if self.suggestWidget != None:
+            #     if not self.suggestWidgetConnection:
+            #         self.suggestWidgetConnection = self.suggestWidget.listObjSelected.connect(
+            #             self.addSuggestText, type=Qt.ConnectionType.UniqueConnection)
 
                 # indexList = list(indexTerm.true_str for indexTerm in self.DB_ref.fullIndexDict.keys()) + list(self.DB_ref.bookByTitle.keys())
                 # self.suggestWidget.updateOptList(self.optionList) # update list
-                self.suggestWidget.filterOptionList(text_str) # filter list
-                self.suggestWidget.resize(self.suggestWidget.sizeHint())
+                self.searchTextEdit.suggestWidget.filterOptionList(text_str) # filter list
+                self.searchTextEdit.suggestWidget.refreshOptionList()
+                self.searchTextEdit.showSuggestBelowCursor()
                 
-                self.suggestWidget.scrollToTop()
-                self.suggestWidget.setCurrentRow(0)
-                self.suggestWidget.showAt(cursorPos)
+                # self.suggestWidget.scrollToTop()
+                # self.suggestWidget.setCurrentRow(0)
+                # self.suggestWidget.showAt(cursorPos)
+
+            self.searchTextChangedSgl.emit(text_str)
         else:
             # Handle highlighting Search Exp
             self.highlightSearchExprs(text_str)
 
-        self.cursorChangedBool = False # reset
+        # TODO: Emit search signal
+        # self.cursorChangedBool = False # reset
 
-    def handleCursorPosChange(self):
-        """
-        Handle text suggestions and etc when cursor position gets changed
-        NOTE: this happens before textChange
-        """
-        # cursorPosition = self.searchTextEdit.textCursor().position()
-        
-        self.cursorChangedBool = True
-        # Text changed handles the suggestion box & highlighting
+    # def handleSearchKeyPress(self, keyEvent:QKeyEvent):
+    #     "Do any special handling on keys for searching"
 
-
-    def handleSearchKeyPress(self, keyEvent:QKeyEvent):
-        "Do any special handling on keys for searching"
-
-        # self.logger.info(f'key {keyEvent.key()}')
-        if keyEvent.key() == Qt.Key.Key_Return:
-            # TODO: Emit event to do things
-            # self.logger.info('ignoring enter press')
-            pass
-        elif keyEvent.key() == Qt.Key.Key_Tab:
-            if self.suggestWidget:
+    #     # self.logger.info(f'key {keyEvent.key()}')
+    #     if keyEvent.key() == Qt.Key.Key_Return:
+    #         # TODO: Emit event to do things
+    #         # self.logger.info('ignoring enter press')
+    #         pass
+    #     elif keyEvent.key() == Qt.Key.Key_Tab:
+    #         if self.suggestWidget:
                 
-                itemIdxes = self.suggestWidget.selectedIndexes()
-                self.suggestWidget.handleItemModelIdxSelection(itemIdxes[0])
+    #             itemIdxes = self.suggestWidget.selectedIndexes()
+    #             self.suggestWidget.handleItemModelIdxSelection(itemIdxes[0])
 
-        elif keyEvent.key() == Qt.Key.Key_Down:
-            if self.suggestWidget:
-                self.suggestWidget.moveSelected(down_direction=True)
-        elif keyEvent.key() == Qt.Key.Key_Up:
-            if self.suggestWidget:
-                self.suggestWidget.moveSelected(down_direction=False)
-        else:
-            self.searchTextEdit.superKeyPressEvent(keyEvent)
+    #     elif keyEvent.key() == Qt.Key.Key_Down:
+    #         if self.suggestWidget:
+    #             self.suggestWidget.moveSelected(down_direction=True)
+    #     elif keyEvent.key() == Qt.Key.Key_Up:
+    #         if self.suggestWidget:
+    #             self.suggestWidget.moveSelected(down_direction=False)
+    #     else:
+    #         self.searchTextEdit.superKeyPressEvent(keyEvent)
 
 # ====================================================================================
 
@@ -943,7 +978,7 @@ class QCustomTextEdit(QTextEdit):
         "Can be overloaded to perform actions after regular key presses. Must return True if handled"
         pass
 
-    def setSuggestWidget(self, suggestWidget:IndexSuggestionWidget,
+    def setSuggestWidget(self, suggestWidget:SuggestionWidget,
         optList:List[str]=[], colorList:List[Union[str, str]]=None):
         """
         Only set ref to suggestWidget & enable events focus/blur events
@@ -959,6 +994,20 @@ class QCustomTextEdit(QTextEdit):
         
         self.focusInEvent = self.focusTextEdit
         self.focusOutEvent = self.blurTextEdit
+
+    def setOptOBJList(self, optObjList:List[Any]):
+        """
+        Using an Object list (or str) set the optionList
+        Generates colorList if Indexes are used
+        """
+        
+        # NOTE: disable suggestWidget focus/blur if not optionList 
+        if optObjList and isinstance(optObjList[0], IndexTerm):
+            self.colorList = [(IndexTagColor.calcColor(indexTerm).name(), None) for indexTerm in optObjList]
+        else:
+            self.colorList = None
+
+        self.optionList = [str(opt) for opt in optObjList]
 
     def setOptionColorList(self, optList:List[str]=[], colorList:List[Union[str, str]]=None):
         "Set self optionList/colorList for the focus event"
@@ -997,7 +1046,7 @@ class QCustomTextEdit(QTextEdit):
             pass
 
         self.cursorTimer = self.startTimer(QApplication.cursorFlashTime()/2)
-        self.cursorOn = False
+        self.cursorOn = True
         self.timerEvent = lambda x: self.update()
         # TODO: Use a force flag to ensure cursor is drawn after textChanged
         
@@ -1019,6 +1068,10 @@ class QCustomTextEdit(QTextEdit):
         if self.cursorTimer:
             self.killTimer(self.cursorTimer)
             self.cursorTimer = None
+            
+            if self.cursorOn:
+                # self.startTimer(QApplication.cursorFlashTime()/2)
+                self.update()
 
         if self.suggestWidget != None:
             self.logger.debug(f"Custom suggestWidget Blur")
@@ -1044,7 +1097,7 @@ class SettingsProperty(QWidget):
     isValueDiffSgl = pyqtSignal(QWidget, bool)
 
     def __init__(self, title:str, desc:str, value:Any, 
-        type:SettingsType=SettingsType.STRING, suggestWidget:IndexSuggestionWidget=None,
+        type:SettingsType=SettingsType.STRING, suggestWidget:SuggestionWidget=None,
         parent: Optional['QWidget'] = None, 
         flags: Qt.WindowType = Qt.WindowType.Widget) -> None:
         
@@ -1237,7 +1290,7 @@ class SettingsProperty(QWidget):
                 return False
             if self.textBox.suggestWidget.isVisible():
                 itemIdxes = self.textBox.suggestWidget.selectedIndexes()
-                item_idx = self.textBox.suggestWidget.itemFromIndex(itemIdxes[0]).data(IndexSuggestionWidget.OPT_IDX_ROLE)
+                item_idx = self.textBox.suggestWidget.itemFromIndex(itemIdxes[0]).data(SuggestionWidget.OPT_IDX_ROLE)
             
                 if edit_str.lower() == str(self.optObjList[item_idx]).lower():
                     self.addIndexToText(actual_text=edit_str, item_idx=item_idx, new_index_bool=False)

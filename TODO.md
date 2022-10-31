@@ -1,25 +1,28 @@
 # Active thoughts
 
-Now that detail pane is finished, need a new task. QMovie might be next
-Or might do some refactoring?
-Actually its Library layout time >:(
+Library Layout is stable-ish, should clean up ComicPanel now
 
-# Bug list:
-- When index is removed and box is empty, the dirty flag is not reset
-- jpnTitle editing is not supported
-- With Dinner between the Flower & the Pig pg 141.png, is compressed via deflate64 and requires either an external zip lib or a workaround.
-- Mouse click in textedit sends cursor in the wrong position
-- On blur, the cursor does not disappear (Qt cursor not mine)
-- Bug when you resize ComicReader and switch pages, the curr page is not resized
+ComicPanel should have 3 modes
+1) the regular full panel mode
+  - Fixed height but variable width*
+  - Added coloured tags using QPainter, brings up tooltip with tag list
+  - Add Artist tooltip (I don't want artist shown imo)
+  - Im still iffy about the rating so lets ignore that
+  - Move page num on-top of grid
+
+2) Mini mode where a bit of the page is shown
+
+3) List mode where its a table basically showing all stats
+
 
 # TODO List:
 
 - Library Layout
-    Fix Generic Search to quickly parse comics
     Implement keyboard navigation?
     Implement middle-click scroll?
 
 - Widget Tester
+    Fix IndexTagColor so I can give hashes different colours
     Add the index color testing to this for viewing
 
 - ComicPanel
@@ -68,12 +71,19 @@ Actually its Library layout time >:(
 - IndexSearchWidget
     Start using the custom text/suggest widgets here
 
-
-
 - Utils
   Consistent hash required
 
 - Options - Have to track adding comicFiles & etc in scripts tab
+
+# Bug list:
+- When index is removed and box is empty, the dirty flag is not reset
+- jpnTitle editing is not supported
+- With Dinner between the Flower & the Pig pg 141.png, is compressed via deflate64 and requires either an external zip lib or a workaround.
+- Mouse click in textedit sends cursor in the wrong position
+- On blur, the cursor does not disappear (Qt cursor not mine)
+- Bug when you resize ComicReader and switch pages, the curr page is not resized
+- Sometimes when filtering, the library view disappears
 
 ## Current work (This para will get constantly updated)
 
