@@ -812,12 +812,16 @@ class ReadableLibrary(QScrollArea):
         else:
             for cmPanel in self.panelList:
                 readable:Readable = cmPanel.readable
-                if search_txt in readable.details.title.lower():
-                    cmPanel.setDisabled(False)
-                    continue
+                
+
+                searchableStringList = [readable.details.title.lower()]
+                # if search_txt in readable.details.title.lower():
+                #     cmPanel.setDisabled(False)
+                #     continue
                 
                 allIndexStrs = [n.lower() for n in readable.details.artists.strList + readable.details.tags.strList +readable.details.groups.strList]
-                cmPanel.setDisabled(not getFirstTrue(lambda val: search_txt in val, allIndexStrs))
+                allSearchableStrs = searchableStringList + allIndexStrs
+                cmPanel.setDisabled(not getFirstTrue(lambda val: search_txt in val, allSearchableStrs))
 
                 # foundIndexSubStrBool = False
                 # for indexStr in allIndexStrs:

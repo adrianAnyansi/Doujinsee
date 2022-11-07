@@ -11,7 +11,8 @@ from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
 from data.DatabaseModules import DB_Manager, IndexSet, IndexTerm
-from dds_utils import AppTiming, FuzzyMatch, boolDipole, parseSearchString, SearchExp
+from dds_utils import AppTiming, boolDipole, parseSearchString, SearchExp
+from util.FuzzyMatchModule import FuzzyMatch
 
 UIWidgetLogger = logging.getLogger('UIWidget')
 
@@ -264,7 +265,7 @@ class SuggestionWidget(QListWidget):
         # or 2) replace text and data for every item. So unless I hit a perf Im doing 1
         
         self.timing.startWatch('filterOptList')
-        scoredResults:List[FuzzyMatch.FuzzyResult, int] = [(FuzzyMatch.fuzzyMatcherWordRestricted(query_str, target_str), idx)
+        scoredResults:List[FuzzyMatch.FuzzyResult, int] = [(FuzzyMatch.fuzzyMatchWordSet(query_str, target_str), idx)
                 for idx, target_str in enumerate(self.optionList)]
         scoredResults.sort(key=lambda sResult: sResult[0].score, reverse=True)
         self.logger.debug(f"FuzzyMatchSorted {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")

@@ -113,7 +113,7 @@ class IndexSet(object):
 
     def updateStrList(self):
         "Update str list"
-        self.strList = ','.join([it.true_str for it in self.int_indexSet])
+        self.strList = [it.true_str for it in self.int_indexSet]
 
     def toJSON(self):
         return self.int_indexSet

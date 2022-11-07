@@ -14,6 +14,66 @@ ComicPanel should have 3 modes
 
 3) List mode where its a table basically showing all stats
 
+# MVP:
+
+So now that its NNN and I'm gonna slow down on building Doujinsee for a bit. But I think its important to define:
+1) Where will the final library & database be stored?
+2) What is the MVP to begin building the main program?
+
+My primary goal will now be working towards building this MVP.
+For 1) I think the flashdrive is the best spot. I'm probably gonna separate the seeded files from the flashdrive since I don't want to seed from the flashdrive.
+
+Not a huge list honestly. Once this is done, I'll package the program and import my full database to it, so I can see all the errors. Then I'll continue with features but be able to update things as I go.
+
+## Database
+If the DB isnt stable, then it will be difficult to transfer labels after I've done it, although its much faster than ComicRack. So a focus is to have it mostly complete or have it able to recover old versions, which isnt too hard.
+
+- Support editing & importing of all important properties.
+  - This includes: tags, artists, groups, titles which I currently have.
+- The directory* database was for other people, I can do with the root DB.
+- Importing of ComicFile works well, should I make auto-import option?
+- Move the indexing code out of DB_Manager for clarity reasons before it gets messy
+- Options need to be ingested
+- Need to be able to set directories to be monitored within the app.
+- Need to formalize the data files and the thumbnail/data file location
+- Need an updateReadable signal? to refresh certain properties
+
+## Library
+Would like shelves, although it's not necessary for MVP. With the search system, I'll get most of what I want.
+Actually no, I need auto-shelves to sort things with no tags at least.
+
+Would like to group panels by artist/tag but not MVP worthy.
+- Clean up the Comic Panels & scroll speed.
+- Add number of comics/etc to left-sidebar
+- Fix searchExp to work in the searchWidget so I can search
+- Fix tab header styling
+- Allow mouse control close tab
+- Drop down on the right side
+
+## Other
+- Fix the cursor draw in widgets
+- Fix transparent scrollbar for background (inherit)
+
+
+## Readable / ComicReader
+Wanna support stories, HTML/TXT. Probably excluding doc.
+Should support Volumes, but not in MVP if too hard
+- Open Details in here
+- GIF support (since its "simple")
+
+
+## Details
+- Need page re-ordering
+
+## Indexing
+- tags need different/unique colours
+
+## Scripting
+- Need to at least
+  - Pick out comics with no tags, or add an imported tag
+  - Sort by folder
+
+
 
 # TODO List:
 

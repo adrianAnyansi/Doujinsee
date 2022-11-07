@@ -2,6 +2,7 @@ import unittest
 from dds_utils import *
 from ui.UIModules import *
 from data.DatabaseModules import *
+from util.FuzzyMatchModule import *
 from random import randint, random
 from random import choice as randchoice
 
@@ -307,6 +308,7 @@ class UtilsMethodTest(unittest.TestCase):
         
         # HOW TO DO COMIC COMPARISONS AAAAAA
         
+    @unittest.skip("Disable while testing other stuff")
     def test_12_1_fuzzyMatchOverlap(self):
         "Testing the fuzzy match performance"
         
@@ -318,7 +320,7 @@ class UtilsMethodTest(unittest.TestCase):
         
         booldict = [True, False]
 
-        for i in range(100):
+        for i in range(100000):
             # Funny enough, the listcompr does the most time by far
             wordLen = randint(0,40)
             testOverlapA = [random() > 0.5 for n in range(wordLen)]
@@ -331,6 +333,22 @@ class UtilsMethodTest(unittest.TestCase):
             boolTest = FuzzyMatch.testMatchListOverlap(testOverlapA, testOverlapB)
             binTest =  FuzzyMatch.testBinOverlap(testBinA, testBinB)
             self.assertEqual(boolTest, binTest)
+
+            def toSparse(boolList):
+                return set([idx for idx, val in enumerate(boolList) if val == True])
+            testSparseA, testSparseB = toSparse(testOverlapA), toSparse(testOverlapB)
+
+            def testSparse(setA:Set, setB:Set):
+                for setEl in setA:
+                    if setEl in setB:
+                        return True
+                return False
+
+            sparseTest = testSparse(testSparseA, testSparseB)
+
+            self.assertEqual(sparseTest, boolTest)
+
+
 
     @unittest.skip("Partial Score is deprecated")
     def test_12_2_fuzzyMatchPartialScore(self):
@@ -398,11 +416,21 @@ class UtilsMethodTest(unittest.TestCase):
             totalCombResult += len(allComb)*2
         print(f"Generated {totalCombResult} combinations for the generation test")
 
+    def test_12_6_fuzzyUtils(self):
+        "Test some extra fuzzy logic here"
+
+        query = 'tropical mother & daughter'
+        queryList = FuzzyMatch.createWordList(query)
+        buckets = FuzzyMatch.sortWordListIntoBuckets(queryList)
+
+        print(buckets)
+    
     # @unittest.skip("Turning off FuzzyMatch for now")
     def test_13_fuzzyMatchPerformance(self):
         "Test actual fuzzy match instead of just utilities"
 
         testList = [
+            "UUUU",
             "Beyond Rubies",
             "Black Community Service",
             "Sarah's No Nut November",
@@ -412,7 +440,6 @@ class UtilsMethodTest(unittest.TestCase):
             "A Certain Brewery's Secret Service",
             "Answer Checking",
             "Onegai! Baito-kun   Please! Part-timer-kun",
-            "UUUU",
             "Hinako Ikusei Nisshi2 ~Hinako no Kako to Genzai~ Hinako Rearing Log 2 - Hinako's Past and Present",
             "Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan",
             "Bisko-san no Hakkou Nyuukyo-duke. - Kankourei 5 -   Bismarck's Fermented Pickle Docking - KanColle 5",
@@ -429,34 +456,47 @@ class UtilsMethodTest(unittest.TestCase):
         testquery = 'drunk nurse'
         testquery2 = 'no nut november'
         testquery3 = 'no no no yes'
-        testquery4 = 'n n n n n n' # WORST OVERLAP CASE
-        # WORST TEST ALL comb case
-        testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z' 
+        
+
+        # EDGE CASES
+        testquery4 = 'n n n n n n' # BAD OVERLAP CASE
+        testquery5 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z' # WORST NO OVERLAP CASE
         testquery6 = 'a b c d e f g h i j k l m n no o p q r s t u v w x y z' # WORST COMB test case*
-        testquery7 = 'na ni nu ne no'
+        testquery7 = 'na ni nu ne no n'
+        testquery8 = 'thisisaverylonginputstringthatwillsearchalot'
+        
+        # The impossible one
+        # testquery9 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z' 
 
 
         # score, matchList = FuzzyMatch.fuzzyMatcherWordRestricted(testquery2, testList[0])
         # print(f"WScore: {score}, query: {testquery2}, matchStr: {FuzzyMatch.highlightLetter(testList[0], matchList)}")
 
         def testFuzzyMatch(query_str:str, targetList:List[str]):
-            testWordAll:Tuple[int, List, str] = [FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent) for sent in testList]
+            if wordComb:
+                testWordAll:Tuple[int, List, str] = [FuzzyMatch.fuzzyMatchWordSet(query_str, sent) for sent in targetList]
+            else:
+                testWordAll:Tuple[int, List, str] = [FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent) for sent in targetList]
             for fuzzyResult in testWordAll:
                 print(f"Score: {fuzzyResult.score}, query: {query_str}, matchStr: {FuzzyMatch.debugUpperLetter(fuzzyResult.target_str, fuzzyResult.ltMatchTuple)}")
         
+        wordComb = True
+        print(f"Testing {'wordSet' if wordComb else 'wordRestricted'} method")
+
         testFuzzyMatch(testquery, testList)
         testFuzzyMatch(testquery2, testList)
         testFuzzyMatch(testquery3, testList)
-
-        # FIXME: By doing a letter frequency match, I can check premptively if ANY words overlap
-        # FIXME: This causes combinatory explosion. Need to handle this case
         
-        # testFuzzyMatch(testquery4, testList) 
+        # testFuzzyMatch(testquery4, testList)
 
         # testFuzzyMatch(testquery5, testList)
         # testFuzzyMatch(testquery6, testList)
 
         testFuzzyMatch(testquery7, testList)
+
+        # testFuzzyMatch(testquery8, testList)
+
+        # testFuzzyMatch('Elec', ['ewe', 'Evolution of Electricity'])
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"
