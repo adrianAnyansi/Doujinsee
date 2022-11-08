@@ -20,7 +20,7 @@ from functools import reduce, partial
 from data.DatabaseModules import ComicFile, IndexTerm, Readable, DB_Manager
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
-from ui.UIWidgets import SearchWidget, SuggestionWidget, IndexTagColor, SettingsProperty, SettingsType, TransparentScrollBar
+from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, SettingsType, TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, getFirstTrue, parseSearchString
 
 class ReadableSignals(object):
@@ -984,10 +984,16 @@ class DetailsPane(QScrollArea):
         self.contnLayout.addStretch(1)
         self.contnLayout.setSpacing(2)
 
+        # Create prop maps of names TODO: Make static
         self.indexFlagMap:Dict[SettingsProperty, DB_Manager.IndexBook] = {
             self.tagsStng: DB_Manager.tagIndexBook,
             self.artistStng: DB_Manager.artistIndexBook,
             self.groupStng: DB_Manager.groupIndexBook,
+        }
+
+        self.propMap:Dict[SettingsProperty, str] = {
+            self.titleStng: Readable.Details.Prop.TITLE,
+            self.jpnTitleStng: Readable.Details.Prop.JPN_TITLE
         }
 
         self.saveAction = QAction("Save")
@@ -1014,15 +1020,12 @@ class DetailsPane(QScrollArea):
         self.titleStng.setValue(self.readable.details.title)
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)
 
-        # self.artistStng.setValue(''.join(self.readable.details.artists.strList))
-        # self.artistStng.setValue(self.readable.details.artists)
         self.artistStng.setIndexValue(self.readable.details.artists,
             list(DB_Manager.bookByArtist.keys()))
 
         self.groupStng.setIndexValue(self.readable.details.groups,
             [indexTerm for indexTerm in DB_Manager.bookByGroup.keys()])
         
-        # TODO: Settings doesn't handle empty lists
         self.tagsStng.setIndexValue(self.readable.details.tags, 
             list(DB_Manager.tagMasterIndexSet))
 
@@ -1049,28 +1052,28 @@ class DetailsPane(QScrollArea):
         dirtySettings:Set[SettingsProperty] = self.dirtyFlags.copy()
         
         for settingProp in dirtySettings:
-            if settingProp == self.titleStng:
-                old_value = self.readable.details.getProp(Readable.ComicDetails.Prop.TITLE)
-                DB_Manager.modifyReadableProperty(self.readable, 
-                    Readable.ComicDetails.Prop.TITLE, self.titleStng.getValue())
-                self.titleStng.setValue(self.readable.details.title)
-                # self.readable.details.title = self.titleStng.getValue()
 
-                self.logger.info(f"Saved & Updated prop {Readable.ComicDetails.Prop.TITLE} from {old_value} to {self.readable.details.getProp(Readable.ComicDetails.Prop.TITLE)}")
-            elif settingProp in self.indexFlagMap:
-                
+            if settingProp in self.propMap:
+                propName = self.propMap[settingProp]
+                old_value = self.readable.details.getProp(propName)
+
+                DB_Manager.modifyReadableProperty(self.readable, propName, settingProp.getValue())
+                settingProp.setValue(self.readable.details.getProp(propName))
+
+                self.logger.info(f"Saved & Updated prop {propName} from {old_value} to {self.readable.details.getProp(propName)}")
+            
+            elif settingProp in self.indexFlagMap: 
                 indexStrList = settingProp.getValue()
                 currIndexBook = self.indexFlagMap[settingProp]
+
                 indexFlag = self.indexFlagMap[settingProp].indexFlag
+                detailPropName = self.indexFlagMap[settingProp].indexPropName
                 newIndexSet = set([IndexTerm(i_str, indexFlag) for i_str in indexStrList])
                 
-                detailPropName = self.indexFlagMap[settingProp].indexPropName
-                
-                # NOTE: Inefficient but can't spend time here
-                
-                readableIndexSet = self.readable.details.getProp(detailPropName).int_indexSet
-                removeDiff = readableIndexSet - newIndexSet
-                addDiff = newIndexSet - readableIndexSet
+                # NOTE: Inefficient set conversion but can't spend time here
+                readableIndexSet:Set[IndexTerm] = self.readable.details.getProp(detailPropName).int_indexSet
+                removeDiff:Set[IndexTerm] = readableIndexSet - newIndexSet
+                addDiff:Set[IndexTerm] = newIndexSet - readableIndexSet
 
                 oldSet = readableIndexSet.copy()
 

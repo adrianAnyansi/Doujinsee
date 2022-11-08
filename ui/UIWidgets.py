@@ -10,7 +10,8 @@ from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
-from data.DatabaseModules import DB_Manager, IndexSet, IndexTerm
+# from data.DatabaseModules import DB_Manager, IndexSet, IndexTerm
+from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from dds_utils import AppTiming, boolDipole, parseSearchString, SearchExp
 from util.FuzzyMatchModule import FuzzyMatch
 
@@ -663,37 +664,37 @@ class SearchWidget(QWidget):
 
 # ====================================================================================
 
-class IndexTagColor(object):
+# class IndexTagColor(object):
 
-    PUNC_WHITESPACE = ' '
+#     PUNC_WHITESPACE = ' '
 
-    ARTIST = QColor("#20248a") # dark blue
-    GROUP = QColor("#8a206a") # Purplish
-    TAG = QColor("#298a20") # ForestGreen
+#     ARTIST = QColor("#20248a") # dark blue
+#     GROUP = QColor("#8a206a") # Purplish
+#     TAG = QColor("#298a20") # ForestGreen
 
-    NEW_INDEX = QColor("#2b2e33")
-    DEFAULT = QColor("#fa6a2d")
+#     NEW_INDEX = QColor("#2b2e33")
+#     DEFAULT = QColor("#fa6a2d")
     
-    dict = {
-        IndexTerm.Flag.ARTIST: ARTIST,
-        IndexTerm.Flag.GROUP: GROUP,
-        IndexTerm.Flag.TAG: TAG
-    }
+#     dict = {
+#         IndexTerm.Flag.ARTIST: ARTIST,
+#         IndexTerm.Flag.GROUP: GROUP,
+#         IndexTerm.Flag.TAG: TAG
+#     }
 
-    def calcColor(indexTerm:IndexTerm=None, flag:IndexTerm.Flag=None) -> QColor:
-        if indexTerm and isinstance(indexTerm, IndexTerm):
-            tagColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
+#     def calcColor(indexTerm:IndexTerm=None, flag:IndexTerm.Flag=None) -> QColor:
+#         if indexTerm and isinstance(indexTerm, IndexTerm):
+#             tagColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
         
-            if indexTerm.flag != IndexTerm.Flag.TAG:
-                true_str = indexTerm.true_str
-                index_hash_num = hash(true_str)/2**sys.hash_info.width *15/15 * 70 + 70
-                tagColor = tagColor.darker(index_hash_num)
-        elif flag:
-            tagColor = IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX)
-        else: # return default
-            tagColor = IndexTagColor.DEFAULT
+#             if indexTerm.flag != IndexTerm.Flag.TAG:
+#                 true_str = indexTerm.true_str
+#                 index_hash_num = hash(true_str)/2**sys.hash_info.width *15/15 * 70 + 70
+#                 tagColor = tagColor.darker(index_hash_num)
+#         elif flag:
+#             tagColor = IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX)
+#         else: # return default
+#             tagColor = IndexTagColor.DEFAULT
         
-        return tagColor
+#         return tagColor
 
 
 

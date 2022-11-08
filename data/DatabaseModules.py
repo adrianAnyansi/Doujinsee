@@ -14,109 +14,8 @@ from enum import Enum
 
 from data.ComicFileSystem import ComicFile, GetComicObject
 from dds_utils import IconSettings, ProgramSettings, genRandomStr, ComicLanguageEnum, parseDoujinshiFileName
+from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 
-
-# ==============================================================================================================
-# NOTE:
-# Currently Indexing, DB_Manager and ComicDetails, Readable are very tightly coupled.
-# This is because ComicDetails uses DB_Manager to validate indexes and its impossible to separate that logic
-# from DB_Manager "managing" Readables.
-# TODO: By making two subclasses- one that implements retrieveTerms + fullIndexDict so IndexSet is removed from DB_Manager
-#       2nd does BuildComic for ComicFile retrival or simply move that command away from Comic
-# That should solve the issue here.
-# ==============================================================================================================
-
-class IndexTerm(object):
-    """
-    Helper class to save terms to be searched, but display a case-sensitive value.
-    artists/groups/tags need different display & hashable strings
-    """
-
-    # TODO: Add a validated flag that's flipped when an index goes through retrievedIndexTerm
-
-    class Flag(object):
-        "Flags/namespaces for the index"
-        GENERIC = "Z:"
-        ARTIST = "A:"
-        GROUP = "G:"
-        TAG = "TG:"
-
-    def __init__(self, string:str, flag:"IndexTerm.Flag") -> None:
-        self.true_str = string
-        self.flag = flag
-        self.hash_str = flag+string.lower()
-        self.hash_val = hash(self.hash_str) # Using python's sipHash function
-
-    def __str__(self) -> str:
-        return self.true_str
-
-    def __repr__(self) -> str:
-        return f"IndexTerm({self.hash_str})"
-
-    def __hash__(self) -> int:
-        return self.hash_val 
-
-    # Required for dict hash to work as intended
-    def __eq__(self, other:"IndexTerm") -> bool:
-        return self.hash_val == other.hash_val
-
-    @property
-    def displayStr(self) -> str:
-        return f"「{self.true_str}」"
-
-    # Static function
-    def convertToDisplayStr(string:str):
-        return f"「{string}」"
-
-    # TODO: Move IndexColor class here 
-
-class IndexSet(object):
-    """
-    Helper object to control the validating of indexes
-    Can return a list of the indexes in a string format
-    """
-
-    def __init__(self, indexFlag:IndexTerm.Flag, indexList:List[IndexTerm]=[], strList:List[str]=[]):
-        "Note indexList out prioritizes strList"
-        
-        self.indexFlag = indexFlag
-        self.strList = strList
-        if indexList:
-            indexList = DB_Manager.retrieveIndexTerms(indexList, indexFlag)
-        self.int_indexSet = set(indexList)
-
-    def validateIndexes(self):
-        "Given strList, place indexes in DB_Manager and build a valid indexSet"
-        if self.int_indexSet:
-            return
-        else:
-            indexList = DB_Manager.retrieveIndexTerms(self.strList, self.indexFlag)
-            self.int_indexSet = set(indexList)
-
-    def __str__(self):
-        "Return str representation for JSON encoder"
-        return str(self.int_indexSet)
-
-    def __iter__(self):
-        # TODO: Figure out how set iterator objects
-        return self.int_indexSet.__iter__()
-
-    def remove(self, indexTerm):
-        "Remove index from set & strList"
-        self.int_indexSet.remove(indexTerm)
-        self.updateStrList()
-
-    def add(self, indexTerm):
-        "Add (validated) index to set "
-        self.int_indexSet.add(indexTerm)
-        self.updateStrList()
-
-    def updateStrList(self):
-        "Update str list"
-        self.strList = [it.true_str for it in self.int_indexSet]
-
-    def toJSON(self):
-        return self.int_indexSet
 
 # ====================================================================================
 
@@ -124,7 +23,7 @@ class ComicJSONEncoder(json.JSONEncoder):
     def default(self, obj):
         if getattr(obj, 'toJSON', None):
             return obj.toJSON()
-        elif isinstance(obj, Readable.ComicDetails):
+        elif isinstance(obj, Readable.Details):
             return obj.__dict__
         elif isinstance(obj, MethodType):
             return obj()
@@ -154,25 +53,23 @@ class Readable(object):
         def toJSON(self):
             return [self.range, self.startIdx]
 
-    class ComicDetails(object):
+    class Details(object):
         """
         Details object for a Comic
         Indexes are automatically retrieved on generation, so 
         NOTE: not thread-safe as indexes do not validate in order
         """
 
-        INDEX_MAPPING = {
-            'artists': IndexTerm.Flag.ARTIST,
-            'groups': IndexTerm.Flag.GROUP,
-            'tags': IndexTerm.Flag.TAG
-        }
-
         class Prop(object):
             "Enum for linking attribute name for other programs"
             TITLE =     'title'
+            JPN_TITLE = 'jpnTitle'
             ARTISTS =   'artists'
             GROUPS =    'groups'
             TAGS =      'tags'
+
+            L_INDEXES = [ARTISTS, GROUPS, TAGS]
+            
 
         PROP_FLAG_MAP = {
             Prop.ARTISTS: IndexTerm.Flag.ARTIST,
@@ -181,7 +78,7 @@ class Readable(object):
         }
         FLAG_PROP_MAP = {
             IndexTerm.Flag.ARTIST: Prop.ARTISTS,
-            IndexTerm.Flag.GROUP:Prop.GROUPS,
+            IndexTerm.Flag.GROUP: Prop.GROUPS,
             IndexTerm.Flag.TAG: Prop.TAGS ,
         }
 
@@ -204,14 +101,9 @@ class Readable(object):
             self.jpnTitle:str = jpnTitle
 
             # indexed terms
-            # TODO: Should make a class called IndexSet that handles validating and string formats
             self.artists:IndexSet = IndexSet(IndexTerm.Flag.ARTIST, strList=artistList)
             self.groups:IndexSet = IndexSet(IndexTerm.Flag.GROUP, strList=groupList)
             self.tags:IndexSet = IndexSet(IndexTerm.Flag.TAG, strList=tagList)
-            
-            # self.artists:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(artistList, IndexTerm.Flag.artistFlag)
-            # self.groups:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(groupList, IndexTerm.Flag.groupFlag)
-            # self.tags:Set[IndexTerm] = DB_Manager.retrieveIndexTerms(tagList, IndexTerm.Flag.tagFlag)
             
             # Ignore these indexes for now
             self.characters:IndexSet = characters 
@@ -221,13 +113,12 @@ class Readable(object):
             self.language:ComicLanguageEnum = language
 
             self.createDate:datetime = createDate
-            
-            # self.indexValidFlag = False # check that indexes have been updated correctly
 
-        def BuildComicDetails(comic_detail_dict:Dict):
+
+        def Build(comic_detail_dict:Dict):
             "Build comic details object based on JSON dictionary"
 
-            comicDetails = Readable.ComicDetails('')
+            comicDetails = Readable.Details('')
 
             for key in comic_detail_dict:
                 setattr(comicDetails, key, comic_detail_dict[key])
@@ -240,28 +131,21 @@ class Readable(object):
             
             return comicDetails
 
-        # TODO: Move index validation away from this function into DB_Manager
-        # def validateIndexes(self):
-        #     """
-        #     Validate all current indexes against the Index database, replacing Indexes already stored in the DB
-        #     """
-
-        #     self.artists = DB_Manager.retrieveIndexTerms(self.artists, IndexTerm.Flag.ARTIST)
-        #     self.groups = DB_Manager.retrieveIndexTerms(self.groups, IndexTerm.Flag.GROUP)
-        #     self.tags = DB_Manager.retrieveIndexTerms(self.tags, IndexTerm.Flag.TAG)
-        #     self.indexValidFlag = True
-
-            # TODO: Validate/set all index terms in their own function
-
     def __init__(self, id):
         self.id:str = id
         self.isVolume:bool = self.id.startswith('v_') # NOTE: Make these props so you cant set these*
-        self.isComic:bool = not self.isVolume
+        self.isComic:bool =  self.id.startswith('c_')
 
         self.comicFileList:Tuple[ComicFile] = tuple()
         self.pageMapping:List[int] = None # Mapping of page to comicFile index
         self.pageCount:int = None # Number of pages
-        self.details:Comic.ComicDetails = None
+
+        self.rating:int = -1
+
+        self.coverImage:QImage = None
+        self.coverImageFileName:str = None
+
+        self.details:Readable.Details = None
 
     def toJSON(self):
         json_obj = {
@@ -321,9 +205,6 @@ class Readable(object):
 
 # ========================== COMIC =====================================================
 
-# NOTE: Tried to separate readables from DB_Manager but linking between the indexing & DB
-#       is impossible to separate
-#       I would need to 
 
 class Comic(Readable):
     """
@@ -376,7 +257,7 @@ class Comic(Readable):
             comic_details = {
                 "title": self.comicFile.filename
             }
-        self.details = Readable.ComicDetails(**comic_details)
+        self.details = Readable.Details(**comic_details)
 
     def mapToPageCFIdx(self, page_idx: int) -> int:
         "Map page_idx of overall Comic to internal ComicFile"
@@ -398,14 +279,16 @@ class Comic(Readable):
         n_page_idx = self.mapToPageCFIdx(page_idx)
         return self.comicFile.loadPageToCache(n_page_idx, noPrefetch=True)
 
-    def BuildComic(comic_id:str, DB:"DB_Manager", comicJSON:Dict) -> "Comic":
+    def Build(comic_id:str, comicFile:ComicFile, comicJSON:Dict) -> "Comic":
         """
         Build a Comic object from a written database (dict). Core values are expected to exist
         ComicFile is expected to be already imported.
         """
 
-        cf:ComicFile = DB.retrieveComicFile(comicJSON["comicFile"])
+        # cf:ComicFile = DB.retrieveComicFile(comicJSON["comicFile"])
+        cf:ComicFile = comicFile
 
+        # TODO: Handle comicFile == None
         if not cf:
             return None
 
@@ -433,9 +316,7 @@ class Comic(Readable):
         # TODO: Clean up links here
         # new_comic.comicFileList = 
         new_comic.volumeLink = comicJSON.get('volumeLink')
-        new_comic.details = Readable.ComicDetails.BuildComicDetails(comicJSON["details"])
-
-        # Doing some cleanup
+        new_comic.details = Readable.Details.Build(comicJSON["details"])
 
         return new_comic
 
@@ -456,6 +337,9 @@ class Comic(Readable):
         if (self.coverImageFileName):
             self.coverImage = QImage(self.coverImageFileName).convertToFormat(QImage.Format.Format_RGB32)
             return self.coverImage
+
+        if page_idx:
+            self.coverPageTrueIdx = page_idx
         
         logging.getLogger("Comic").info("Generating new thumbnail")
         # Generate image and set variables
@@ -463,7 +347,7 @@ class Comic(Readable):
         coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
         coverImg:QImage = coverImgFull.scaledToWidth(IconSettings.MED_ICON_W, mode=Qt.TransformationMode.SmoothTransformation)
         
-        thumbnail_loc = ProgramSettings.ROOT_LOC.joinpath(ProgramSettings.THUMBNAIL_FOLDER)
+        thumbnail_loc:Path = ProgramSettings.ROOT_LOC.joinpath(ProgramSettings.THUMBNAIL_FOLDER)
         if not thumbnail_loc.exists():
             thumbnail_loc.mkdir(exist_ok=False)
         
@@ -478,6 +362,11 @@ class Comic(Readable):
         self.coverImage = coverImg
         coverImg.save(str(self.coverImageFileName), ProgramSettings.IMG_SAVE_FORMAT, quality=100)
 
+    class JSONName(object):
+        id = 'id'
+        COMIC_FILE = 'comicFile'
+        COMIC_ID = 'comic_id'
+
     def toJSON(self) -> object:
         "Return JSON representation of identifying info"
 
@@ -485,11 +374,11 @@ class Comic(Readable):
 
         json_obj = {
             'id': self.id,
-            'comic_id': self.comic_id,
+            Comic.JSONName.COMIC_ID: self.comic_id,
             'pageMapping': self.pageMapping,
             'pageRange': self.pageRange,
             'details': self.details,
-            'comicFile': self.comicFile.filepath,
+            Comic.JSONName.COMIC_FILE: self.comicFile.filepath,
             'coverPageTrueIdx': self.coverPageTrueIdx,
             'coverImageFileName': self.coverImageFileName,
             'hiddenPages': self.hiddenPages,
@@ -497,7 +386,9 @@ class Comic(Readable):
             'downloadDate': self.downloadDate
         }
 
-        return json_obj | superJson
+        return superJson | json_obj 
+
+
 
 class Volume(Readable):
     """
@@ -539,6 +430,7 @@ class DB_Manager(object):
     # volumeObjList:List["Volume"] = [] # All volumes
     # shelfObjList:List["Shelf"] = [] # All shelf objects
 
+    # TODO: Remove all references of these for indexBook
     # NOTE: Index sets for each attr
     artistMasterIndexSet: Set[str] = set()
     groupMasterIndexSet: Set[str] = set()
@@ -547,16 +439,13 @@ class DB_Manager(object):
     # Indexing by book
     bookByArtist: Dict[IndexTerm, Set] = {}
     bookByGroup: Dict[IndexTerm, Set] = {}
-    bookByTitle: Dict[IndexTerm, Set] = {}
+    bookByTitle: Dict[str, Set] = {}
     bookByTag: Dict[IndexTerm, Set] = {}
 
     # Super list of all index terms
     # I need an O(1) retrieval without using Set since the true_str can be different
-    fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
-
-    # artistIndexGrouping = (artistMasterIndexSet, bookByArtist)
-    # groupIndexGrouping = (groupMasterIndexSet, bookByGroup)
-    # tagIndexGrouping = (tagMasterIndexSet, bookByTag)
+    indexValidatorSingleton:IndexValidator = IndexValidator
+    # fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
 
     class IndexBook(object):
         "Keeps reference of multiple related propNames & ref together"
@@ -566,12 +455,17 @@ class DB_Manager(object):
             self.indexAppendix = indexToReadable
             self.indexPropName = indexPropName
             self.indexFlag = indexFlag
+
+        def clear(self):
+            "Clear this book for all indexes"
+            self.indexMasterSet.clear()
+            self.indexAppendix.clear()
     
-    tagIndexBook = IndexBook(tagMasterIndexSet, bookByTag, Readable.ComicDetails.Prop.TAGS, 
+    tagIndexBook = IndexBook(tagMasterIndexSet, bookByTag, Readable.Details.Prop.TAGS, 
         IndexTerm.Flag.TAG)
-    artistIndexBook = IndexBook(artistMasterIndexSet, bookByArtist, Readable.ComicDetails.Prop.ARTISTS, 
+    artistIndexBook = IndexBook(artistMasterIndexSet, bookByArtist, Readable.Details.Prop.ARTISTS, 
         IndexTerm.Flag.ARTIST)
-    groupIndexBook = IndexBook(groupMasterIndexSet, bookByGroup, Readable.ComicDetails.Prop.GROUPS, 
+    groupIndexBook = IndexBook(groupMasterIndexSet, bookByGroup, Readable.Details.Prop.GROUPS, 
         IndexTerm.Flag.GROUP)
     
     indexBookByFlag = {
@@ -580,11 +474,10 @@ class DB_Manager(object):
         IndexTerm.Flag.TAG: tagIndexBook,
     }
     indexBookByProp = {
-        Readable.ComicDetails.Prop.ARTISTS: artistIndexBook,
-        Readable.ComicDetails.Prop.GROUPS: groupIndexBook,
-        Readable.ComicDetails.Prop.TAGS: tagIndexBook,
+        Readable.Details.Prop.ARTISTS: artistIndexBook,
+        Readable.Details.Prop.GROUPS: groupIndexBook,
+        Readable.Details.Prop.TAGS: tagIndexBook,
     }
-
     
 
     def __init__(self):
@@ -619,11 +512,12 @@ class DB_Manager(object):
         # Indexing by book
         DB_Manager.bookByArtist: Dict[IndexTerm, Set] = {}
         DB_Manager.bookByGroup: Dict[IndexTerm, Set] = {}
-        DB_Manager.bookByTitle: Dict[IndexTerm, Set] = {}
+        DB_Manager.bookByTitle: Dict[str, Set] = {}
         DB_Manager.bookByTag: Dict[IndexTerm, Set] = {}
 
         # Super list of all index terms
-        DB_Manager.fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
+        DB_Manager.indexValidatorSingleton.clear()
+        # DB_Manager.fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
         DB_Manager.cls_logger.warning("Internal database was cleared.")
 
 
@@ -655,9 +549,10 @@ class DB_Manager(object):
                 
                 # Load Readables
                 for c_json in json_obj[ProgramSettings.READABLE_DB]:
-                    # DB_Manager.getComicId() NOTE: Comic id is trusted here
-                    c_comic = Comic.BuildComic(c_json['comic_id'], DB_Manager, c_json)
-                    highestComicId = max(highestComicId, int(c_json['comic_id'][2:]))
+                    # NOTE: Comic id is trusted for ROOT DB
+                    cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                    c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
+                    highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
                     DB_Manager.addComic(c_comic)
 
                 # FIXME: Implement everything else
@@ -681,12 +576,13 @@ class DB_Manager(object):
             db_save_filename = DB_Manager.root_db_filename
         logger.debug(f"Writing down the root database to {db_save_filename}")
 
-        namespace = genRandomStr(26)
+        namespace = genRandomStr(26) # TODO: Change to based on time
 
         root_obj = {ProgramSettings.COMIC_FILE_DB:[],
                     ProgramSettings.READABLE_DB: [],
                     "namespace":namespace,
                     "authority":"MAIN"}
+        
         # Write all comicFiles
         comicRef:List = root_obj[ProgramSettings.COMIC_FILE_DB]
         for comicFile in DB_Manager.comicFileSet:
@@ -715,6 +611,7 @@ class DB_Manager(object):
         logger.debug(f"Finished the root db to {db_save_filename}")
         return True
         
+    # ==========================================================================================
 
     def getComicId():
         "TODO: Not thread-safe"
@@ -727,9 +624,7 @@ class DB_Manager(object):
         DB_Manager.volume_seed += 1
         return f"v_{vol_id}"
 
-    # def addIndexToFullList(indexTerm):
-    #     "Note may not use this when addIndexTerm does this"
-    #     DB_Manager.fullIndexDict[indexTerm] = indexTerm
+    # ========================================================
 
     def addComicFile(comicFile:ComicFile) -> bool:
         "ComicFiles should be unique to the file on disk"
@@ -739,53 +634,16 @@ class DB_Manager(object):
             return True
         return False
 
-    def addComic(comic:"Comic"):
-        "Add comic to Library* Set, then update all search indexes."
-        DB_Manager.comicObjList.append(comic) # Add to total library set
-        DB_Manager.addComicToIndex(comic) # Update indexes
-
     def retrieveComicFile(filepath:str) -> ComicFile:
         "Retrieve a comicFile from the set, return None if DNE"
         return DB_Manager.comicFileDict.get(filepath, None)
 
-    # def getIndexGroup(flag) -> Tuple[Set[IndexTerm], Dict[IndexTerm, Set]]:
-    #     "Helper function to retrieve indexGrouping by indexFlag"
-    #     if flag == IndexTerm.Flag.ARTIST:
-    #         return DB_Manager.artistIndexGrouping
-    #     elif flag == IndexTerm.Flag.GROUP:
-    #         return DB_Manager.groupIndexGrouping
-    #     elif flag == IndexTerm.Flag.TAG:
-    #         return DB_Manager.tagIndexGrouping
-    #     else:
-    #         raise Exception("Invalid flag")
+    def addComic(comic:"Comic"):
+        "Add comic to Library* Set, then update all search indexes."
+        DB_Manager.comicObjList.append(comic) # Add to total library set
+        DB_Manager.addComicIndexes(comic) # Update indexes
 
-    def addIndexTerm(indexTerm:IndexTerm):
-        """
-        Add new index term to fullIndexDict and appropriate indexSet
-        Note index should be validated with retrieveIndexTerm before added
-        """
-        # DB_Manager.getIndexGroup(indexTerm.flag)[0].add(indexTerm)
-        DB_Manager.indexBookByFlag[indexTerm.flag].indexMasterSet.add(indexTerm)
-        DB_Manager.fullIndexDict[indexTerm] = indexTerm
-
-    def retrieveIndexTerm(string:str, flag:IndexTerm.Flag) -> IndexTerm:
-        """
-        Given an string, ensure the returned index is the correct one from the DB
-        Return DB index if exists, otherwise return index as is
-        """
-        indexTerm = IndexTerm(string, flag=flag)
-
-        if indexTerm in DB_Manager.fullIndexDict:
-            return DB_Manager.fullIndexDict[indexTerm]
-        else: 
-            # DB_Manager.addIndexTerm(indexTerm)
-            return indexTerm # return indexTerm as is
-
-    def retrieveIndexTerms(string_iter:Iterable, flag:IndexTerm.Flag) -> List[IndexTerm]:
-        "Create multiple index terms at once"
-        return [DB_Manager.retrieveIndexTerm(str(string), flag) for string in string_iter]
-
-    def addComicToIndex(comic:"Comic"):
+    def addComicIndexes(comic:"Comic"):
         """
         Go through every index, add to fullList and relevant indexSet
         NOTE: Every index on a readable is assumed valid. Do not create indexes without validation
@@ -799,26 +657,45 @@ class DB_Manager(object):
             indexList.validateIndexes()
             for ind_index in indexList:
                 DB_Manager.addIndexTerm(ind_index) # add to index list
-                # indexRef = DB_Manager.getIndexGroup(ind_index.flag)[1]
                 indexRef = DB_Manager.indexBookByFlag[ind_index.flag].indexAppendix
                 indexRef.setdefault(ind_index, set()).add(comic) # add to index ref
         
         # NOTE: Resolve duplicate titles
-        # DB_Manager.bookByTitle[c_details.title] = comic
         DB_Manager.updateReadableTitle(comic, None, c_details.title)
 
     def removeComicFromIndex(comic:"Comic"):
         """
         Remove comic from all indexes. Keep list of indexes to clean up after
         """
+        # TODO: Implement
         pass
+
+    def addComicToShelf(new_comic):
+        "Add comic manually to shelf"
+        raise NotImplementedError()
+
+    # =================================================================================
+
+    class PropEdit(object):
+        L_INDEXES = [Readable.Details.Prop.ARTISTS,
+        Readable.Details.Prop.GROUPS,
+        Readable.Details.Prop.TAGS]
+
+        GENERIC_PROPS = [Readable.Details.Prop.JPN_TITLE]
+
+    def addIndexTerm(indexTerm:IndexTerm):
+        """
+        Add new index term to fullIndexDict and appropriate indexSet
+        Note index should be validated with retrieveIndexTerm before added
+        """
+        DB_Manager.indexBookByFlag[indexTerm.flag].indexMasterSet.add(indexTerm)
+        IndexValidator.add(indexTerm)
 
     def modifyReadableProperty(readable:"Readable", propName:str, new_prop:Any=None):
         "Helper function when the prop already exists in DB"
 
         # TODO: If new_prop is indexterm, do the diff
         return DB_Manager.updateReadableProperty(readable, propName, getattr(readable.details, propName), new_prop)
-
 
     def updateReadableProperty(readable:"Readable", propName:str, remove_prop:Any=None, add_prop:Any=None):
         """
@@ -827,10 +704,11 @@ class DB_Manager(object):
         if isinstance(remove_prop, List) and isinstance(remove_prop[0], IndexTerm):
             raise ValueError("IndexTerm used in non-index term function")
 
-        if propName == Readable.ComicDetails.Prop.TITLE:
+        if propName == Readable.Details.Prop.TITLE:
             DB_Manager.updateReadableTitle(readable, remove_prop, add_prop)
-        elif propName in [Readable.ComicDetails.Prop.ARTISTS,
-            Readable.ComicDetails.Prop.TAGS, Readable.ComicDetails.Prop.GROUPS]:
+        if propName in DB_Manager.PropEdit.GENERIC_PROPS:
+            DB_Manager.updateReadableGenericDetail(readable, propName, add_prop)
+        elif propName in Readable.Details.Prop.L_INDEXES:
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
                 
     def updateReadableTitle(readable:"Readable", remove_prop:str=None, add_prop:str=None):
@@ -841,33 +719,37 @@ class DB_Manager(object):
         if add_prop:
             readable.details.title = add_prop
             DB_Manager.bookByTitle[readable.details.title] = readable
+
+    def updateReadableGenericDetail(readable:Readable, prop_name:str, prop_val:str):
+        "Generic Readable props can be overwritten without affecting other systems"
+        setattr(readable.details, prop_name, prop_val)
         
     def updateReadableWIndex(readable:Readable, remove_indexSet:Set[IndexTerm]=set(), add_indexSet:Set[IndexTerm]=set()):
         "Update readable indexes & groups. NOTE: Either can be None"
 
         check_indexTerm = next(iter(remove_indexSet or add_indexSet)) # gen iterator for first value
         indexBook:DB_Manager.IndexBook = DB_Manager.indexBookByFlag[check_indexTerm.flag]
-        dtlIndexSet:IndexSet = getattr(readable.details, Readable.ComicDetails.FLAG_PROP_MAP.get(check_indexTerm.flag))
+        dtlIndexSet:IndexSet = getattr(readable.details, Readable.Details.FLAG_PROP_MAP.get(check_indexTerm.flag))
         
         if remove_indexSet:
             for indexTerm in remove_indexSet:
-                # NOTE: Dont remove from master set
-                # indexBook.indexMasterSet.remove(indexTerm)
+                # indexBook.indexMasterSet.remove(indexTerm) # NOTE: Dont remove from master set
                 indexBook.indexAppendix[indexTerm].remove(readable) # throw an exception here
                 dtlIndexSet.remove(indexTerm)
 
         if add_indexSet:
-            add_val_indexTermList:List[IndexTerm] = DB_Manager.retrieveIndexTerms(add_indexSet, check_indexTerm.flag) # validate first
+            # add_val_indexTermList:List[IndexTerm] = DB_Manager.retrieveIndexTerms(add_indexSet, check_indexTerm.flag) # validate first
+            add_val_indexTermList:List[IndexTerm] = IndexValidator.retrieveIndexTerms(add_indexSet) # validate first
             for indexTerm in add_val_indexTermList:
                 DB_Manager.addIndexTerm(indexTerm)
                 indexRef = DB_Manager.indexBookByFlag[indexTerm.flag].indexAppendix
                 indexRef.setdefault(indexTerm, set()).add(readable) # add to index ref
                 dtlIndexSet.add(indexTerm)
-        
 
-    def addComicToShelf(new_comic):
-        "Add comic manually to shelf"
-        raise NotImplementedError()
+    # ======================================================================================================
+    # handle ingesting non-root directories & files
+    # ======================================================================================================
+
 
     def ingestDirectoryDatabase(dir_path:Path, logger:logging.Logger=None) -> Set[ComicFile]:
         """

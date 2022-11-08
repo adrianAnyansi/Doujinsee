@@ -23,6 +23,7 @@ from dds_utils import File_Formats, getFileExtension, parseDoujinshiFileName, Ap
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from data.DatabaseModules import ComicFile, Readable, DB_Manager, GetComicObject, Comic
+from data.IndexModule import IndexValidator
 from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileCreator, ComicFileImageLoader, QR_LoadRootDatabase
 
 # TODO: Use path objects instead of string concat
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
         # Left sidebar
         self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
         self.leftSideBar.setStyleSheet("background-color: #AAA")
+        # self.leftSideBar.setFixedWidth(100)
         # Left sidebar content
         homeBtn = QPushButton("Library")
         homeBtn.clicked.connect(self.openLibraryTab)
@@ -242,7 +244,7 @@ class MainWindow(QMainWindow):
 
         self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
-        self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in DB_Manager.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
+        self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
 
         self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
@@ -405,8 +407,8 @@ class MainWindow(QMainWindow):
         # allThreadsExited = QThreadPool.globalInstance().waitForDone(10)
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
-        self.DB_Manager.writeRootDatabase()
-        self.logger.info("Wrote database to file")
+        # self.DB_Manager.writeRootDatabase()
+        # self.logger.info("Wrote database to file")
 
         while QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
