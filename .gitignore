@@ -1,12 +1,10 @@
 __pycache__/*
+*/__pycache__/*
+*/*/__pycache__/*
 comicrack_reference/*
 example_comics/*
 cover_pages/*
 test/*
-*/__pycache__/*
-Reference_Lib.png
-ext_lib/UnRAR.exe
-SmallRef_Lib.PNG
+src/ext_lib/UnRAR.exe
 .vscode/*
-Ref_Large.png
 ref_images/*
