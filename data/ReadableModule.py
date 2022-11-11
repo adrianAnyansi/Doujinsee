@@ -303,22 +303,23 @@ class Comic(Readable):
         Generates a thumbnail image, writes it to file, updates variable and returns
         If the coverImg exists or filename exists, load that and return
         """
-
+        # TODO: Move set thumbnail away from this function
         if (self.coverImage):
             return self.coverImage
         
-        if (self.coverImageFileName):
+        if (self.coverImageFileName) and Path(self.coverImageFileName).exists():
             self.coverImage = QImage(self.coverImageFileName).convertToFormat(QImage.Format.Format_RGB32)
             return self.coverImage
 
         if page_idx:
             self.coverPageTrueIdx = page_idx
         
-        logging.getLogger("Comic").info("Generating new thumbnail")
+        logging.getLogger("Comic").info(f"Generating new thumbnail for {self}")
         # Generate image and set variables
         # NOTE: Cover page should be defineable outside the comic file, by filename string or smth
         coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
-        coverImg:QImage = coverImgFull.scaledToWidth(IconSettings.MED_ICON_W, mode=Qt.TransformationMode.SmoothTransformation)
+        # coverImg:QImage = coverImgFull.scaledToWidth(IconSettings.MED_ICON_W, mode=Qt.TransformationMode.SmoothTransformation)
+        coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation)
         
         thumbnail_loc:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)
         if not thumbnail_loc.exists():
