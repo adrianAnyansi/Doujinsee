@@ -9,7 +9,7 @@ from pathlib import Path
 
 from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
-from data.DatabaseModules import AppSettings
+from data.AppSettings import AppSettings
 from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum
 
 
