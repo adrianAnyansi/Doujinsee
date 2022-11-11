@@ -4,11 +4,10 @@ Library Layout is stable-ish, should clean up ComicPanel now
 
 ComicPanel should have 3 modes
 1) the regular full panel mode
-  - Fixed height but variable width*
   - Added coloured tags using QPainter, brings up tooltip with tag list
-  - Add Artist tooltip (I don't want artist shown imo)
+    - I need to leave tags until I have IndexList + colors set so I can see them lol
   - Im still iffy about the rating so lets ignore that
-  - Move page num on-top of grid
+  - 
 
 2) Mini mode where a bit of the page is shown
 
@@ -16,7 +15,21 @@ ComicPanel should have 3 modes
 
 # MVP:
 
-So now that its NNN and I'm gonna slow down on building Doujinsee for a bit. But I think its important to define:
+So I decided fuck it, we programming.
+I need a better MVP explaination, ComicPanel took like 1 day to complete.
+
+With my current layout, I can import comics in like 5 mins so I dont need too much. The organizational & sorting stuff can come later, right now it can just be a glorified ComicReader.
+
+A lot of stuff is gonna be related to Options/Database as I think the comic details can be re-used. Well, depending on if I do the save thing properly.
+
+Checklist:
+  1. I need to be able to set the monitored folders and do it within the program. This lets me set what the program is viewing.
+  2. I need to re-order pages. A lot of pages are not in alphabetical order.
+  3. Set cover-page; optional but might be necessary
+  4. 
+
+Hm I need to think about it. Tomorrow then.
+
 1) Where will the final library & database be stored?
 2) What is the MVP to begin building the main program?
 
@@ -51,7 +64,7 @@ Would like to group panels by artist/tag but not MVP worthy.
 - Drop down on the right side
 
 ## Other
-- Fix the cursor draw in widgets
+- Fix the text cursor draw in widgets
 - Fix transparent scrollbar for background (inherit)
 
 
@@ -144,6 +157,10 @@ Should support Volumes, but not in MVP if too hard
 - On blur, the cursor does not disappear (Qt cursor not mine)
 - Bug when you resize ComicReader and switch pages, the curr page is not resized
 - Sometimes when filtering, the library view disappears
+- Thumbnails are not re-generated if the filename is saved but doesn't exist
+- Thumbnails that are wide/square need more resolution or look low res
+- some images are larger than the current limit of 150MB
+- Disable the undo/redo cache when saves occur- also review that about read-only in general
 
 ## Current work (This para will get constantly updated)
 

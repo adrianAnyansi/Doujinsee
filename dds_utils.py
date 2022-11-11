@@ -10,23 +10,7 @@ from random import randint
 from heapq import *
 
 utilLogger = logging.getLogger(__name__)
-
-class ProgramSettings(object):
-    "Throwing general settings here"
-    # TODO: Move this to a config file
-    ROOT_LOC = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
-
-    ROOT_DB = "doujinsee.dds"
-    DB_FOLDER = ".dd_db"
-    LIBRARY_DB = "library.json"
-    COMIC_FILE_DB = "comicFile"
-    READABLE_DB = "readable"
-
-    THUMBNAIL_FOLDER = r"thumbnails/"
-
-    AUTO_IMPORT = True
-
-    IMG_SAVE_FORMAT = 'png'
+            
 
 class Image_Framing(object):
     "Image page sizing"
@@ -629,3 +613,12 @@ def getFirstTrue(func:Callable, iter:Iterable) -> bool:
             return True
 
     return False
+
+def getSuggestWidgetFromWidget(widget):
+    """
+    Find super SuggestionWidget by going to root
+    """
+    while widget.parent():
+        widget = widget.parent()
+
+    return widget.superISW

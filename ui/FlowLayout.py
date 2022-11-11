@@ -8,6 +8,8 @@ import logging
 
 class FlowLayout(QLayout):
     "Flow layout with dynamic positioning"
+
+    layoutResized:pyqtSignal = pyqtSignal(int)
     
     def __init__(self, parent:QWidget = None, margin:int = -1, 
         hSpacing:int = -1, vSpacing:int = -1) -> None:
@@ -98,7 +100,7 @@ class FlowLayout(QLayout):
         # self.logger.debug(f"Set geometry calling doLayout {rect.getRect()}")
         # self.logger.info(f"Current list is {[e.widget().isVisible() for e in self.itemList]}")
         self.doLayout(rect, False)
-            # self.currGeometry = rect
+        # self.currGeometry = rect
 
     def sizeHint(self) -> QSize:
         return self.minimumSize()
@@ -158,6 +160,7 @@ class FlowLayout(QLayout):
             lineHeight = max(lineHeight, item.sizeHint().height())
 
         # self.logger.info(f'Invis is {invisValues}')
+        self.layoutResized.emit((y + lineHeight - rect.y() + bottom))
         
         return y + lineHeight - rect.y() + bottom
 

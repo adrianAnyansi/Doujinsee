@@ -17,16 +17,23 @@ from PyQt6.QtCore import *
 from typing import Iterator, List, Set, Tuple, Dict
 from functools import reduce, partial
 
-from data.DatabaseModules import ComicFile, IndexTerm, Readable, DB_Manager
+from data.DatabaseModules import Readable, DB_Manager, AppSettings
+from data.IndexModule import IndexTerm
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
-from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, SettingsType, TransparentScrollBar
-from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, genRandomStr, getFirstTrue, parseSearchString
+from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
+     SettingsType, TransparentScrollBar
+from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, \
+    genRandomStr, getFirstTrue, parseSearchString
+
+
 
 class ReadableSignals(object):
     openComicSignal:pyqtSignal = pyqtSignal(Readable, name="open_comic_signal")
     openAndReadComicSignal:pyqtSignal = pyqtSignal(Readable, name="open_read_comic_signal")
     editComicDetailsSignal:pyqtSignal = pyqtSignal(Readable, name="edit_comic_details_signal")
+
+
 
 class ComicPanel (QFrame):
     """
@@ -65,9 +72,9 @@ class ComicPanel (QFrame):
         
         self.readable = readable # details included in readable
         self.timing = AppTiming()
-        # self.details = details
 
         self.gridLayout = QGridLayout()
+        self.gridLayout.setVerticalSpacing(0)
         self.gridLayout.setHorizontalSpacing(2)
         horizontalOffset = self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH
 
@@ -79,45 +86,56 @@ class ComicPanel (QFrame):
 
         # Set title to max width
         self.titleLabel = QLabel(readable.details.title)
-        self.titleLabel.toolTip = readable.details.title
+        self.titleLabel.setToolTip(readable.details.title)
         textShadow = QGraphicsDropShadowEffect()
         textShadow.setBlurRadius(2)
         textShadow.setOffset(2)
         textShadow.setColor(QColor("black"))
         self.titleLabel.setGraphicsEffect(textShadow)
         self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + horizontalOffset)
+        # self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.titleLabel.setFont(QFont('Candara', 11, weight=600))
         self.titleLabel.setStyleSheet("""
             QLabel {
             background-color: rgba(74, 2, 64, 150); 
             background: transparent;
             color: white;
-            padding: 2px 1em;
+            padding-top: 0.1em;
             }
             """)
 
-        self.resizeImgAndTitle(Image_Framing.VERTICAL)
 
+        self.artistLabel = QLabel(', '.join(readable.details.artists.strList))
+        self.artistLabel.toolTip = readable.details.artists.strList
+        self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        self.artistLabel.setFont(QFont('Candara', 9, weight=600))
+        self.artistLabel.setStyleSheet("""background: transparent; color: lightgray; padding-top: 0.1em""")
+
+        # img_ratio = qimg.width() / qimg.height()
+        # self.resizeImgAndTitle(Image_Framing.VERTICAL)
+        self.imageLabel.setFixedHeight(ComicPanel.COVER_PAGE_H_HEIGHT)
+
+        # Page Num Label
         self.pageNumLabel = QLabel(str(self.readable.pageCount))
         self.pageNumLabel.setFixedWidth(ComicPanel.RIGHT_SIDE_WIDTH)
-        self.pageNumLabel.setStyleSheet("QLabel { background-color: green; color: snow; font-weight: 800; padding:2px}")
+        self.pageNumLabel.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
+        self.pageNumLabel.setStyleSheet("""background-color: green; color: snow; 
+            font-weight: 800; padding:2px; border-radius: 5px""")
 
         # TODO: Ranking, Overlays, etc
 
         self.gridLayout.setRowStretch(0,1) # Allow row 0 to stretch for image size
-        # Row, col, rowspan, colspan
-        self.gridLayout.addWidget(self.imageLabel, 0, 0, 4, 1)
-        self.gridLayout.addWidget(self.pageNumLabel, 2, 1, Qt.AlignmentFlag.AlignCenter)
-        self.gridLayout.addWidget(self.titleLabel, 4, 0, 1, 2, Qt.AlignmentFlag.AlignCenter)
+        self.gridLayout.setRowStretch(1,0) # Allow row 0 to stretch for image size
 
-        self.titleLabel.setToolTip(readable.details.title)
+        self.gridLayout.setColumnStretch(0,1) # Allow row 0 to stretch for image size
+                                           # NOTE: Row, col, rowspan, colspan
+        self.gridLayout.addWidget(self.imageLabel, 0, 0, 4, 2, Qt.AlignmentFlag.AlignCenter)
+        self.gridLayout.addWidget(self.pageNumLabel, 2, 1, Qt.AlignmentFlag.AlignLeft)
+        self.gridLayout.addWidget(self.artistLabel, 4, 0, 1, 2, Qt.AlignmentFlag.AlignCenter)
+        self.gridLayout.addWidget(self.titleLabel, 5, 0, 1, 2, Qt.AlignmentFlag.AlignCenter)
+
         self.setMouseTracking(True)
         self.setLayout(self.gridLayout)
-
-        # NOTE: Figure out better way that this static reference
-        # self.openComicSignal.connect(ComicPanel.MAIN_WINDOW_REF.openComicFile) 
-        # self.openAndReadComicSignal.connect(partial(ComicPanel.MAIN_WINDOW_REF.openComicFile, switchTab=True))
-        # self.imageLabel.update()
 
     def showImage(self, page_idx):
         """Update image Label with current image index"""
@@ -155,8 +173,11 @@ class ComicPanel (QFrame):
             self.classLogger.warning(f"Image not found/retrieved from {self.readable}")
             return
 
-        self.imageLabel.setPixmap(QPixmap.fromImage(qimg.scaledToWidth(self.imageLabel.width(),
+        # self.imageLabel.setPixmap(QPixmap.fromImage(qimg.scaledToWidth(self.imageLabel.width(),
+        #         Qt.TransformationMode.SmoothTransformation)))
+        self.imageLabel.setPixmap(QPixmap.fromImage(qimg.scaledToHeight(self.imageLabel.height(),
                 Qt.TransformationMode.SmoothTransformation)))
+        # TODO: Link title & artist width to this value
         self.MAIN_WINDOW_REF.statusBarLabel.setText(f"Loaded {self.readable.id}")
         self.imageLabel.update()
 
@@ -172,9 +193,9 @@ class ComicPanel (QFrame):
             self.titleLabel.setMaximumWidth(img_width + self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH)
 
     def enterEvent(self, event:QMouseEvent) -> None:
-        self.setStyleSheet("QFrame {background-color: #555}")
+        self.setStyleSheet("QFrame {background-color: #9f22a3}")
 
-    def leaveEvent(self, event) -> None:
+    def leaveEvent(self, event:QMouseEvent) -> None:
         self.setStyleSheet("") # reset the stylesheet
 
     def mouseDoubleClickEvent(self, event:QMouseEvent):
@@ -202,9 +223,12 @@ class ComicPanel (QFrame):
 
         def run(self):
             self.readable.generateCoverThumbnail()
-            # fuzz(10)
+            # fuzz(2)
             self.signals.loadedPage.emit(0)
             self.deleted = True
+
+
+
 
 class ComicReader(QScrollArea):
     """
@@ -214,6 +238,8 @@ class ComicReader(QScrollArea):
     See implementation notes 
     """
 
+    closeReaderSgl = pyqtSignal()
+
     PAGE_MAX_WIDTH = 1280
 
     def __init__(self, readable:Readable, inputSize=None, initialPageIdx:int=0, prefetchAmount:int=3, loadInitial=False, parent=None):
@@ -222,11 +248,17 @@ class ComicReader(QScrollArea):
         self.logger:logging.Logger = logging.getLogger("ComicReader")
         self.logger.debug(f"ComicReader displaying {readable.details.title}")
 
+        self.setStyleSheet("""
+            QMenu {background-color:purple; color: white}
+            QMenu::item:selected {background-color:pink; color: darkblue}
+            """)
 
         self.readable:Readable = readable
         self.debug:bool = False
         self.timing = AppTiming()
         # NOTE: if readable is a volume, some UI stuff will be different
+
+        self.detailPane:DetailsPane = None
 
         # Odd number, min 1. Represents the number of pages loaded at once INCLUDING current
         self.prefetchPageCount:int = max(1, prefetchAmount if prefetchAmount % 2 == 1 else prefetchAmount - 1)
@@ -237,7 +269,7 @@ class ComicReader(QScrollArea):
         self.pageCount:int = readable.pageCount
 
         # UI Time
-
+        # -------------------------------------------
         
         self.mouseRightControl:QWidget = QWidget(parent=self)
         self.mouseLeftControl:QWidget  = QWidget(parent=self)
@@ -301,6 +333,7 @@ class ComicReader(QScrollArea):
 
 
         # Mouse controls [Actions]
+        # -------------------------------------------------------
 
         # Use map for stuff, this is really verbose
         self.mouseRightControl.setStyleSheet('background: transparent; border: 1px dashed red')
@@ -310,6 +343,13 @@ class ComicReader(QScrollArea):
         self.mouseRightControl.move(600, 0)
         self.mouseLeftControl.move(0, 0)
 
+        # def handleMousePress(event:QMouseEvent):
+        #     if event.button() != Qt.MouseButton.RightButton:
+        #         event.accept()
+        #     self.changePage(forwards=True)
+        # self.nextPageAction.triggered.connect(handleMousePress)
+
+        # TODO: Forward right-click to parent
         self.mouseRightControl.mousePressEvent = lambda ev: self.changePage(forwards=True)
         self.mouseLeftControl.mousePressEvent = lambda ev: self.changePage(forwards=False)
         def mouseControlWheelHandler (event:QWheelEvent):
@@ -322,6 +362,7 @@ class ComicReader(QScrollArea):
         self.nextPageAction = QAction(self)
         self.nextPageAction.setShortcuts([Qt.Key.Key_L, Qt.Key.Key_Period])
         self.nextPageAction.triggered.connect(partial(self.changePage, forwards=True))
+        
 
         self.prevPageAction = QAction(self)
         self.prevPageAction.setShortcuts([Qt.Key.Key_Comma])
@@ -332,16 +373,22 @@ class ComicReader(QScrollArea):
         # self.goToStart.setShortcuts([Qt.Key.Key_0])
         # self.goToStart.triggered.connect(partial(self.changePage, forwards=False))
 
-        self.toggleDebugAction = QAction(self)
+        self.toggleDebugAction = QAction("Debug", self)
         self.toggleDebugAction.setShortcut(Qt.Key.Key_D)
         self.toggleDebugAction.triggered.connect(partial(self.toggleDebugMenu, None))
 
-        self.addActions([self.nextPageAction, self.prevPageAction, self.toggleDebugAction])
+        self.detailAction = QAction("Open Detail", self)
+        self.detailAction.setShortcut(QKeySequence("Ctrl+D"))
+        self.detailAction.triggered.connect(self.toggleDetailPane)
+
+        self.addActions([self.nextPageAction, self.prevPageAction, 
+            self.toggleDebugAction, self.detailAction])
 
         self.debug = False
         self.debugList = []
         self.addDebugMenu()
         
+
     def addDebugMenu(self):
         """
         Function to add debug menu on top of comicReader
@@ -368,7 +415,6 @@ class ComicReader(QScrollArea):
         self.debugList = [self.readableTitle, self.pageNumLabel, self.pageLoadedLabel, self.imageFormat]
 
         self.toggleDebugMenu(self.debug)
-        # self.updateDebugMenu()
 
     def updateDebugMenu(self):
         """
@@ -389,7 +435,6 @@ class ComicReader(QScrollArea):
             else:
                 self.imageFormat.setText(f"Image not found")
 
-   
     def toggleDebugMenu(self, force=None):
         "Show/Hide Debug labels"
         # self.logger.info(f"Toggle debug into {force}/{self.debug}")
@@ -410,6 +455,33 @@ class ComicReader(QScrollArea):
         # but scrollbar uses computer graphics formats
         self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dist*0.8)
             
+    def contextMenuEvent(self, ctxMenuEvent:QContextMenuEvent):
+        "Show context Menu with options"
+
+        ctxMenu:QMenu = QMenu(self)
+        ctxMenu.addAction(self.detailAction)
+        ctxMenu.addAction(None, "Close", lambda: self.closeReaderSgl.emit())
+        ctxMenu.exec(ctxMenuEvent.globalPos())
+
+    def toggleDetailPane(self):
+        "Show or hide Detail Pane"
+
+        if not self.detailPane:
+            widget = self.parent()
+            while widget.parent():
+                widget = widget.parent()
+            
+            sgtWidget = widget.superISW
+            self.detailPane = DetailsPane(sgtWidget, self)
+            self.detailPane.setReadable(self.readable)
+            self.detailPane.show()
+            self.detailPane.move(0,0)
+            self.detailPane.detailsCloseSgl.connect(self.toggleDetailPane)
+        else:
+            
+            self.detailPane.deleteLater()
+            self.detailPane = None
+
 
     def resizeEvent(self, re:QResizeEvent) -> None:
         """
@@ -638,6 +710,8 @@ class ComicReader(QScrollArea):
         self.readable.unloadAllPages()
         pass
 
+
+
 class ReadableLibrary(QScrollArea):
     """
     A Library displays all comics given to it as ComicPanels
@@ -676,7 +750,7 @@ class ReadableLibrary(QScrollArea):
         # for i in range(100):
         #     self.gLayout.setRowStretch(i, 1)
         
-        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False))
+        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, bg_color='purple'))
 
         # Grid -> Container -> ScrollArea -> CenterTab
         self.containerWidget = QWidget()
@@ -685,11 +759,12 @@ class ReadableLibrary(QScrollArea):
         self.fLayout = FlowLayout()
         # self.containerWidget.setLayout(self.gLayout)
         self.containerWidget.setLayout(self.fLayout)
+        self.fLayout.layoutResized.connect(lambda totalHeight: self.containerWidget.setFixedHeight(totalHeight))
         self.setWidget(self.containerWidget)
         # self.logger.debug(f"Scroll Area policy is {self.libraryScrollArea.sizePolicy().horizontalPolicy(), self.libraryScrollArea.sizePolicy().verticalPolicy()}")
 
         self.containerWidget.setStyleSheet('QWidget { background-color: purple }')
-        self.setStyleSheet('QScrollArea:vertical { background-color: purple; background: purple } ')
+        self.setStyleSheet('QScrollArea:vertical { background-color: purple;  } ')
 
         self.containerWidget.setFixedHeight(10000) # TODO: Dynamically expanded but yeah
         parentWidgetSize = self.size()
@@ -703,7 +778,7 @@ class ReadableLibrary(QScrollArea):
         self.detailPane = DetailsPane(gblSuggestWidget=suggestWidget, parent=self)
         self.detailPane.move(0,0) # TODO: Pick left/right depending on location
         self.detailPane.hide()
-        self.detailPane.detailsClose.connect(self.hideDetailsPane)
+        self.detailPane.detailsCloseSgl.connect(self.hideDetailsPane)
 
         # Search Widget
         self.searchWidget:SearchWidget = SearchWidget(parent=self, suggestWidget=suggestWidget)
@@ -717,6 +792,16 @@ class ReadableLibrary(QScrollArea):
         self.searchAction.triggered.connect(self.showHideSearch)
         self.addAction(self.searchAction)
 
+    # ===============================================================
+
+    def wheelEvent(self, scrEvent:QWheelEvent) -> None:
+        """
+        Scroll handler so I can go faster for the love of god
+        """
+        # TODO: Proportional to the height of the box is limits
+        dist = scrEvent.angleDelta().y() # -negative is downwards
+        self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dist*0.8)
+
     def libSAResizeHandler(self, resizeEvent:QResizeEvent):
         self.logger.debug(f"Resize event for Lib SA is {resizeEvent.size()}<-{resizeEvent.oldSize()}")
         # Send resize to lib container widget
@@ -729,24 +814,24 @@ class ReadableLibrary(QScrollArea):
         # self.containerWidget.setMinimumWidth(resizeEvent.size().width())
         self.containerWidget.setFixedHeight(self.fLayout.heightForWidth(resizeEvent.size().width()))
 
-    def placeCell(self, span=1):
-        """
-        Place a cell in a gridLayout with X columns
-        Resetting column count starts from the beginning
-        """
-        if span > 1 and (self.cellCount+1) % self.columnCount == 0: # Skip a cell if a span would add an extra column
-            self.cellCount += 1
-        retVal = [self.cellCount // self.columnCount, self.cellCount % self.columnCount]
-        self.cellCount += span # now imagine if I could add after the statement
-        # row, column
-        return retVal
+    # def placeCell(self, span=1):
+    #     """
+    #     Place a cell in a gridLayout with X columns
+    #     Resetting column count starts from the beginning
+    #     """
+    #     if span > 1 and (self.cellCount+1) % self.columnCount == 0: # Skip a cell if a span would add an extra column
+    #         self.cellCount += 1
+    #     retVal = [self.cellCount // self.columnCount, self.cellCount % self.columnCount]
+    #     self.cellCount += span # now imagine if I could add after the statement
+    #     # row, column
+    #     return retVal
 
-    def placePanel(self, widget, row_span=1):
-        "Helper function to place thingy"
-        self.gLayout.addWidget(widget, *self.placeCell(row_span), 1, row_span)
+    # def placePanel(self, widget, row_span=1):
+    #     "Helper function to place thingy"
+    #     self.gLayout.addWidget(widget, *self.placeCell(row_span), 1, row_span)
 
     def showHideSearch(self):
-        "Show hide search widget depending on index"
+        "Show hide search widget depending on current state"
         if self.searchWidget.isVisible():
             self.searchWidget.hide()
         else:
@@ -786,10 +871,13 @@ class ReadableLibrary(QScrollArea):
             comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
             # self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
             
-            totalHeight = self.fLayout.heightForWidth(self.containerWidget.width())
-            if cachedFixedHeight != totalHeight:
-                self.containerWidget.setFixedHeight(totalHeight)
-                cachedFixedHeight = totalHeight
+            
+            # totalHeight = self.fLayout.heightForWidth(self.containerWidget.width())
+            
+            # self.logger.info(f"flow layout height is {totalHeight}")
+            # if cachedFixedHeight != totalHeight:
+            #     self.containerWidget.setFixedHeight(totalHeight +20)
+            #     cachedFixedHeight = totalHeight
             QApplication.processEvents()
             self.update()
 
@@ -862,6 +950,9 @@ class ReadableLibrary(QScrollArea):
         "Hide details pane"
         self.detailPane.hide()
 
+
+
+
 class DetailsPane(QScrollArea):
     """
     A panel that's available for editing comic/volume data.
@@ -878,7 +969,7 @@ class DetailsPane(QScrollArea):
     color = 'snow'
 
     detailsChanged = pyqtSignal()
-    detailsClose = pyqtSignal()
+    detailsCloseSgl = pyqtSignal()
 
     def __init__(self, gblSuggestWidget, parent:QWidget = None) -> None:
         "Create DetailsPanel, readable to be added later"
@@ -936,7 +1027,7 @@ class DetailsPane(QScrollArea):
         self.saveChgBtn.clicked.connect(self.updateReadableDetails)
 
         self.exitBtn.setStyleSheet("background: red")
-        self.exitBtn.clicked.connect(lambda: self.detailsClose.emit())
+        self.exitBtn.clicked.connect(lambda: self.detailsCloseSgl.emit())
         # I need variables to tie text -> properties
 
         self.comicFileDetails = QLabel("ComicFileDetails")
@@ -1003,7 +1094,7 @@ class DetailsPane(QScrollArea):
 
         self.closeAction = QAction("Close")
         self.closeAction.setShortcuts([QKeySequence(QKeySequence.StandardKey.Cancel)])
-        self.closeAction.triggered.connect(lambda: self.detailsClose.emit())
+        self.closeAction.triggered.connect(lambda: self.detailsCloseSgl.emit())
         self.exitBtn.addAction(self.closeAction)
         
 
@@ -1087,4 +1178,60 @@ class DetailsPane(QScrollArea):
                 
                 
 
-    
+class OptionsTab(QScrollArea):
+    """
+    This is the Main Options menu for the Doujinsee program. 
+    It's a long scroll of all possible options ala VSCode, but I might slight it up into tabs later.
+    """
+
+    def __init__(self, DB_Manager:DB_Manager=None, parent=None):
+        super(QScrollArea, self).__init__(parent=parent)
+
+        self.logger:logging.Logger = logging.getLogger("OptionsTab")
+        
+        self.cntnWgt:QWidget = QWidget()
+        self.cntnWgt.setFixedSize(700, 700)
+        self.cntnWgt.setLayout(QVBoxLayout())
+        self.cntnWgt.setStyleSheet("background-color: darkpurple; color: white")
+        self.setWidget(self.cntnWgt)
+
+        # Start generating settings for stuff
+        self.optionWidgets:List[QWidget] = []
+        owList:List[QWidget] = self.optionWidgets
+
+        owList.append(QLabel("Database Management"))
+        owList[-1].setFont(QFont("Candara", 16, QFont.Weight.Bold))
+
+        # Monitored directories
+        owList.append(QLabel("Monitored Directories"))
+        owList[-1].setFont(QFont("Candara", 12, QFont.Weight.Bold))
+        owList.append(QListWidget())
+        for dir_path in AppSettings.MONITORED_FOLDER:
+            owList[-1].addItem(str(dir_path))
+        
+        owList[-1].contextMenuEvent = self.handleContextMenu
+        
+        owList[-1].setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        owList.append(QPushButton("Add M Dir"))
+        owList[-1].setStyleSheet('background-color: blue')
+        owList[-1].clicked.connect(self.addMonitoredDirectory)
+
+        owList.append(QLabel("AutoConvert ComicFiles"))
+        owList.append(QCheckBox("Upon new ComicFile import, create a default Readable for it"))
+        
+        # Add elemnts to stuff
+        for owq in owList:
+            owq.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            self.cntnWgt.layout().addWidget(owq, alignment=Qt.AlignmentFlag.AlignTop)
+        
+    def addMonitoredDirectory(self):
+        "Create a FileDialog and add new dir if not monitored/sub directory"
+
+        newDir = QFileDialog.getExistingDirectory(self, "Add Monitored Directory")
+        if newDir != "":
+            self.logger.info(f"Added {newDir} to the list of directories")
+
+    def handleContextMenu(self, ctxMenuEvent:QContextMenuEvent):
+        ctxMenu = QMenu(self)
+        ctxMenu.addAction(None, "Remove")
+        ctxMenu.exec(ctxMenuEvent.globalPos())

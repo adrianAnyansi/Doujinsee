@@ -12,7 +12,7 @@ from json import loads as json_loads
 from PyQt6.QtCore import QRunnable, pyqtSignal, QObject
 
 from data.DatabaseModules import ComicFile, DB_Manager, Readable, Comic, GetComicObject
-from dds_utils import ProgramSettings, parseDoujinshiFileName
+from dds_utils import parseDoujinshiFileName
 
 # NOTE: To use signals, QRunnable is neccessary, but I need a generic thread thats 
 # used for changing readable objects. That might be a python func and not a runnable
@@ -69,8 +69,9 @@ class QR_LoadComicDatabase(QRunnable):
 
     def run(self):
         "Intended to be run once per directory"
-        self.logger.info("WHERE")
+        # self.logger.info("WHERE") # NOTE: Used to not be debuggable, but might have been a temp issue
         comicFileSet = self.DB.ingestDirectoryDatabase(self.dir_path)
+        # TODO: directory items should be its own thread
         self.DB.ingestDirectoryItems(self.dir_path, ignoreCFSet=comicFileSet)
 
         self.signals.finishedThread.emit()

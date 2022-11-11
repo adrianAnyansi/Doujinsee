@@ -10,7 +10,6 @@ from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
-# from data.DatabaseModules import DB_Manager, IndexSet, IndexTerm
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from dds_utils import AppTiming, boolDipole, parseSearchString, SearchExp
 from util.FuzzyMatchModule import FuzzyMatch
@@ -33,7 +32,7 @@ class TransparentScrollBar(QScrollBar):
     }
     QScrollBar:vertical, QScrollBar:horizontal
     {
-        background: transparent;
+        background: %1;
         border: none;
         margin: 0px;
     }
@@ -42,12 +41,16 @@ class TransparentScrollBar(QScrollBar):
     }
     """
 
-    def __init__(self, autoHide=True, parent=None, scrollBarLink=None):
+    def __init__(self, autoHide=True, parent=None, scrollBarLink=None, bg_color:str=None):
         super(TransparentScrollBar, self).__init__(parent=parent)
         
         # self.parent = parent
         self.logger = logging.getLogger('Transparent Scroll')
-        self.setStyleSheet(TransparentScrollBar.scrollBarCSS)
+        
+        default_bg = "transparent"
+        if bg_color:
+            default_bg = bg_color
+        self.setStyleSheet(TransparentScrollBar.scrollBarCSS.replace('%1', default_bg))
 
         self.scrollBarLink = scrollBarLink
 
@@ -67,6 +70,7 @@ class TransparentScrollBar(QScrollBar):
             self.hoverFade.setEndValue(1)
             self.hoverFade.setDirection(QAbstractAnimation.Direction.Backward)
             self.hoverFade.start()
+        
     
     def updateSliderValue(self, value):
         self.blockSignals(True) # I think blocking signals on link prevents ScrollArea update
@@ -420,7 +424,7 @@ class SearchWidget(QWidget):
         SearchWidget.operatorFmt = QTextCharFormat()
         SearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
 
-        logger.info("Set char formats for syntax")
+        logger.debug("Set char formats for syntax")
 
     def __init__(self, parent:Optional[QWidget]=None, suggestWidget:SuggestionWidget=None, 
             optionList:List[Any]=[]):

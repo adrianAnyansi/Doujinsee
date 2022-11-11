@@ -13,18 +13,19 @@ from PyQt6.QtCore import *
 import sys, time, logging, os
 
 from random import randint
-from datetime import datetime
 from queue import Empty, Queue
 from typing import List, Set, Tuple
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from dds_utils import File_Formats, getFileExtension, parseDoujinshiFileName, AppTiming
-from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary
+from dds_utils import AppTiming
+from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
-from data.DatabaseModules import ComicFile, Readable, DB_Manager, GetComicObject, Comic
+from data.DatabaseModules import DB_Manager, AppSettings
+from data.ReadableModule import Readable
 from data.IndexModule import IndexValidator
-from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileCreator, ComicFileImageLoader, QR_LoadRootDatabase
+from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase
 
 # TODO: Use path objects instead of string concat
 dir = r"C:\Users\Tobe\Videos\Doujinsee\cover_pages"
@@ -32,12 +33,6 @@ example_comics_dir = r"C:\Users\Tobe\Videos\Doujinsee\example_comics"
 
 flash_drive_comics =  r"E:\.bootdrive\bin-trim" # Boot drive test
 hdd_comics = r"D:\HGST\bin" # SSD test
-
-
-class Settings(object):
-    cf_prefetch:int = 21
-    auto_import_comicFile:bool = True
-    monitored_directories = [example_comics_dir]
 
 
 class MainWindow(QMainWindow):
@@ -75,9 +70,9 @@ class MainWindow(QMainWindow):
         self.mainWindowWidget = QWidget()
         self.mainWindowWidget.setLayout(self.mainLayout)
         self.mainWindowWidget.setStyleSheet('background-color: #222')
-        self.mainWindowWidget.setContentsMargins(0, 10, 0, 0)
+        self.mainWindowWidget.setContentsMargins(0, 0, 0, 0)
         self.setCentralWidget(self.mainWindowWidget)
-
+        self.setContentsMargins(0,0,0,0)
         
         # Left sidebar
         self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
@@ -123,6 +118,7 @@ class MainWindow(QMainWindow):
         # self.mouseMoveEvent = moveSuperISW
 
         # Generate tab for widget testing
+        # ----------------------------------------------------------------------------------------
         self.widgetBidget = QWidget()
         self.widgetBidget.setStyleSheet("background-color: lightblue")
         self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
@@ -153,9 +149,14 @@ class MainWindow(QMainWindow):
         # self.testSearchWidget.setTitleArtistOptList()
         self.isw = SuggestionWidget(parent=self.widgetBidget)
         self.isw.move(0, 260)
-        
 
-        # self.centerTabWidget.setCurrentIndex(1)
+
+        # Option Tab testing
+        # ------------------------------------------------------------------------------
+        self.optionsTab = OptionsTab()
+        self.centerTabWidget.addTab(self.optionsTab, 'Options')
+
+        self.centerTabWidget.setCurrentIndex(2)
 
         # ==========================================
 
@@ -168,12 +169,7 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.addAction(self.closeTabAction)
 
 
-        # Right collapsable sidebar
-        # ------------------------------------------------------------
-        # TODO: Add details bar in a drawer here
-        # TODO: Gonna move this to a UI class 
-
-        # Lower status bar
+        # Lower status bar 1 & 2
         self.statusBar().setSizeGripEnabled(False)
         self.statusBarLabel = QLabel("Status Bar")
         self.statusBarLabel2nd = QLabel("Status Bar 2")
@@ -218,11 +214,12 @@ class MainWindow(QMainWindow):
         Queue up checking and monitoring of folders
         """
         
-        self.logger.info(f"Root database loaded in {self.timing.readWatchMsStr('startup')}")
-        self.logger.info(f"Comic List is {len(DB_Manager.comicObjList)} comics")
+        self.logger.info(f"Root database ({len(DB_Manager.comicObjList)}) comics loaded in {self.timing.readWatchMsStr('startup')}")
         
         # TODO: Start up multiple threads and load all monitored
-        comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, example_comics_dir)
+        # comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, example_comics_dir)
+        firstFolder = list(AppSettings.MONITORED_FOLDER)[0] # TODO: load each dir when locks are implemented
+        comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, firstFolder)
         comicDirIngestThread.signals.finishedThread.connect(self.directoriesLoadedSlot)
         QThreadPool.globalInstance().start(comicDirIngestThread)
         self.logger.info("Started directory ingest thread")
@@ -236,11 +233,6 @@ class MainWindow(QMainWindow):
         self.timing.startWatch("comic_thumbnail_scheduler")
         self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
         self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
-        
-        # comicPanel:ComicPanel
-        # for comicPanel in self.librarySAWidget.panelList:
-        #     if "no nut" not in comicPanel.readable.details.title.lower():
-        #         comicPanel.hide()
 
         self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
@@ -361,7 +353,8 @@ class MainWindow(QMainWindow):
         # TODO: If not readable (movie), do something different
         # self.logger.info(f"open comic with switchTab={switchTab}")
         self.timing.startWatch("comic_tab_open")
-        newComicTab = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=9)
+        newComicTab = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=AppSettings.PREFETCH)
+        newComicTab.closeReaderSgl.connect(self.closeTabHandler)
         
         self.openedReadables.setdefault(comicReadable, 0)
         self.openedReadables[comicReadable] += 1
@@ -375,8 +368,11 @@ class MainWindow(QMainWindow):
         self.logger.debug("Close tab triggered")
         t_idx = self.centerTabWidget.currentIndex()
         tabWidget = self.centerTabWidget.currentWidget()
+
         if isinstance(tabWidget, ComicReader):
             comicReadable = tabWidget.readable
+            tabWidget.closeReaderSgl.disconnect(self.closeTabHandler)
+            tabWidget.deleteLater()
             self.openedReadables[comicReadable] -= 1 # Simple open counter, might class it
             if self.openedReadables[comicReadable] <= 0:
                 self.logger.debug(f"Unloading all pages for readable {comicReadable}")
@@ -407,8 +403,9 @@ class MainWindow(QMainWindow):
         # allThreadsExited = QThreadPool.globalInstance().waitForDone(10)
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
-        # self.DB_Manager.writeRootDatabase()
-        # self.logger.info("Wrote database to file")
+        if AppSettings.WRITE_DB_ON_EXIT:
+            self.DB_Manager.writeRootDatabase()
+            self.logger.info("Wrote database to file")
 
         while QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
@@ -446,7 +443,10 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
 
     logging.getLogger(f'{context.category}').log(logLevel, message)
 
+# ==============================================================================
+
 if __name__ == "__main__":
+# ==============================================================================
     
     fullLogFormat = logging.Formatter("[{asctime}] [{levelname:^9}]::{origin:<25} > {message}", style='{')
     miniLogFormat = logging.Formatter("[{asctime}.{msecs:=03.0f}] [{levelname:^9}]::{name:25} > {message}", datefmt="%H:%M:%S", style='{')
@@ -494,6 +494,13 @@ if __name__ == "__main__":
         example_comics_dir = hdd_comics
     elif '-e' in sys.argv:
         example_comics_dir = flash_drive_comics
+
+    # Import config
+    # ProgramSettings.MONITORED_FOLDER.add(Path(example_comics_dir))
+    # ProgramSettings.writeConfigFile()
+    AppSettings.readConfigFile()
+    
+
 
     app = QApplication(sys.argv)
     window = MainWindow()
