@@ -18,8 +18,9 @@ from typing import List, Set, Tuple
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from argparse import ArgumentParser
 
-from dds_utils import AppTiming
+from dds_utils import AppTiming, is_release
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from data.DatabaseModules import DB_Manager, AppSettings
@@ -27,13 +28,7 @@ from data.ReadableModule import Readable
 from data.IndexModule import IndexValidator
 from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase
 
-# TODO: Use path objects instead of string concat
-dir = r"C:\Users\Tobe\Videos\Doujinsee\cover_pages"
-example_comics_dir = r"C:\Users\Tobe\Videos\Doujinsee\example_comics"
-
-flash_drive_comics =  r"E:\.bootdrive\bin-trim" # Boot drive test
-hdd_comics = r"D:\HGST\bin" # SSD test
-
+VERSION = '0.0.1'
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -69,31 +64,33 @@ class MainWindow(QMainWindow):
         # Set the central widget of the Window.
         self.mainWindowWidget = QWidget()
         self.mainWindowWidget.setLayout(self.mainLayout)
-        self.mainWindowWidget.setStyleSheet('background-color: #222')
+        self.mainWindowWidget.setStyleSheet('background-color: #240a2e')
         self.mainWindowWidget.setContentsMargins(0, 0, 0, 0)
         self.setCentralWidget(self.mainWindowWidget)
         self.setContentsMargins(0,0,0,0)
         
         # Left sidebar
         self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
-        self.leftSideBar.setStyleSheet("background-color: #AAA")
-        # self.leftSideBar.setFixedWidth(100)
+        self.leftSideBar.setStyleSheet("background-color: #441654; color: white")
+        self.leftSideBar.setFixedWidth(100)
         # Left sidebar content
         homeBtn = QPushButton("Library")
         homeBtn.clicked.connect(self.openLibraryTab)
         listCollapse = QPushButton("List v")
-        self.leftSidebarLayout.addWidget(homeBtn)
-        self.leftSidebarLayout.addWidget(listCollapse)
+        self.comicTotalLabel = QLabel("Total: #")
+        self.leftSidebarLayout.addWidget(homeBtn, alignment=Qt.AlignmentFlag.AlignTop)
+        self.leftSidebarLayout.addWidget(listCollapse, alignment=Qt.AlignmentFlag.AlignTop)
+        self.leftSidebarLayout.addWidget(self.comicTotalLabel, alignment=Qt.AlignmentFlag.AlignTop)
         self.leftSideBar.setLayout(self.leftSidebarLayout)
 
         # ToolTip/Suggestion
         # -----------------------------------------------------------------------------
         
-        def moveSuperISW(event:QMouseEvent):
-            # self.logger.info("Recieved mouse event")
-            mouse_pos = event.globalPosition()
-            # parent_pos = self.mapFromGlobal(mouse_pos)
-            self.superISW.showAt(mouse_pos)
+        # def moveSuperISW(event:QMouseEvent):
+        #     # self.logger.info("Recieved mouse event")
+        #     mouse_pos = event.globalPosition()
+        #     # parent_pos = self.mapFromGlobal(mouse_pos)
+        #     self.superISW.showAt(mouse_pos)
             
         
         self.superISW = SuggestionWidget(parent=self)
@@ -103,60 +100,86 @@ class MainWindow(QMainWindow):
         # Center panel
         # -----------------------------------------------------------------------------
         # TODO: Move all this to the UI class
-        self.centerTabWidget.setStyleSheet("""QTabWidget::pane { background-color: #F33 }""")
+        self.centerTabWidget.setStyleSheet("""
+            QTabWidget::pane { 
+                background-color: blue;
+                border: 0;
+                border-top: 2px solid black;
+            }
+
+            /*QTabWidget::pane > * {
+                border-top: 2px solid black;
+            }*/
+
+            QTabBar::tab {
+                border-left: 2px solid transparent;
+                padding: 2px 5px;
+                background-color: #4f1c75;
+                color: white;
+                font-weight: 800;
+                font: Candara;
+            }
+            QTabBar::tab:selected {
+                background-color: #7a1b20;
+            }
+            """)
+
 
         # Generate home/library tab. TODO: Change to flow layout
         self.librarySAWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
         self.librarySAWidget.openComicSignal.connect(self.openComicFile)
         self.librarySAWidget.openAndReadComicSignal.connect(partial(self.openComicFile, switchTab=True))
+        self.librarySAWidget.setFrameShape(QFrame.Shape.NoFrame)
         self.centerTabWidget.addTab(self.librarySAWidget, "Library")
+        
 
         # -----------------------------------------------------------------------------
 
+        # TODO: Move all testing to its own module/file
         
         # self.setMouseTracking(True)
         # self.mouseMoveEvent = moveSuperISW
 
         # Generate tab for widget testing
         # ----------------------------------------------------------------------------------------
-        self.widgetBidget = QWidget()
-        self.widgetBidget.setStyleSheet("background-color: lightblue")
-        self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
+        # self.widgetBidget = QWidget()
+        # self.widgetBidget.setStyleSheet("background-color: lightblue")
+        # self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
         
-        # self.widgetBidget.setLayout()
-        qwidget = QLabel('Hi', parent=self.widgetBidget)
-        qwidget.move(10, 0)
+        # # self.widgetBidget.setLayout()
+        # qwidget = QLabel('Hi', parent=self.widgetBidget)
+        # qwidget.move(10, 0)
 
-        qlabelShadow = QLabel("Text", parent=self.widgetBidget)
-        qlabelShadow.move(100, 0)
-        qlabelShadow.setStyleSheet("border : 2px solid red; color: red; background: transparent")
-        textShadow = QGraphicsDropShadowEffect(qlabelShadow)
-        textShadow.setBlurRadius(1)
-        textShadow.setOffset(10,10)
-        textShadow.setColor(QColor("black"))
-        qlabelShadow.setGraphicsEffect(textShadow)
+        # qlabelShadow = QLabel("Text", parent=self.widgetBidget)
+        # qlabelShadow.move(100, 0)
+        # qlabelShadow.setStyleSheet("border : 2px solid red; color: red; background: transparent")
+        # textShadow = QGraphicsDropShadowEffect(qlabelShadow)
+        # textShadow.setBlurRadius(1)
+        # textShadow.setOffset(10,10)
+        # textShadow.setColor(QColor("black"))
+        # qlabelShadow.setGraphicsEffect(textShadow)
 
-        self.testSearchWidget = SearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, 
-            optionList=list('ABCSDFASDFDFSGO;FGL;JKHD'))
-        self.testSearchWidget.move(0,30)
+        # self.testSearchWidget = SearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, 
+        #     optionList=list('ABCSDFASDFDFSGO;FGL;JKHD'))
+        # self.testSearchWidget.move(0,30)
 
-        self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
-        self.testCustomTextEdit.setStyleSheet("""
-        background-color: black; color: snow""")
-        self.testCustomTextEdit.setText('This is not a drill!!!')
-        self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
-        self.testCustomTextEdit.move(0,100)
-        # self.testSearchWidget.setTitleArtistOptList()
-        self.isw = SuggestionWidget(parent=self.widgetBidget)
-        self.isw.move(0, 260)
+        # self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
+        # self.testCustomTextEdit.setStyleSheet("""
+        # background-color: black; color: snow""")
+        # self.testCustomTextEdit.setText('This is not a drill!!!')
+        # self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
+        # self.testCustomTextEdit.move(0,100)
+        # # self.testSearchWidget.setTitleArtistOptList()
+        # self.isw = SuggestionWidget(parent=self.widgetBidget)
+        # self.isw.move(0, 260)
 
 
         # Option Tab testing
         # ------------------------------------------------------------------------------
-        self.optionsTab = OptionsTab()
-        self.centerTabWidget.addTab(self.optionsTab, 'Options')
+        # self.optionsTab = OptionsTab()
+        # self.centerTabWidget.addTab(self.optionsTab, 'Options')
 
-        self.centerTabWidget.setCurrentIndex(2)
+        # self.centerTabWidget.setCurrentIndex(2)
 
         # ==========================================
 
@@ -176,7 +199,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.statusBarLabel, 0)
         self.statusBar().addPermanentWidget(QLabel(), 1) # Equally spaced
         self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 0)
-        self.statusBar().setStyleSheet("QStatusBar { background: darkblue; color: white; } QLabel { color: white; font-weight: bold }")
+        self.statusBar().setStyleSheet("QStatusBar { background: #16114f; color: white; } QLabel { color: white; font-weight: bold }")
 
 
         # ===========================================================================================
@@ -218,11 +241,12 @@ class MainWindow(QMainWindow):
         
         # TODO: Start up multiple threads and load all monitored
         # comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, example_comics_dir)
-        firstFolder = list(AppSettings.MONITORED_FOLDER)[0] # TODO: load each dir when locks are implemented
-        comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, firstFolder)
-        comicDirIngestThread.signals.finishedThread.connect(self.directoriesLoadedSlot)
-        QThreadPool.globalInstance().start(comicDirIngestThread)
-        self.logger.info("Started directory ingest thread")
+        if AppSettings.MONITORED_FOLDER:
+            firstFolder = list(AppSettings.MONITORED_FOLDER)[0] # TODO: load each dir when locks are implemented
+            comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, firstFolder)
+            comicDirIngestThread.signals.finishedThread.connect(self.directoriesLoadedSlot)
+            QThreadPool.globalInstance().start(comicDirIngestThread)
+            self.logger.info("Started directory ingest thread")
 
     def directoriesLoadedSlot(self):
         "Show all the comics in the library"
@@ -232,11 +256,13 @@ class MainWindow(QMainWindow):
         # NOTE: Tell library to load X comics
         self.timing.startWatch("comic_thumbnail_scheduler")
         self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
+        
+        self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
         self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
 
-        self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
+        # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
-        self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
+        # self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
 
         self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
@@ -404,7 +430,8 @@ class MainWindow(QMainWindow):
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
         if AppSettings.WRITE_DB_ON_EXIT:
-            self.DB_Manager.writeRootDatabase()
+            AppSettings.writeConfigFile()
+            DB_Manager.writeRootDatabase()
             self.logger.info("Wrote database to file")
 
         while QThreadPool.globalInstance().activeThreadCount() > 0:
@@ -448,10 +475,29 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
 if __name__ == "__main__":
 # ==============================================================================
     
+    parser = ArgumentParser()
+    parser.add_argument('--root', '-r', action='store', help='Change the root setting location')
+    parser.add_argument('--no-log', action='store_true', help='Do not log to file at all')
+    sys_args = parser.parse_args()
+
+    
+    # NOTE: Change root location & import config 
+    # ProgramSettings.MONITORED_FOLDER.add(Path(example_comics_dir))
+    # ProgramSettings.writeConfigFile()
+    if sys_args.root:
+        AppSettings.ROOT_LOC = Path(sys_args.root).absolute()
+    AppSettings.readConfigFile()
+
+    # Set up logging
+    if not AppSettings.ROOT_LOC.exists():
+        AppSettings.ROOT_LOC.mkdir()
+    logPath = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_LOG)
+
     fullLogFormat = logging.Formatter("[{asctime}] [{levelname:^9}]::{origin:<25} > {message}", style='{')
     miniLogFormat = logging.Formatter("[{asctime}.{msecs:=03.0f}] [{levelname:^9}]::{name:25} > {message}", datefmt="%H:%M:%S", style='{')
 
-    fileHandler = logging.FileHandler('test/doujinsee.log', encoding="utf8")
+    # TODO: Rotating file handler
+    fileHandler = logging.FileHandler(logPath, encoding="utf8") # File handler
     fileHandler.setLevel(logging.NOTSET)
     fileHandler.setFormatter(fullLogFormat)
 
@@ -459,20 +505,19 @@ if __name__ == "__main__":
     consoleHandler.setLevel(logging.INFO)
     consoleHandler.setFormatter(miniLogFormat)
 
-    # libPngFilter = logging.Filter()
-
-    # NOTE: Root logger is set to all, do a debug flag that manages logging params
-    if '--no-log' in sys.argv:
-        print("No logging")
-        logLevel = 1000
-    else:
-        logLevel = logging.NOTSET
-
     class CustomLogRecord(logging.LogRecord): # thanks Anakhand on SO
         "Really here just to combine name+lineno"
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self.origin = f"{self.name}@{self.lineno}"
+
+    # NOTE: Root logger is set to all, do a debug flag that manages logging params
+    # TODO: Is no-log relevant?
+    if sys_args.no_log in sys.argv:
+        print("All logging disabled")
+        logLevel = 1000
+    else:
+        logLevel = logging.NOTSET
 
     rootLogger = logging.getLogger()
     logging.setLogRecordFactory(CustomLogRecord)
@@ -484,24 +529,28 @@ if __name__ == "__main__":
 
     # stack_lines = traceback.format_stack() # TODO: Show stack trace to add in debugging
     qInstallMessageHandler(qtMessageHandler)
+
+    
+    # NOTE: Set up other application configs
+    # ================================================
+
     # https://stackoverflow.com/questions/71458968/pyqt6-how-to-set-allocation-limit-in-qimagereader
     # workaround for QImageReader limit
-    os.environ['QT_IMAGEIO_MAXALLOC'] = "150"
+    os.environ['QT_IMAGEIO_MAXALLOC'] = "250" if is_release() else "150"
     # QImageReader.setAllocationLimit(0)
-    # qInfo('important text')
 
-    if '-d' in sys.argv:
-        example_comics_dir = hdd_comics
-    elif '-e' in sys.argv:
-        example_comics_dir = flash_drive_comics
+    # example_comics_dir = r"C:\Users\Tobe\Videos\Doujinsee\example_comics"
+    # flash_drive_comics =  r"E:\.bootdrive\bin-trim" # Boot drive test
+    # hdd_comics = r"D:\HGST\bin" # SSD test
+    # if '-d' in sys.argv:
+    #     example_comics_dir = hdd_comics
+    # elif '-e' in sys.argv:
+    #     example_comics_dir = flash_drive_comics
 
-    # Import config
-    # ProgramSettings.MONITORED_FOLDER.add(Path(example_comics_dir))
-    # ProgramSettings.writeConfigFile()
-    AppSettings.readConfigFile()
     
 
-
+    # NOTE: Start the program
+    # ===========================================
     app = QApplication(sys.argv)
     window = MainWindow()
     window.setUnifiedTitleAndToolBarOnMac(True) # Dont think this does anything on Win?? Also no toolbar
@@ -509,6 +558,7 @@ if __name__ == "__main__":
     # TODO: There are specific methods when app is suspended/about to exit, should test those
 
     window.show()
+    logger.info(f' {"Release" if is_release() else "Debug"} build {VERSION} is running')
     logger.info("Application show")
 
     app.exec()

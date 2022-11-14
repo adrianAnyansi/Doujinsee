@@ -3,7 +3,7 @@ from dds_utils import *
 from ui.UIModules import *
 from data.DatabaseModules import *
 from util.FuzzyMatchModule import *
-from random import randint, random
+from random import randint, random, shuffle
 from random import choice as randchoice
 
 ascii_chars = [chr(i) for i in range(65,94)]
@@ -425,7 +425,7 @@ class UtilsMethodTest(unittest.TestCase):
 
         print(buckets)
     
-    # @unittest.skip("Turning off FuzzyMatch for now")
+    @unittest.skip("Turning off FuzzyMatch for now")
     def test_13_fuzzyMatchPerformance(self):
         "Test actual fuzzy match instead of just utilities"
 
@@ -497,6 +497,108 @@ class UtilsMethodTest(unittest.TestCase):
         # testFuzzyMatch(testquery8, testList)
 
         # testFuzzyMatch('Elec', ['ewe', 'Evolution of Electricity'])
+
+
+    def test_14_YAML_Parser(self):
+        """Test to ensure yaml parser additions do not break things"""
+
+        from data.AppSettings import YamlCfgDumper, YamlCfgLoader
+
+        # Path check
+        path_str:str = './randomString/' 
+        p1:Path = Path(path_str)
+        yamlPathStr:str = yaml.dump(p1, Dumper=YamlCfgDumper).strip()
+        reform_p1:Path = yaml.load(yamlPathStr, Loader=YamlCfgLoader)
+        self.assertEqual(p1, reform_p1)
+        self.assertTrue(yamlPathStr.startswith(YamlCfgDumper.PATH_REPR))
+        # self.assertEqual(yamlPathStr, f"!Path '{str(p1)}'")
+
+        # Set check
+        set_list:List[str] = 'uh oh back to the lab again'.split()
+        set_obj:Set = set(set_list)
+        yamlSetStr:str = yaml.dump(set_obj, Dumper=YamlCfgDumper)
+        reform_set:Set = yaml.load(yamlSetStr, Loader=YamlCfgLoader)
+        
+        self.assertTrue(yamlSetStr.startswith(YamlCfgDumper.SET_REPR))
+        for objstr in set_obj:
+            self.assertTrue(objstr in yamlSetStr)
+
+        self.assertEqual(set_obj, reform_set)
+
+    def test_15_parseNaturalSort(self):
+        "Natural sort stuff here aya great"
+
+        testStr = 'this is just text.fmt'
+        testDigitStr = '1234353425.nnn'
+        s_d_str = 'ice_11.jpg'
+        d_s_str = '23_hhh.png'
+        u_d_str = '_256.png'
+        dsd_str = 'nnn 44_ghost.paper'
+        testBothDiffStr = '1_ice_22_hey.jpg'
+        danger = '1word_88_f_99.jpg'
+
+        testBothStrBreak = pageNameParser(s_d_str)
+
+        def stripSuffix(in_str:str):
+            return in_str[:in_str.rindex('.')]
+
+        def checkBreakLoss(in_str):
+            self.assertEqual(''.join([str(p) for p in pageNameParser(in_str)]), stripSuffix(in_str))
+        
+        self.assertEqual(pageNameParser(testStr), ['this is just text'])
+        self.assertEqual(pageNameParser(testDigitStr), [1234353425])
+        self.assertEqual(pageNameParser(s_d_str), (['ice_', 11]))
+        self.assertEqual(pageNameParser(d_s_str), ([23, '_hhh']))
+        self.assertEqual(pageNameParser(u_d_str), (['_', 256]))
+        self.assertEqual(pageNameParser(dsd_str), (['nnn ', 44, '_ghost']))
+        self.assertEqual(pageNameParser(testBothDiffStr), ([1, '_ice_', 22, '_hey']))
+        self.assertEqual(pageNameParser(danger), ([1, 'word_', 88, '_f_', 99]))
+        # checkBreakLoss(testDigitStr)
+        checkBreakLoss(s_d_str)
+        checkBreakLoss(testBothDiffStr)
+        checkBreakLoss(d_s_str)
+        checkBreakLoss(u_d_str)
+        checkBreakLoss(dsd_str)
+        checkBreakLoss(danger)
+
+
+        # Test that numbers are in fact numbers
+        self.assertEqual(testBothStrBreak[1], 11)
+        self.assertEqual(pageNameParser(d_s_str)[0], 23)
+        self.assertEqual(pageNameParser(u_d_str)[1], 256)
+        
+        page_3 = '3.jpg'
+        page_22 = '22.jpg'
+        self.assertTrue(page_3 > page_22)
+        self.assertTrue(pageNameParser(page_3) < pageNameParser(page_22))
+
+        # Begin testing parserRoundUp
+
+        pageList = [f'yager_{num}.png' for num in range(100)]
+        pageList += [f'0yager_{num}.png' for num in range(25)]
+        pageList += [f'f0yager_{num}.png' for num in range(25)]
+
+        pageParserRoundup(pageList).sort() # These should be balanced
+        
+        from timeit import timeit
+        testcases = ['yager_{num}.png', 'mko_54_er345_4_{num}.355', 'a7a79s7f676we0w7rt6_{num}.sdf',
+                    'sdf{num}7f8f0{num}.psod', '{num}sd7d7f8s9g7f6sd.png', '{num}{num}{num}3{num}{num}.png',
+                    '{num}{num}{num}{num}{num}w.png']
+
+        def shuffleReturn(seq) -> List:
+            shuffle(seq)
+            return seq
+        
+        for testcase in testcases:
+            core = [testcase.format(num=num) for num in range(100)]
+            
+            flatTime = timeit(lambda: shuffleReturn(core).sort(), number=100)
+            noRemoveTime = timeit(lambda: pageParserStrUpdate(shuffleReturn(core)).sort(), number=100)
+            noRemoveTime = timeit(lambda: pageParserRoundup(shuffleReturn(core), dontRemove=True).sort(), number=100)
+            removeTime = timeit(lambda: pageParserRoundup(shuffleReturn(core), dontRemove=False).sort(), number=100)
+            print(f"For case {testcase} flatSort: {flatTime:.3}ms | balanceSort: {noRemoveTime:.3}ms | removeSort:{removeTime:.3}")
+        
+
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"

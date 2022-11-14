@@ -2,6 +2,7 @@ from enum import Enum
 from functools import reduce
 import heapq
 import itertools
+import sys
 from string import ascii_letters
 from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, Any, Callable
 import logging, time
@@ -575,16 +576,6 @@ def genRandomStr(stringlen=1):
     "Generate random ascii string length"
     return ''.join([ ascii_letters[randint(0,len(ascii_letters)-1)] for x in range(stringlen) ])
 
-def genAllCombinations(iter:Iterable[Any]) -> List[Any]:
-    """Given an iterable, return all possible combinations of the contents. 
-    Individual elements are treated as single element lists"""
-
-    # TODO: Finish this later probably
-    finalList:List[Any] = []
-    for elem in iter:
-        if isinstance(elem, Iterable):
-            finalList.extend()
-
         
 def boolDipole(bool_condition:bool, incl_negative=False) -> int:
     """
@@ -622,3 +613,210 @@ def getSuggestWidgetFromWidget(widget):
         widget = widget.parent()
 
     return widget.superISW
+
+def is_release():
+    "Returns true if this is RELEASE build"
+    return hasattr(sys, '_MEIPASS')
+
+def getDataFile(filename):
+    """
+    Receives a Path to a data file on disk.
+    If in the pyInstaller via _MEIPASS extraction, return that
+    Else return from the ext_lib location
+    NOTE: Currently debug* uses the dds_utils location to find 
+    """
+    
+    if hasattr(sys, '_MEIPASS'):
+        return Path(sys._MEIPASS).joinpath('ext_lib').joinpath(filename).absolute()
+    else:
+        curr_file_path = Path(__file__)
+        src_path = None
+        for path in curr_file_path.parents:
+            if path.stem == 'src':
+                src_path = path
+                break
+        if not src_path:
+            raise FileNotFoundError('Src folder not found in parent category')
+        else:
+            return src_path.joinpath('ext_lib').joinpath(filename)
+            
+def pageNameParser(page_filename:str) -> List[Any]:
+    """
+    Assumptions: format is name.img_fmt and all parts exist.
+    Returns a tuple with strs/ints
+    """
+
+    if not page_filename:
+        return page_filename
+
+    pageDigitList:List[List[str]] = []
+    digitMode:bool = None
+    skipTilPeriod:bool = True
+    flipList:List[int] = []
+
+    # TODO: Reverse iteration, skip until first period and save flip positions
+    for i in range(len(page_filename)-1, -1, -1):
+        lt = page_filename[i]
+        if skipTilPeriod:
+            if lt == '.':
+                skipTilPeriod = False
+            continue
+        elif digitMode == None or (digitMode and not lt.isdigit()) or (digitMode==False and lt.isdigit()):
+            flipList.append(i+1)
+            digitMode = lt.isdigit()
+
+    # forward iter, update 
+    lastIdx = 0
+    flipList.reverse()
+    for flipSpot in flipList:
+        substr = page_filename[lastIdx:flipSpot]
+        pageDigitList.append(int(substr) if digitMode else substr)
+        digitMode = not digitMode
+        lastIdx = flipSpot
+    
+    return pageDigitList
+
+def getDigitList(page_filename:str) -> List[Any]:
+    """
+    Assumptions: format is name.img_fmt and all parts exist.
+    Returns a tuple with strs/ints
+    """
+
+    if not page_filename:
+        return page_filename
+
+    pageDigitList:List[List[str]] = []
+    digitMode:bool = None
+    skipTilPeriod:bool = True
+    flipList:List[int] = []
+
+    # TODO: Reverse iteration, skip until first period and save flip positions
+    for i in range(len(page_filename)-1, -1, -1):
+        lt = page_filename[i]
+        if skipTilPeriod:
+            if lt == '.':
+                skipTilPeriod = False
+            continue
+        elif digitMode == None or (digitMode and not lt.isdigit()) or (digitMode==False and lt.isdigit()):
+            flipList.append(i+1)
+            digitMode = lt.isdigit()
+
+    return flipList, digitMode
+
+
+def pageParserStrUpdate(pageFilenames:List[str]) -> List[str]:
+    """
+    Given a list of page file_names, using the flipList update incorrect filenames
+    """
+    DIGIT_PAD = '0'
+    LT_PAD = '_'
+
+    # quick length check
+    lenCheck = {}
+    lenMax = 0
+    for pagefn in pageFilenames:
+        pageLen = len(pagefn)
+        lenCheck.setdefault(pageLen, 0)
+        lenCheck[pageLen] += 1
+        lenMax = max(lenMax, pageLen)
+    
+    for pageLen in lenCheck:
+        if lenCheck[pageLen] == len(pageFilenames):
+            return pageFilenames
+    
+    # Look through filenames for formatting
+    flipLoc:Dict[Tuple, Set] = {}
+    pageFlipList:List[List[int], bool] = [getDigitList(page) for page in pageFilenames]
+
+    for page_idx, (flipList, startDigitMode) in enumerate(pageFlipList):
+        flipList.append(0)
+        flipList.reverse()
+
+        for f_spot, val in enumerate(flipList):
+            if f_spot == 0:
+                continue
+            elif startDigitMode and (f_spot % 2 != 0) or not startDigitMode and (f_spot % 2 == 0):
+                keyTuple = (flipList[f_spot-1], val)
+                flipLoc.setdefault(keyTuple, set())
+                flipLoc[keyTuple].add(page_idx)
+
+    sIdxDict:Dict[int, List[Tuple[int, FrozenSet]]] = {}
+    for flipTuple in flipLoc:
+        sIdxDict.setdefault(flipTuple[0], list())
+        sIdxDict[flipTuple[0]].append(( flipTuple[1], frozenset(flipLoc[keyTuple]) ))
+
+    checkingPageIdx = set()
+    masterDigitTrace = []
+    for sIdx in sIdxDict:   # track digit ranges that are not aligned
+        e_IdxWSets = sIdxDict[sIdx]
+        if len(e_IdxWSets) > 1:
+            e_IdxWSets.sort(key=lambda x: x[0])
+            for ii in range(len(e_IdxWSets)-1):
+                eIdx, pageIdxSet = e_IdxWSets[ii]
+                checkingPageIdx.update(pageIdxSet) # store the smaller sets
+            
+            masterDigitTrace.append(e_IdxWSets[-1]) # store largest set
+    
+    for checkPageIdx in checkingPageIdx:
+        refFlipList = pageFlipList[checkPageIdx]
+        # Determine lowest moves to match master set    
+
+
+def pageParserRoundup(pages:List[str], dontRemove=False) -> List[List[Any]]:
+    """
+    Given a list of pages with similar names, parse all of them and provide shortened keys
+    """
+
+    start_type = [0,0] # str, int
+    idxToData = {0:[], 1:[]}
+    lenMax = 0
+
+    pageNameList:List[List[Any]] = [pageNameParser(page) for page in pages]
+    for idx, pageList in enumerate(pageNameList):
+        start_type[boolDipole(isinstance(pageList[0], int))] +=  1
+        idxToData[boolDipole(isinstance(pageList[0], int))].append(idx)
+        lenMax = max(lenMax, len(pageList))
+
+    # Review index balance
+    if start_type[0] != 0 and start_type[1] != 0: # Balance both        
+        if start_type[0] > start_type[1]: # more int
+            for idx in idxToData[1]:
+                pageNameList[idx] = ['']+pageNameList[idx] # 0 < l0
+        elif start_type[1] > start_type[0]:
+            for idx in idxToData[0]:
+                pageNameList[idx] = [2**7]+pageNameList[idx] # ##f > f
+    
+    
+    # NOTE: Skip frequency checks if page size doesn't require it
+    # Also doing some random checks could programmatically find the page number
+    if not dontRemove:
+        return [''.join([str(v) for v in val]) for val in pageNameList]
+    
+    freq_dict = {}
+    # Check frequency list
+    for pageList in pageNameList:
+        for idx, el in enumerate(pageList):
+
+            if idx in freq_dict:
+                if freq_dict[idx] == None: # Ignore this idx is non-unique
+                    continue
+                elif freq_dict[idx] != el:  # Set idx to non-unique
+                    freq_dict[idx] = None
+                    if len(freq_dict) == lenMax and \
+                        [True for key_idx in freq_dict if freq_dict[key_idx] != None]:
+                        # print(f'early break at {idx}')
+                        break
+            else:
+                freq_dict[idx] = el
+
+    # Review pageList
+    deleteList = set()
+    for w_idx, value in freq_dict.items():
+        if value != None:
+            deleteList.add(w_idx)
+
+    if len(deleteList) > 0:
+        for idx in range(len(pageNameList)):
+            pageNameList[idx] = [val for i_i, val in enumerate(pageNameList[idx]) if i_i not in deleteList]
+
+    return pageNameList

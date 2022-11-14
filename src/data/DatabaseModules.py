@@ -49,10 +49,12 @@ class DB_Manager(object):
 
     cls_logger = logging.getLogger("DBManager")
 
+    IS_DEBUG = True
+
     save_version:int = 0
 
-    root_location:Path = AppSettings.ROOT_LOC
-    root_db_filename:Path = root_location.joinpath(AppSettings.ROOT_DB)
+    # root_location:Path = AppSettings.ROOT_LOC
+    # root_db_filename:Path = root_location.joinpath(AppSettings.ROOT_DB)
     monitoredFolders:Set[Path] = AppSettings.MONITORED_FOLDER
 
     # TODO: Add lock for comic_id/volume_id
@@ -124,8 +126,8 @@ class DB_Manager(object):
         "Only use for testing. Removes all data from database as if new"
         DB_Manager.save_version:int = 0
 
-        DB_Manager.root_location:Path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
-        DB_Manager.root_db_filename = DB_Manager.root_location.joinpath(AppSettings.ROOT_DB)
+        # DB_Manager.root_location:Path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
+        # DB_Manager.root_db_filename = DB_Manager.root_location.joinpath(AppSettings.ROOT_DB)
 
         DB_Manager.monitoredFolders:Set[Path] = set()
 
@@ -164,7 +166,7 @@ class DB_Manager(object):
         Returns a dict verifying if file was found & doc was loaded
         """
         if not db_save_filename:
-            db_save_filename = DB_Manager.root_db_filename
+            db_save_filename = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
 
         logger = logging.getLogger('DBManager:RootDBLoad')
             
@@ -179,17 +181,23 @@ class DB_Manager(object):
                 json_obj = json.loads(json_text)
 
                 # Load ComicFiles
-                for cf_json in json_obj[AppSettings.COMIC_FILE_DB]:
-                    cf = ComicFile.BuildComicFile(cf_json)
-                    DB_Manager.addComicFile(cf)
+                for cf_json in json_obj[AppSettings.COMIC_FILE_INT_DB]:
+                    try:
+                        cf = ComicFile.BuildComicFile(cf_json)
+                        DB_Manager.addComicFile(cf)
+                    except:
+                        logger.warning(f"Failed to load ComicFile {cf_json}")
                 
                 # Load Readables
-                for c_json in json_obj[AppSettings.READABLE_DB]:
+                for c_json in json_obj[AppSettings.READABLE_INT_DB]:
                     # NOTE: Comic id is trusted for ROOT DB
-                    cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
-                    c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
-                    highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
-                    DB_Manager.addComic(c_comic)
+                    try:
+                        cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                        c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
+                        highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
+                        DB_Manager.addComic(c_comic)
+                    except:
+                        logger.warning(f"Failed to load Comic {c_json}")
 
                 # FIXME: Implement everything else
 
@@ -198,7 +206,7 @@ class DB_Manager(object):
         except FileNotFoundError as fne:
             logger.warning(f"Root database. File not found {fne}")
         except Exception as e:
-            logger.warning(f"Generic exception {DB_Manager.root_db_filename} as {e}")
+            logger.warning(f"Generic exception {db_save_filename} as {e}")
 
         return loadedDB
 
@@ -209,23 +217,23 @@ class DB_Manager(object):
         """
         logger = logging.getLogger('DBManager:RootDBWrite')
         if not db_save_filename:
-            db_save_filename = DB_Manager.root_db_filename
+            db_save_filename = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
         logger.debug(f"Writing down the root database to {db_save_filename}")
 
         namespace = genRandomStr(26) # TODO: Change to based on time
 
-        root_obj = {AppSettings.COMIC_FILE_DB:[],
-                    AppSettings.READABLE_DB: [],
+        root_obj = {AppSettings.COMIC_FILE_INT_DB:[],
+                    AppSettings.READABLE_INT_DB: [],
                     "namespace":namespace,
                     "authority":"MAIN"}
         
         # Write all comicFiles
-        comicRef:List = root_obj[AppSettings.COMIC_FILE_DB]
+        comicRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
         for comicFile in DB_Manager.comicFileSet:
             comicRef.append(comicFile)
         
         # TODO: Write all readables
-        readableRef:List = root_obj[AppSettings.READABLE_DB]
+        readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
         for comic in DB_Manager.comicObjList:
             readableRef.append(comic)
 
@@ -264,7 +272,7 @@ class DB_Manager(object):
 
     def addComicFile(comicFile:ComicFile) -> bool:
         "ComicFiles should be unique to the file on disk"
-        if comicFile not in DB_Manager.comicFileSet:
+        if comicFile and comicFile not in DB_Manager.comicFileSet:
             DB_Manager.comicFileSet.add(comicFile)
             DB_Manager.comicFileDict[comicFile.filepath] = comicFile
             return True
@@ -276,6 +284,8 @@ class DB_Manager(object):
 
     def addComic(comic:"Comic"):
         "Add comic to Library* Set, then update all search indexes."
+        if not comic:
+            return
         DB_Manager.comicObjList.append(comic) # Add to total library set
         DB_Manager.addComicIndexes(comic) # Update indexes
 
@@ -410,8 +420,8 @@ class DB_Manager(object):
                 return retSet
             
             comicJson = json.loads(comicDBPath)
-            comicFileJson = comicJson[AppSettings.COMIC_FILE_DB]
-            readableJson = comicJson[AppSettings.READABLE_DB]
+            comicFileJson = comicJson[AppSettings.COMIC_FILE_INT_DB]
+            readableJson = comicJson[AppSettings.READABLE_INT_DB]
 
             for comicFileDict in comicFileJson: 
                 # comicFileDBInfo = ComicFile.BuildComicFile(**comicFileDict)

@@ -10,7 +10,7 @@ from pathlib import Path
 from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
-from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum
+from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser
 
 
 class Readable(object):
@@ -185,7 +185,7 @@ class Comic(Readable):
     It is linked to a ComicFile object and has a list of pages to view.
     """
 
-    def __init__(self, comic_id:str, comicFile:ComicFile=None, pageRange:Readable.PageRange=None, comic_details={}):
+    def __init__(self, comic_id:str, comicFile:ComicFile=None, pageRange:Readable.PageRange=None, comic_details={}, createPageMapping=True):
         """
         Create Comic object with id
         This is a default to create Comic with simple details and comicFile link
@@ -209,9 +209,13 @@ class Comic(Readable):
         self.pageMapping:List[int] = []
         self.pageCount:int = 0
 
-        if self.comicFile:
-            self.pageMapping:List[int] = [p_idx for p_idx in range(self.pageRange.startIdx, 
-                    self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
+        if self.comicFile and createPageMapping:
+            # self.pageMapping:List[int] = [p_idx for p_idx in range(self.pageRange.startIdx, 
+            #         self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
+
+            naturalDirOrder = [(pageNameParser(pageFn), idx) for idx, pageFn in enumerate(self.comicFile.directoryList)]
+            naturalDirOrder.sort(key=lambda tp: tp[0])
+            self.pageMapping:List[int] = [p_idx for pageFn, p_idx  in naturalDirOrder]
             self.pageCount:int = self.comicFile.pageCount
 
         # Set cover pages & etc
@@ -265,7 +269,7 @@ class Comic(Readable):
         if not cf:
             return None
 
-        new_comic = Comic(comic_id, comicFile=cf)
+        new_comic = Comic(comic_id, comicFile=cf, createPageMapping=False)
         # TODO: if pageRange changes, it will be overriden by set values
         # new_comic.id = comic_dict['id']
         # new_comic.comic_id = comic_dict['comic_id']
@@ -322,7 +326,7 @@ class Comic(Readable):
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation)
         
         thumbnail_loc:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)
-        if not thumbnail_loc.exists():
+        if not thumbnail_loc.exists(): # Make sure thumbnail exists
             thumbnail_loc.mkdir(exist_ok=False)
         
         attempts = 0

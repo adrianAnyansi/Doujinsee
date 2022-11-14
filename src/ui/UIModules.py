@@ -24,7 +24,7 @@ from ui.FlowLayout import FlowLayout
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
      SettingsType, TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, \
-    genRandomStr, getFirstTrue, parseSearchString
+    genRandomStr, getFirstTrue, parseSearchString, is_release
 
 
 
@@ -270,6 +270,7 @@ class ComicReader(QScrollArea):
 
         # UI Time
         # -------------------------------------------
+        self.setFrameShape(QFrame.Shape.NoFrame)
         
         self.mouseRightControl:QWidget = QWidget(parent=self)
         self.mouseLeftControl:QWidget  = QWidget(parent=self)
@@ -336,8 +337,9 @@ class ComicReader(QScrollArea):
         # -------------------------------------------------------
 
         # Use map for stuff, this is really verbose
-        self.mouseRightControl.setStyleSheet('background: transparent; border: 1px dashed red')
-        self.mouseLeftControl.setStyleSheet('background: transparent; border: 1px dashed blue')
+        borderWidth = 0 if is_release() else 1
+        self.mouseRightControl.setStyleSheet(f'background: transparent; border: {borderWidth}px dashed red')
+        self.mouseLeftControl.setStyleSheet(f'background: transparent; border: {borderWidth}px dashed blue')
         # self.mouseRightControl.setFixedSize(200,300)
         # self.mouseLeftControl.setFixedSize(200,300)
         self.mouseRightControl.move(600, 0)
@@ -1107,6 +1109,7 @@ class DetailsPane(QScrollArea):
         self.readable = readable
 
         self.comicFileDetails.setText(''.join([cf.filename for cf in readable.comicFileList]))
+        self.comicFileDetails.setToolTip(''.join([cf.filename for cf in readable.comicFileList]))
 
         self.titleStng.setValue(self.readable.details.title)
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)

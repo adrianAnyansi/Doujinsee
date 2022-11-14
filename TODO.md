@@ -1,5 +1,15 @@
 # Active thoughts
 
+### MVP MVP MVP
+
+Add Options button there
+
+page order txt must be completed*
+cut off long tab names*
+
+quickly do the small panel mode?
+
+
 Library Layout is stable-ish, should clean up ComicPanel now
 
 ComicPanel should have 3 modes
@@ -12,6 +22,8 @@ ComicPanel should have 3 modes
 2) Mini mode where a bit of the page is shown
 
 3) List mode where its a table basically showing all stats
+
+- I gotta write a function that arranges files with the same method as Windows Explorer, called a natural sort. Need it to be fast cause I'm sorting through like 50K strings
 
 # MVP:
 
@@ -161,6 +173,8 @@ Should support Volumes, but not in MVP if too hard
 - Thumbnails that are wide/square need more resolution or look low res
 - some images are larger than the current limit of 150MB
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
+- When importing from directory, new files are not added (visually) to GUI
+- parseDoujinshi function is not properly parsed and misses both names & artists
 
 ## Current work (This para will get constantly updated)
 

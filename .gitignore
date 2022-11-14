@@ -8,3 +8,6 @@ test/*
 src/ext_lib/UnRAR.exe
 .vscode/*
 ref_images/*
+dist/*
+build/*
+src/settings/*

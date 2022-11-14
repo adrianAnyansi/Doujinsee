@@ -3,14 +3,39 @@ import logging
 from os.path import join as path_join
 from os import scandir
 from typing import Tuple, List, Dict
-from dds_utils import File_Formats, getFileExtension
 from zipfile import ZipFile
 from pathlib import Path
 from PyQt6.QtGui import QImage, QPixmap
 
+
+from dds_utils import File_Formats, getFileExtension, getDataFile, pageParserRoundup
+
 import ext_lib.rarfile as rarfile
 # from rarfile import RarFile
-rarfile.UNRAR_TOOL = Path(r"ext_lib\UnRAR.exe").absolute() # Relative to main app location
+rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
+
+def pageDigitTuple(page_filename:str):
+    """
+    This breaks a filename to a number tuple for comparison
+    """
+
+    pageDigitList:List[List[str]] = []
+    separate:bool = True
+
+    for lt in page_filename:
+        if lt.isdigit():
+            if separate:
+                pageDigitList.append([])
+                separate = False
+            pageDigitList[-1].append(lt)
+        else:
+            separate = True
+    
+    for idx, wordList in enumerate(pageDigitList):
+        pageDigitList[idx] = int(''.join(wordList))
+    return pageDigitList
+
+
 
 class ComicFile(object):
     """
@@ -250,18 +275,29 @@ class ComicFolderFile(ComicFile):
     def getDirectoryList(self) -> List[str]:
         "Returns list of image files in the folder"
 
-        def nested_scan(source):
-            n_filelist = []
-            for file_entry in scandir(source):
-                file_ext = getFileExtension(file_entry.name, throwError=False)
-                if file_ext == None:
-                    n_filelist.extend([path_join(source,filename) for filename in nested_scan(path_join(source, file_entry.name))])
-                elif file_ext in File_Formats.IMAGE_SET:
-                    n_filelist.append(file_entry.name)
-            return n_filelist
+        # def nested_scan(source):
+        #     n_filelist = []
+        #     for file_entry in scandir(source):
+        #         file_ext = getFileExtension(file_entry.name, throwError=False)
+        #         if file_ext == None:
+        #             n_filelist.extend([path_join(source, filename) for filename in nested_scan(path_join(source, file_entry.name))])
+        #         elif file_ext in File_Formats.IMAGE_SET:
+        #             n_filelist.append(file_entry.name)
+        #     return n_filelist
         
-        file_list = nested_scan(self.source)
+        def nested_path_scan(path:Path): # TODO: Put this into a test case somehow
+            n_filelist:List[Path] = []
+            for file_iter in path.iterdir():
+                if file_iter.is_dir():
+                    n_filelist.extend(nested_path_scan(file_iter))
+                elif file_iter.suffix.lower()[1:] in File_Formats.IMAGE_SET:
+                    n_filelist.append(file_iter.relative_to(self.source))
+            return n_filelist
+
+        nested_file_list = nested_path_scan(Path(self.source))
+        file_list:List[str] = [str(path) for path in nested_file_list]
         # TODO: Test this nested logic (also might be unnecessary)
+        # zip(file_list, pageParserRoundup)
         file_list.sort() # alphabetical order
         return file_list
 

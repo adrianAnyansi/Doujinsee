@@ -1,25 +1,57 @@
 # AppSettings for entire application
-from pathlib import Path
+from pathlib import WindowsPath, Path
 import logging, yaml
+from typing import Set
+
+class YamlCfgDumper(yaml.Dumper):
+    "Custom Dumper for more human-editable classes"
+    PATH_REPR = '!Path'
+    SET_REPR = '!Set'
+
+    def path_representer(dumper:yaml.Dumper, path:Path):
+        return dumper.represent_scalar(YamlCfgDumper.PATH_REPR, str(path))
+
+    def set_representer(dumper:yaml.Dumper, set:Set):
+        return dumper.represent_sequence(YamlCfgDumper.SET_REPR, list(set))
+
+class YamlCfgLoader(yaml.Loader):
+    "Custom loader for convienent config options"
+    def path_constructor(loader:yaml.Loader, node):
+        str_value = loader.construct_scalar(node)
+        return Path(str_value)
+
+    def set_constructor(loader:yaml.Loader, node):
+        list_value = loader.construct_sequence(node)
+        return set(list_value)
+
+YamlCfgDumper.add_multi_representer(Path, YamlCfgDumper.path_representer)
+YamlCfgLoader.add_constructor(YamlCfgDumper.PATH_REPR, YamlCfgLoader.path_constructor)
+
+YamlCfgDumper.add_representer(set, YamlCfgDumper.set_representer)
+YamlCfgLoader.add_constructor(YamlCfgDumper.SET_REPR, YamlCfgLoader.set_constructor)
+
 
 class AppSettings(object):
     "Throwing general settings here"
 
-    ROOT_LOC = Path(r"C:\Users\Tobe\Videos\Doujinsee\test") # TODO: Rename to setting location
+    ROOT_LOC = Path(r"./settings/").absolute() # TODO: Rename to setting location
     CONFIG_FILE = Path(r"config.yml")
-    THUMBNAIL_FOLDER = r"thumbnails/"
+    THUMBNAIL_FOLDER = Path(r"thumbnails/")
     MONITORED_FOLDER = set()
 
     ROOT_DB = "doujinsee.dds"
+    ROOT_LOG = "doujinsee.log"
+
     DB_FOLDER = ".dd_db"
     LIBRARY_DB = "library.json"
-    COMIC_FILE_DB = "comicFile"
-    READABLE_DB = "readable"
+    
+    COMIC_FILE_INT_DB = "comicFile"
+    READABLE_INT_DB = "readable"
 
     AUTO_IMPORT = True
     WRITE_DB_ON_EXIT = True
+    
     PREFETCH = 9
-
     IMG_SAVE_FORMAT = 'png' # Used for thumbnails
 
     def writeConfigFile():
@@ -32,7 +64,7 @@ class AppSettings(object):
 
         config_filename:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.CONFIG_FILE)
         with open(config_filename, 'w') as config_file:
-            yaml_str = yaml.dump(writeDict)
+            yaml_str = yaml.dump(writeDict, Dumper=YamlCfgDumper)
             config_file.write(yaml_str)
         logging.getLogger("ProgramSettings").info("Wrote Config File")
 
@@ -44,7 +76,7 @@ class AppSettings(object):
         
         with open(config_filename, 'r') as config_file:
             config_txt:str = config_file.read()
-            yaml_obj = yaml.load(config_txt, yaml.Loader)
+            yaml_obj = yaml.load(config_txt, Loader=YamlCfgLoader)
             for attr_name in yaml_obj:
                 try:
                     value = yaml_obj[attr_name]
