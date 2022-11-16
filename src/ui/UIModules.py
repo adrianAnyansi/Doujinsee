@@ -114,6 +114,7 @@ class ComicPanel (QFrame):
         # img_ratio = qimg.width() / qimg.height()
         # self.resizeImgAndTitle(Image_Framing.VERTICAL)
         self.imageLabel.setFixedHeight(ComicPanel.COVER_PAGE_H_HEIGHT)
+        self.imageLabel.setMinimumWidth(ComicPanel.COVER_PAGE_V_WIDTH)
 
         # Page Num Label
         self.pageNumLabel = QLabel(str(self.readable.pageCount))
@@ -401,7 +402,9 @@ class ComicReader(QScrollArea):
 
         self.pageNumLabel = QLabel(parent=self)
         self.pageLoadedLabel = QLabel(parent=self) # Should be manually determining this instead of relying on abstraction
-        self.readableTitle = QLabel(f"{self.readable.mapToComicFileAndFileIdx(0)[0].filename}", parent=self)
+        # self.readableTitle = QLabel(f"{self.readable.mapToComicFileAndFileIdx(0)[0].filename}", parent=self)
+        cf, pg_map_idx = self.readable.mapToComicFileAndFileIdx(0)
+        self.readableTitle = QLabel(f"{cf.directoryList[pg_map_idx]}", parent=self)
         self.imageFormat = QLabel(parent=self)
 
         genericStylesheet = ["color: white", "background-color: rgba(0,0,0,50%)", "font-size: 20px", "padding: 2px"]
@@ -426,6 +429,11 @@ class ComicReader(QScrollArea):
         if self.debug:
             self.pageNumLabel.setText(f"{self.currPageIdx+1}/{self.pageCount}")
             self.pageNumLabel.adjustSize()
+            
+            cf, pg_map_idx = self.readable.mapToComicFileAndFileIdx(self.currPageIdx)
+            self.readableTitle.setText(f"{cf.directoryList[pg_map_idx]}")
+            self.readableTitle.adjustSize()
+
             bci = lambda x: f"|{x}|" if x == self.currPageIdx else str(x)
             self.pageLoadedLabel.setText(f"[{','.join([bci(x) for x in self.debugPageRange])}] \ [{','.join([bci(x) for x in self.getPageRange()])}]")
             self.pageLoadedLabel.adjustSize()
@@ -732,7 +740,7 @@ class ReadableLibrary(QScrollArea):
         super(ReadableLibrary, self).__init__()
 
         # Internal variables
-        self.displayReadableList:List[Readable] = None
+        self.displayReadableList:List[Readable] = []
         self.panelList:List[ComicPanel] = []
         self.threadList = []
 
@@ -845,6 +853,9 @@ class ReadableLibrary(QScrollArea):
         NOTE: Might have a special class that emits when list is changed elsewhere
         """
         
+        if not comicList:
+            return
+
         self.displayReadableList = comicList
         # TODO: re-use panels if possible
         self.panelList = []
@@ -873,7 +884,6 @@ class ReadableLibrary(QScrollArea):
             comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
             # self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
             
-            
             # totalHeight = self.fLayout.heightForWidth(self.containerWidget.width())
             
             # self.logger.info(f"flow layout height is {totalHeight}")
@@ -885,6 +895,33 @@ class ReadableLibrary(QScrollArea):
 
         self.update() # re-paints the window
         # self.detailPane.setReadable(comicList[0])
+
+    def addComicPanel(self, readable:Readable):
+        "Add a single readable to the library"
+
+        # FIXME: Doesnt use panelList or displayReadableList
+        self.displayReadableList.append(readable)
+        comicPanel:ComicPanel = ComicPanel(readable)
+
+        coverImgThread = ComicPanel.LoadCreateCoverImage(readable)
+        self.threadList.append(coverImgThread)
+        coverImgThread.signals.loadedPage.connect(comicPanel.showCoverImage)
+        QThreadPool.globalInstance().start(coverImgThread)
+
+        
+        self.panelList.append(comicPanel)
+        self.fLayout.addWidget(comicPanel)
+        # self.setWidget(comicPanel)
+
+        # TODO: Define things that ReadableLib is allowed to do/send
+        comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
+        comicPanel.openComicSignal.connect(lambda x: self.openComicSignal.emit(x))
+        comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
+
+        # TODO: Make sure comicPanel reacts to search query
+
+        QApplication.processEvents()
+        self.update()
 
     def filterLibrary(self, search_txt:str, timerEventCheck=False):
         "Filter current library to show relevant comics"

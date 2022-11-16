@@ -296,8 +296,6 @@ class ComicFolderFile(ComicFile):
 
         nested_file_list = nested_path_scan(Path(self.source))
         file_list:List[str] = [str(path) for path in nested_file_list]
-        # TODO: Test this nested logic (also might be unnecessary)
-        # zip(file_list, pageParserRoundup)
         file_list.sort() # alphabetical order
         return file_list
 

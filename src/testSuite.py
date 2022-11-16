@@ -1,4 +1,4 @@
-import unittest
+import unittest, re
 from dds_utils import *
 from ui.UIModules import *
 from data.DatabaseModules import *
@@ -320,7 +320,7 @@ class UtilsMethodTest(unittest.TestCase):
         
         booldict = [True, False]
 
-        for i in range(100000):
+        for i in range(100_000):
             # Funny enough, the listcompr does the most time by far
             wordLen = randint(0,40)
             testOverlapA = [random() > 0.5 for n in range(wordLen)]
@@ -577,26 +577,65 @@ class UtilsMethodTest(unittest.TestCase):
         pageList = [f'yager_{num}.png' for num in range(100)]
         pageList += [f'0yager_{num}.png' for num in range(25)]
         pageList += [f'f0yager_{num}.png' for num in range(25)]
+        pageList += ['credits.jpg', 'hello.jpg', 'hello1.png', 'hello.png', 'blah.tmp']
 
-        pageParserRoundup(pageList).sort() # These should be balanced
+        # pageParserRoundup(shuffleReturn(pageList)).sort() # These should be balanced
         
         from timeit import timeit
-        testcases = ['yager_{num}.png', 'mko_54_er345_4_{num}.355', 'a7a79s7f676we0w7rt6_{num}.sdf',
+        testcases = [
+                    'yager_{num}.png', 'mko_54_er345_4_{num}.355', 'a7a79s7f676we0w7rt6_{num}.sdf',
+                    'reallylongwordhereomgIcanbelievethisfitinthewordspace{num}.jpg',
                     'sdf{num}7f8f0{num}.psod', '{num}sd7d7f8s9g7f6sd.png', '{num}{num}{num}3{num}{num}.png',
-                    '{num}{num}{num}{num}{num}w.png']
+                    '{num}{num}{num}{num}{num}w.png', 
+                    '{0}{num}.png', "{0} {1} words {num}.jpg", "{num}{0}.pap", 
+                    "[{0}, {1}, {2}, {3}]{num}.jpg"
+                    "deception{0}.disgrace.{num}.{0}.test",
+                    pageList]
 
         def shuffleReturn(seq) -> List:
             shuffle(seq)
             return seq
+
+        def parseStrIntArr(seq):
+            return [''.join([str(el) for el in pagefn]) for pagefn in seq]
+
+        # def parseBreakStr(seq, pad):
+        #     return [''.join([el if isinstance(el, str) else f"{'0'*pad}{el}"])]
+
+        # NOTE: listCompare is only about 1ns slower
+        # stringCompare = timeit(lambda: 'string1A'>'string0B', number=100_000)
+        # listCompare = timeit(lambda: ['string', 1, 'A']>['string', 0, 'B'], number=100_000)
+        # listCompareB = timeit(lambda: ['string', '1', 'A']>['string', '0', 'B'], number=100_000)
+        # print(f"Timing {stringCompare:.3} {listCompare:.3} {listCompareB:.3}")
+
+        numCases = 100
+        
+        # suffixTest = pageFnNaturalSort(['yager_83.png', '0yager_11.png', 'f0yager_7.png', 'f0yager_23.png', 'yager_29.png'])
+        # suffixSort = timeit(lambda: pageFnNaturalSort(shuffleReturn(pageList)), number=numCases)
         
         for testcase in testcases:
-            core = [testcase.format(num=num) for num in range(100)]
+            if isinstance(testcase, str):
+                core = [n for n in set(testcase.format(*[randint(0,9) for i in range(5)], num=num) for num in range(130))]
+            else:
+                core = testcase
             
-            flatTime = timeit(lambda: shuffleReturn(core).sort(), number=100)
-            noRemoveTime = timeit(lambda: pageParserStrUpdate(shuffleReturn(core)).sort(), number=100)
-            noRemoveTime = timeit(lambda: pageParserRoundup(shuffleReturn(core), dontRemove=True).sort(), number=100)
-            removeTime = timeit(lambda: pageParserRoundup(shuffleReturn(core), dontRemove=False).sort(), number=100)
-            print(f"For case {testcase} flatSort: {flatTime:.3}ms | balanceSort: {noRemoveTime:.3}ms | removeSort:{removeTime:.3}")
+            flatTime = timeit(lambda: shuffleReturn(core).sort(), number=numCases)
+            noRemoveTime = timeit(lambda: pageParserRoundup(shuffleReturn(core)).sort(), number=numCases)
+            suffixSort = timeit(lambda: pageFnNaturalSort(shuffleReturn(core)), number=numCases)
+            
+            print(f"For case {'[..'+str(len(testcase))+']' if isinstance(testcase, list) else testcase} flatSort: {flatTime:.3}ms | suffixSort: {suffixSort:.3}ms | balanceSort: {noRemoveTime:.3}ms")
+
+            
+            # FIXME: natural sort has a bug where 01.jpg and 1.jpg resorts to regular sort which sucks
+            # shuffle(core)
+            # t2 = list(zip(pageParserRoundup(core), range(len(core)), core))
+            # t2.sort(key=lambda tpl: tpl[0])
+            # t2R = [tpl[2] for tpl in t2]
+
+            # shuffle(core)
+            # nt = pageFnNaturalSort(shuffleReturn(core))
+
+            # self.assertSequenceEqual(nt,  t2R)
         
 
 

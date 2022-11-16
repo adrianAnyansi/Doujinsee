@@ -9,7 +9,7 @@ from os.path import exists
 from pathlib import Path
 from json import loads as json_loads
 
-from PyQt6.QtCore import QRunnable, pyqtSignal, QObject
+from PyQt6.QtCore import QRunnable, pyqtSignal, QObject, QThreadPool
 
 from data.DatabaseModules import ComicFile, DB_Manager, Readable, Comic, GetComicObject
 from dds_utils import parseDoujinshiFileName
@@ -32,6 +32,16 @@ class ChainRunnable(object):
 
     def __init__(self, *args:QRunnable):
         pass
+
+    def series(*runList:Tuple[QRunnable], finalSlot):
+        "Runs these threads on the ThreadPool in series"
+        for idx in range(len(runList)-1):
+            run:QRunnable = runList[idx]
+            f_run:QRunnable = runList[idx+1]
+            run.signals.finishedThread.connect(lambda: QThreadPool.globalInstance().start(f_run))
+
+        runList[-1].signals.finishedThread.connect(finalSlot)
+        QThreadPool.globalInstance().start(runList[0])
 
 class QR_LoadRootDatabase(QRunnable):
     """

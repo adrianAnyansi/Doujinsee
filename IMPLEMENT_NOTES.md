@@ -1,11 +1,10 @@
 # Implementation/Schema Notes
 
-Putting assumptions/schema here so goals/features is not cluttered.  
+Putting assumptions/schema here so TODO/Features/Readme is not cluttered.  
 Contains code stuff and class explanations, will remove most of these as I write and implement the classes and write comments there instead.
 
 # Descriptions
 
-More descriptive text for stuff that doesnt fit well in checklists or need to be explained
 
 ## Terms
 
@@ -301,7 +300,11 @@ Also supports a colorList for background/foreground colours.
 Also supports a filter that sorts/filters the string contents based on FuzzyMatch results.
 
 
+
+
 # Features 
+
+Ok this is where I describe HOW I want things to work/perform/do rather than pages upon pages for technical notes
 
 ## Image sizes
 
@@ -312,7 +315,7 @@ Vertical : 1:1.4 size, manga pages
 Square : 1:1 or 1.3:1 size. Most square-ish
 Horizontal : 1.8:1 or more. Usually for spreads or banners or just different stylized content
 
-### Panel
+## Panel
 By default most pages are in "vertical" format. Panels are formatted for vertical by default, the default height is based on this. 
 
 Vertical: Match height with aspect ratio  
@@ -326,7 +329,7 @@ Ultra-vertical: Draw with 1:0.5 aspect ratio. Fade out lower part
 
 Ok side note: thumbnails should get loaded by the library/shelf using it. So once stuff gets loaded, I open the Library Tab and then it can load thumbnails. On a thread. Based on whats viewable probably.
 
-### ComicReader
+## ComicReader
 The overall comics might be vertical, but an individual comic can have different formats, if not various formats. Priority is to display the page horizontally centered without exceeding certain width limits.
 
 
@@ -359,6 +362,7 @@ Left/right of img: next/prev page
 top 100px: return to 0
 
 
+
 # File/Comic/Database structure
 
 ComicFile -> Comic -> Volume.
@@ -372,6 +376,25 @@ So the unique id for the ComicFile is filename > md5_hash > filepath+(approx fil
   - Because Folders cannot be hashed, the folder is zipped and then hashed
 
 Its rare for filenames/contents to be edited, so when the file is not found, all libraries are searched for matches in filename, hash, approx filename. If not found, then the comicFile is considered missing and the user should either update Comics pointing to it or create a new file to match it.
+
+### Natural Sort/Pages
+
+So a pretty common issue is when you get pages labelled 1.jpg instead of 01.jpg, leading to 1.jpg > 11.jpg > 2.jpg cause 11 > 2. In order to enforce this I have to check break each filename to normalize it. These notes are to find the most efficient algo, or rather if it matters at all.
+
+First, is string v. string better than string v. List[string] timing
+Testsuite says string is about 5% faster, but the conversion should be added cause 
+  If totals >= 10, only 9 pages need to be updated
+  If totals >= 100, 99 pages need to be updated.
+    Ignoring usecase of > 1000
+
+Converting iterates over the string so using M as string length, thats N*M for baseline which is a lot. Trying to avoid that.
+
+My current thought is len checks which is an N comparison. But I've been thinking about this for like AGES. Is there even a good algorithm better than splitting the string?
+Optimally I can do substring replacement on affected pages, but ONLY if I verify that every page matches that pattern- which is really hard. 
+
+I thought of an algorithm that has a POSSIBILTY of being more efficient. But the snag is I always need to verify the suffix before the number so I can't skip checking those.
+I think I'm just gonna break the word down and save the suffixes to a buffer so the sort is faster.
+
 
 ## Database
 

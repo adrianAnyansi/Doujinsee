@@ -2,12 +2,10 @@
 
 ### MVP MVP MVP
 
-Add Options button there
-
-page order txt must be completed*
-cut off long tab names*
+- Implement comic details update sgl for comicPanel and ComicReader
 
 quickly do the small panel mode?
+
 
 
 Library Layout is stable-ish, should clean up ComicPanel now
@@ -175,6 +173,9 @@ Should support Volumes, but not in MVP if too hard
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
 - When importing from directory, new files are not added (visually) to GUI
 - parseDoujinshi function is not properly parsed and misses both names & artists
+- while resizing small comic - Error -3 invalid code size set?? 
+    - On Nericurls, resize on last page and spam next page causes a transverse error**
+
 
 ## Current work (This para will get constantly updated)
 

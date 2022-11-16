@@ -1,12 +1,13 @@
 # Database Modules (data)
 from io import BufferedWriter
 from os import listdir, scandir, getcwd, environ
-import logging, json, yaml
+import logging, json, time
 from pathlib import Path
 from types import MethodType
 from typing import Any, List, Tuple, Set, Dict, Iterable
 
 from PyQt6.QtGui import QImage
+from PyQt6.QtCore import pyqtSignal, QObject
 
 from data.ComicFileSystem import ComicFile, GetComicObject
 from dds_utils import genRandomStr, parseDoujinshiFileName
@@ -49,13 +50,9 @@ class DB_Manager(object):
 
     cls_logger = logging.getLogger("DBManager")
 
-    IS_DEBUG = True
-
     save_version:int = 0
 
-    # root_location:Path = AppSettings.ROOT_LOC
-    # root_db_filename:Path = root_location.joinpath(AppSettings.ROOT_DB)
-    monitoredFolders:Set[Path] = AppSettings.MONITORED_FOLDER
+    # monitoredFolders:Set[Path] = AppSettings.MONITORED_FOLDER
 
     # TODO: Add lock for comic_id/volume_id
     comic_seed:int = 1
@@ -116,6 +113,13 @@ class DB_Manager(object):
         Readable.Details.Prop.GROUPS: groupIndexBook,
         Readable.Details.Prop.TAGS: tagIndexBook,
     }
+
+    class DB_Signals(QObject):
+        "Instance to be used for emitting database stuff"
+        comicFileAddedSgl = pyqtSignal()
+        comicAddedSgl = pyqtSignal(Readable)
+
+    DB_ANTENNA:DB_Signals = DB_Signals()
     
 
     def __init__(self):
@@ -126,10 +130,7 @@ class DB_Manager(object):
         "Only use for testing. Removes all data from database as if new"
         DB_Manager.save_version:int = 0
 
-        # DB_Manager.root_location:Path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
-        # DB_Manager.root_db_filename = DB_Manager.root_location.joinpath(AppSettings.ROOT_DB)
-
-        DB_Manager.monitoredFolders:Set[Path] = set()
+        # DB_Manager.monitoredFolders:Set[Path] = set()
 
         # TODO: Add lock for comic_id/volume_id
         DB_Manager.comic_seed:int = 1
@@ -288,6 +289,7 @@ class DB_Manager(object):
             return
         DB_Manager.comicObjList.append(comic) # Add to total library set
         DB_Manager.addComicIndexes(comic) # Update indexes
+        DB_Manager.DB_ANTENNA.comicAddedSgl.emit(comic)
 
     def addComicIndexes(comic:"Comic"):
         """
@@ -467,7 +469,8 @@ class DB_Manager(object):
             if addedCF:
                 comicFileSet.add(comicFile)
         
-        logger.debug(f"All {len(comicFileSet)} comicFiles from {dir_path} loaded")
+        # logger.debug(f"All {len(comicFileSet)} comicFiles from {dir_path} loaded")
+        logger.info(f"Loaded {len(comicFileSet)} comicFiles from {dir_path}")
 
         # FIXME: If auto-import, create dummy comics
         logger = logging.getLogger("DBManager:DirReader")
@@ -478,10 +481,12 @@ class DB_Manager(object):
             comic_details = parseDoujinshiFileName(comicFile.filename)
             comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
             DB_Manager.addComic(comic)
-            comic.generateCoverThumbnail() # Generate thumbnail on creation
+            # comic.generateCoverThumbnail() # Generate thumbnail on creation
             comicList.append(comic)
 
         logger.debug(f"Created {len(comicList)} comics and generated thumbnail images")
+        
+        logger.info(f"Finished loading items from {dir_path}")
         
     
     def isComicFileValid(comicFile:ComicFile, logger:logging.Logger, filepath:str) -> bool:

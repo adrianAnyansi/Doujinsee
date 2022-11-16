@@ -618,7 +618,7 @@ def is_release():
     "Returns true if this is RELEASE build"
     return hasattr(sys, '_MEIPASS')
 
-def getDataFile(filename):
+def getDataFile(filename, extra_path='ext_lib'):
     """
     Receives a Path to a data file on disk.
     If in the pyInstaller via _MEIPASS extraction, return that
@@ -627,7 +627,7 @@ def getDataFile(filename):
     """
     
     if hasattr(sys, '_MEIPASS'):
-        return Path(sys._MEIPASS).joinpath('ext_lib').joinpath(filename).absolute()
+        return Path(sys._MEIPASS).joinpath(extra_path).joinpath(filename).absolute()
     else:
         curr_file_path = Path(__file__)
         src_path = None
@@ -638,7 +638,7 @@ def getDataFile(filename):
         if not src_path:
             raise FileNotFoundError('Src folder not found in parent category')
         else:
-            return src_path.joinpath('ext_lib').joinpath(filename)
+            return src_path.joinpath(extra_path).joinpath(filename)
             
 def pageNameParser(page_filename:str) -> List[Any]:
     """
@@ -676,10 +676,11 @@ def pageNameParser(page_filename:str) -> List[Any]:
     
     return pageDigitList
 
-def getDigitList(page_filename:str) -> List[Any]:
+def getDigitList(page_filename:str) -> Tuple[List[int], bool]:
     """
     Assumptions: format is name.img_fmt and all parts exist.
     Returns a tuple with strs/ints
+    Note the last idx in the DigitList is the position of the .
     """
 
     if not page_filename:
@@ -703,6 +704,7 @@ def getDigitList(page_filename:str) -> List[Any]:
 
     return flipList, digitMode
 
+# NOTE: Fastnumbers could speed up number conversion
 
 def pageParserStrUpdate(pageFilenames:List[str]) -> List[str]:
     """
@@ -762,20 +764,145 @@ def pageParserStrUpdate(pageFilenames:List[str]) -> List[str]:
         # Determine lowest moves to match master set    
 
 
-def pageParserRoundup(pages:List[str], dontRemove=False) -> List[List[Any]]:
+# NOTE: For leading zeros, note 02 > 2. So I bias leading zeros to subtract from number
+# NOTE: So I spent like- 2 days writing this function and when running without debug, the 
+#       1/3 speedup I was chasing completely disappeared. Sucks but holy shit this thing got so
+#       complex. Glad I can use the easy one.
+def pageFnNaturalSort(pageFilenames:List[str]) -> List[int]:
+    """
+    Use the pageNameParser to break up pageFileName and sort in place*
+    """
+    
+    suffix_dict:Dict[str, List[Tuple[int, str]]] = {} # (suffixTuple, d_idx) -> heap[(idx,pageFn)]
+    collidedSuffixPg:Set[Tuple[str, int]] = set() # Suffix is considered unique
+    ignoreSuffix:Set[str] = set() # Suffix is considered not-unqiue
+    altSuffix:Dict[str, List[Tuple[int,str]]] = {} # fall-back if suffix wasn't unique
+
+    def addSuffixPg(suffix, pg_num, pg_num_str, pageFn):
+        collidedSuffixPg.add((suffix, pg_num, pg_num_str))
+        heapq.heappush(suffix_dict.setdefault(suffix, []), (pg_num, pageFn))
+
+    for pageFn in pageFilenames:
+        
+        d_st_idx:int = 0
+        digitMode:bool = None
+        added:bool = False
+
+        def invalidateSuffix(suffix):
+            ignoreSuffix.add(suffix)
+            invalidSuffix = suffix_dict[suffix] 
+            del suffix_dict[suffix] # delete invalid suffix
+
+            for inv_pg_num, inv_pageFn in invalidSuffix: # loop through invalid and add alts if possible
+                added = False
+                if inv_pageFn in altSuffix:
+                    while altSuffix[inv_pageFn]:
+                        n_suffix, n_pg_num, n_pg_num_str = altSuffix[inv_pageFn].pop(0) # get 1st alt
+                        if n_suffix in ignoreSuffix: # ignore, keep looking
+                            continue 
+                        elif (n_suffix, n_pg_num, n_pg_num_str) in collidedSuffixPg:
+                            invalidateSuffix(n_suffix) # invalidate this suffix
+                        else:
+                            addSuffixPg(n_suffix, n_pg_num, n_pg_num_str, inv_pageFn)
+                            added = True # add new and break
+                            break
+
+                    if altSuffix[inv_pageFn] == []: # if empty delete
+                        del altSuffix[inv_pageFn]
+                elif not added:
+                    suffix_dict.setdefault(inv_pageFn, []).append((-1, inv_pageFn)) # add entire page
+        # EOF
+
+        for lt_idx, lt in enumerate(pageFn):
+            if lt_idx == 0:
+                digitMode = lt.isdigit()
+                continue
+
+            isLtDigit = lt.isdigit()
+            if digitMode == isLtDigit:
+                continue
+
+            digitMode = isLtDigit
+            if isLtDigit: # start of digit input
+                d_st_idx = lt_idx
+            elif isLtDigit == False: # end of digit input
+                suffix = pageFn[0:d_st_idx]
+                pg_num_str = pageFn[d_st_idx:lt_idx] # Leading zeros
+                pg_num = int(pg_num_str)
+
+                leadZeroCount = 0
+                for digit in pg_num_str:
+                    if digit == '0':
+                        leadZeroCount += 1
+                    else:
+                        break
+                leadingBias = 0 if pg_num != 0 or leadZeroCount == 0 else 1-1/(leadZeroCount+1)
+                pg_num -= leadingBias
+
+                # Update database
+                if suffix in ignoreSuffix: 
+                    continue
+                elif (suffix, pg_num, pg_num_str) in collidedSuffixPg:
+                    # print(f'collision at {(suffix, pg_num)}')
+                    # FIXME: This doesn't cascade- i.e if f0one0 triggers f0one2_1 to invalidate f0-
+                    # then f0one2_1 gets pushed to f0one2- but doesn't invalidate that level
+                    invalidateSuffix(suffix)
+                    # ignoreSuffix.add(suffix)
+                    # for inv_pg_num, inv_pageFn in suffix_dict[suffix]: # loop through invalid and add alts if possible
+                    #     if inv_pageFn in altSuffix:
+                    #         n_suffix, n_pg_num, n_pg_num_str = altSuffix[inv_pageFn].pop(0) # get 1st alt
+                    #         collidedSuffixPg.add((n_suffix, n_pg_num, n_pg_num_str))
+                    #         heapq.heappush(suffix_dict.setdefault(n_suffix, []), (n_pg_num, inv_pageFn)) # heap-add
+                    #         if altSuffix[inv_pageFn] == []: # if empty delete
+                    #             del altSuffix[inv_pageFn]
+                    #     else:
+                    #         suffix_dict.setdefault(inv_pageFn, []).append((-1, inv_pageFn)) # add entire page
+
+                    # del suffix_dict[suffix] # delete invalid suffix
+                    continue
+                elif added: # if added, add to alt instead
+                    altSuffix.setdefault(pageFn, []).append((suffix, pg_num,  pg_num_str))
+                else:
+                    # collidedSuffixPg.add((suffix, pg_num, pg_num_str))
+                    # heapq.heappush(suffix_dict.setdefault(suffix, []), (pg_num, pageFn))
+                    addSuffixPg(suffix, pg_num, pg_num_str, pageFn)
+                    added = True
+        
+        if not added: # no digits found, add entire pageFn
+            suffix_dict.setdefault(pageFn, []).append((-1, pageFn))
+        
+
+    # Now sort the suffixes
+    suffix_sort = [suffix for suffix in suffix_dict]
+    suffix_sort.sort()
+
+    returnVal = []
+    for suffix in suffix_sort:
+        suffixHeap = suffix_dict[suffix]
+        while suffixHeap:
+            returnVal.append(heapq.heappop(suffixHeap)[1])
+
+    return returnVal
+
+def pageParserRoundup(pages:List[str], sort=False) -> List[List[Any]]:
     """
     Given a list of pages with similar names, parse all of them and provide shortened keys
     """
 
     start_type = [0,0] # str, int
     idxToData = {0:[], 1:[]}
-    lenMax = 0
+    # lenMax = 0
 
     pageNameList:List[List[Any]] = [pageNameParser(page) for page in pages]
     for idx, pageList in enumerate(pageNameList):
         start_type[boolDipole(isinstance(pageList[0], int))] +=  1
         idxToData[boolDipole(isinstance(pageList[0], int))].append(idx)
-        lenMax = max(lenMax, len(pageList))
+        periodLoc = pages[idx].rfind('.')
+        if isinstance(pageNameList[idx][-1], str):
+            pageNameList[idx][-1] += pages[idx][periodLoc:]
+        else:
+            pageNameList[idx].append(pages[idx][periodLoc:])
+        # lenMax = max(lenMax, len(pageList))
 
     # Review index balance
     if start_type[0] != 0 and start_type[1] != 0: # Balance both        
@@ -786,37 +913,11 @@ def pageParserRoundup(pages:List[str], dontRemove=False) -> List[List[Any]]:
             for idx in idxToData[0]:
                 pageNameList[idx] = [2**7]+pageNameList[idx] # ##f > f
     
-    
-    # NOTE: Skip frequency checks if page size doesn't require it
-    # Also doing some random checks could programmatically find the page number
-    if not dontRemove:
-        return [''.join([str(v) for v in val]) for val in pageNameList]
-    
-    freq_dict = {}
-    # Check frequency list
-    for pageList in pageNameList:
-        for idx, el in enumerate(pageList):
-
-            if idx in freq_dict:
-                if freq_dict[idx] == None: # Ignore this idx is non-unique
-                    continue
-                elif freq_dict[idx] != el:  # Set idx to non-unique
-                    freq_dict[idx] = None
-                    if len(freq_dict) == lenMax and \
-                        [True for key_idx in freq_dict if freq_dict[key_idx] != None]:
-                        # print(f'early break at {idx}')
-                        break
-            else:
-                freq_dict[idx] = el
-
-    # Review pageList
-    deleteList = set()
-    for w_idx, value in freq_dict.items():
-        if value != None:
-            deleteList.add(w_idx)
-
-    if len(deleteList) > 0:
-        for idx in range(len(pageNameList)):
-            pageNameList[idx] = [val for i_i, val in enumerate(pageNameList[idx]) if i_i not in deleteList]
+    if sort:
+        pageIdxNames = [(pageBreak, pages[idx], idx) for idx, pageBreak in enumerate(pageNameList)]
+        pageIdxNames.sort(key=lambda tpl: tpl[0])
+        return pageIdxNames
 
     return pageNameList
+    
+    # NOTE: Removing suffixes changes order

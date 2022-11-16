@@ -11,7 +11,7 @@ from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
-from dds_utils import AppTiming, boolDipole, parseSearchString, SearchExp
+from dds_utils import AppTiming, boolDipole, parseSearchString, SearchExp, getDataFile
 from util.FuzzyMatchModule import FuzzyMatch
 
 UIWidgetLogger = logging.getLogger('UIWidget')
@@ -1131,18 +1131,9 @@ class SettingsProperty(QWidget):
         
         self.vLayout.addWidget(self.titleLabel)
 
-        # self.desc_str = desc
-        # self.descLabel = QLabel(desc)
-        # self.descLabel.setFont(QFont("Consolas", 10))
-        # self.descLabel.setStyleSheet("color: lightgray")
-        # self.descLabel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        # # self.descLabel.setStyleSheet('background:blue')
-        # self.descLabel.setContentsMargins(0, 0, 0, 0)
-        # self.vLayout.addWidget(self.descLabel)
-
         self.dirtyFlagLabel = QPushButton()
         self.dirtyFlagLabel.setFlat(True)
-        self.dirtyFlagLabel.setIcon(QIcon(str(Path('icons/black-flag-icon.webp').absolute())))
+        self.dirtyFlagLabel.setIcon(QIcon(str(getDataFile('black-flag-icon.webp', extra_path='icons').absolute())))
         self.dirtyFlagLabel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
         self.dirtyFlagLabel.hide()
         self.vLayout.addWidget(self.dirtyFlagLabel)

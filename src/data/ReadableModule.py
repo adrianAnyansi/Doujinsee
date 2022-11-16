@@ -1,7 +1,7 @@
 #Readable Module
 
 from PyQt6.QtGui import QImage
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from datetime import datetime
 from typing import Dict, Set, List, Tuple
 import logging
@@ -10,7 +10,8 @@ from pathlib import Path
 from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
-from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser
+from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser, pageParserRoundup
+
 
 
 class Readable(object):
@@ -32,6 +33,8 @@ class Readable(object):
         Indexes are automatically retrieved on generation, so 
         NOTE: not thread-safe as indexes do not validate in order
         """
+
+        detailChangedSgl = pyqtSignal()
 
         class Prop(object):
             "Enum for linking attribute name for other programs"
@@ -213,9 +216,11 @@ class Comic(Readable):
             # self.pageMapping:List[int] = [p_idx for p_idx in range(self.pageRange.startIdx, 
             #         self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
 
-            naturalDirOrder = [(pageNameParser(pageFn), idx) for idx, pageFn in enumerate(self.comicFile.directoryList)]
-            naturalDirOrder.sort(key=lambda tp: tp[0])
-            self.pageMapping:List[int] = [p_idx for pageFn, p_idx  in naturalDirOrder]
+            naturalSortTuples = pageParserRoundup(self.comicFile.directoryList, sort=True)
+            naturalIdxOrder = [tpl[2] for tpl in naturalSortTuples]
+            # naturalDirOrder = [(pageNameParser(pageFn), idx) for idx, pageFn in enumerate(self.comicFile.directoryList)]
+            # naturalDirOrder.sort(key=lambda tp: tp[0])
+            self.pageMapping:List[int] = naturalIdxOrder
             self.pageCount:int = self.comicFile.pageCount
 
         # Set cover pages & etc
@@ -242,7 +247,10 @@ class Comic(Readable):
         return self.pageMapping[page_idx]
 
     def mapToComicFileAndFileIdx(self, page_idx: int) -> Tuple[ComicFile, int]:
-        "Fixed comicFile so return that"
+        """
+        Return the comicFile & pageMapping idx
+        Since comicFile is fixed, just returning that
+        """
         if page_idx >= len(self.pageMapping): raise IndexError("Page out of bounds")
         return (self.comicFile, self.pageMapping[page_idx])
 

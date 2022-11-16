@@ -12,13 +12,15 @@ from PyQt6.QtCore import *
 
 import sys, time, logging, os
 
-from random import randint
+from random import randint, random
 from queue import Empty, Queue
 from typing import List, Set, Tuple
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from pathlib import Path
 from argparse import ArgumentParser
+from datetime import datetime, timedelta
 
 from dds_utils import AppTiming, is_release
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
@@ -26,9 +28,10 @@ from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from data.DatabaseModules import DB_Manager, AppSettings
 from data.ReadableModule import Readable
 from data.IndexModule import IndexValidator
-from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase
+from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
+        ChainRunnable
 
-VERSION = '0.0.1'
+VERSION = '0.0.2'
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -41,7 +44,7 @@ class MainWindow(QMainWindow):
         self.timing:AppTiming = AppTiming()
         self.timing.startWatch('startup')
 
-        self.setWindowTitle("Doujinsee")
+        self.setWindowTitle(f"Doujinsee {VERSION}-{'debug' if not is_release() else ''}")
         self.setMinimumSize(1280, 800)
         
         # Variables
@@ -112,15 +115,19 @@ class MainWindow(QMainWindow):
             }*/
 
             QTabBar::tab {
-                border-left: 2px solid transparent;
+                border-left: 5px solid transparent;
+                border-bottom: 4px solid #4f1c75  ;
                 padding: 2px 5px;
-                background-color: #4f1c75;
+                background-color: #7a1b20;
                 color: white;
-                font-weight: 800;
+                font-weight: bold;
                 font: Candara;
+                font-size: 10px;
             }
             QTabBar::tab:selected {
-                background-color: #7a1b20;
+                background-color: #4f1c75;
+                border-bottom: 4px solid #4f1c75;
+                font-size: 11px;
             }
             """)
 
@@ -132,6 +139,7 @@ class MainWindow(QMainWindow):
         self.librarySAWidget.setFrameShape(QFrame.Shape.NoFrame)
         self.centerTabWidget.addTab(self.librarySAWidget, "Library")
         
+        # 
 
         # -----------------------------------------------------------------------------
 
@@ -222,7 +230,7 @@ class MainWindow(QMainWindow):
 
         self.comicPanelTracker = {'dict':{}, 'total':0, 'processed':0}
 
-        self.pageLoadThread = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue, self.priorityImageQueue)
+        self.pageLoadThread:ComicFileImageLoader = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue, self.priorityImageQueue)
         self.pageLoadThread.setAutoDelete(False)
         self.pageLoadThread.signals.loadedPage.connect(self.resolvePageLoad)
         QThreadPool.globalInstance().start(self.pageLoadThread) # start daemon thread
@@ -239,26 +247,33 @@ class MainWindow(QMainWindow):
         
         self.logger.info(f"Root database ({len(DB_Manager.comicObjList)}) comics loaded in {self.timing.readWatchMsStr('startup')}")
         
-        # TODO: Start up multiple threads and load all monitored
-        # comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, example_comics_dir)
+        self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
+        self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
+
+        DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.addComicToLibSlot)
+        self.showComicLock = Lock()
+        self.addComicTimer = datetime.now()
+
+        # Start up multiple threads to load dir items
         if AppSettings.MONITORED_FOLDER:
-            firstFolder = list(AppSettings.MONITORED_FOLDER)[0] # TODO: load each dir when locks are implemented
-            comicDirIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, firstFolder)
-            comicDirIngestThread.signals.finishedThread.connect(self.directoriesLoadedSlot)
-            QThreadPool.globalInstance().start(comicDirIngestThread)
-            self.logger.info("Started directory ingest thread")
+            monitoredFolders = list(AppSettings.MONITORED_FOLDER)
+            # monitoredFolders.reverse()
+            folderRunnables = [QR_LoadComicDatabase(self.DB_Manager, folder) for folder in monitoredFolders]
+            ChainRunnable.series(*folderRunnables, finalSlot=self.directoriesLoadedSlot)
+            self.logger.info(f"Started Directory Ingest thread with {monitoredFolders}")
 
     def directoriesLoadedSlot(self):
         "Show all the comics in the library"
 
         self.logger.info(f"Finished loading Comics in {self.timing.readWatchMsStr('startup')}, displaying {len(self.DB_Manager.comicObjList)} comics")
 
-        # NOTE: Tell library to load X comics
+        # NOTE: Tell library to load comics from db
         self.timing.startWatch("comic_thumbnail_scheduler")
         self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
         
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
-        self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
+        self.comicPanels = []
+        # self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
 
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
@@ -266,6 +281,34 @@ class MainWindow(QMainWindow):
 
         self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
+
+    def addComicToLibSlot(self, readable, add=False):
+        "Add readable to library cause reasons"
+        MIN_TIME = 80 # 100 ms seems stable
+        
+        if not add:
+            haveTicket = True
+            haveLock = self.showComicLock.acquire(True, 0.02)
+            if haveLock:
+                self.addComicTimer += timedelta(milliseconds=MIN_TIME)
+                if self.addComicTimer < datetime.now():
+                    self.addComicTimer = datetime.now()
+                scheduleTimeMs = int((self.addComicTimer - datetime.now()).total_seconds() * 1000)
+                self.showComicLock.release()
+            else:
+                scheduleTimeMs = 100
+                haveTicket = False
+                
+            self.logger.warn(f"Scehdule for +{scheduleTimeMs}ms {haveLock}")
+            QTimer.singleShot(scheduleTimeMs, partial(self.addComicToLibSlot, readable, haveTicket))
+            return
+            
+
+        # self.comicPanels.append(readable)
+        # self.logger.info(f"Adding readable {readable}")
+        self.statusBarLabel2nd.setText(f"Adding readable {readable}")
+        self.librarySAWidget.addComicPanel(readable)
+        QApplication.processEvents()
     
     # ==========================================================================================
     #       Page load specific stuff
@@ -420,13 +463,16 @@ class MainWindow(QMainWindow):
         "Open library tab if not open."
         if self.librarySAWidget.parentWidget() != self.centerTabWidget:
             self.centerTabWidget.insertTab(0, self.librarySAWidget, "Library")
+        self.centerTabWidget.setCurrentIndex(0)
 
     def quitApplicationHandler(self):
-        "Do Window cleanup"
+        "Main Window is closing, save database and other cleanup"
         # NOTE: set debug flag to stop all threads and other stuff
+        # TODO: Terminate other threads like ingest
         self.pageLoadThread.stopThread = True
         QThreadPool.globalInstance().clear() # FIXME: How do you kill all threads instantly?
         # allThreadsExited = QThreadPool.globalInstance().waitForDone(10)
+        # TODO: There's a "pre" quit I can use for saving
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
         if AppSettings.WRITE_DB_ON_EXIT:
@@ -434,7 +480,8 @@ class MainWindow(QMainWindow):
             DB_Manager.writeRootDatabase()
             self.logger.info("Wrote database to file")
 
-        while QThreadPool.globalInstance().activeThreadCount() > 0:
+        while not QThreadPool.globalInstance().waitForDone(10):
+            #QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
         self.logger.info("Quitting app")
         self.logger.debug("\n\n\n") # Spacing for debug file
@@ -558,7 +605,7 @@ if __name__ == "__main__":
     # TODO: There are specific methods when app is suspended/about to exit, should test those
 
     window.show()
-    logger.info(f' {"Release" if is_release() else "Debug"} build {VERSION} is running')
+    logger.info(f'{"Release" if is_release() else "Debug"} build {VERSION} is running')
     logger.info("Application show")
 
     app.exec()
