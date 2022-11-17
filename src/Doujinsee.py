@@ -22,7 +22,7 @@ from pathlib import Path
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
 
-from dds_utils import AppTiming, is_release
+from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from data.DatabaseModules import DB_Manager, AppSettings
@@ -74,16 +74,44 @@ class MainWindow(QMainWindow):
         
         # Left sidebar
         self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
-        self.leftSideBar.setStyleSheet("background-color: #441654; color: white")
+        self.leftSideBar.setStyleSheet("""
+            QWidget {
+            background-color: #441654; 
+            color: white;
+            }
+            QPushButton:disabled {
+                background-color: gray
+            }
+            QPushButton:hover {
+                background-color: purple
+            }
+            """)
         self.leftSideBar.setFixedWidth(100)
+        self.leftSideBar.setContentsMargins(0,0,0,0)
         # Left sidebar content
         homeBtn = QPushButton("Library")
         homeBtn.clicked.connect(self.openLibraryTab)
+        self.saveConfigBtn = QPushButton("Save Root Database")
+        self.saveConfigBtn.setToolTip("Save Root Database")
+
+        def manualSaveConfig():
+            logger.info("Manually saving config")
+            DB_Manager.writeRootDatabase()
+        self.saveConfigBtn.setDisabled(True)
+        self.saveConfigBtn.clicked.connect(manualSaveConfig)
         listCollapse = QPushButton("List v")
         self.comicTotalLabel = QLabel("Total: #")
+        
+        # homeBtn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        # self.saveConfigBtn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        
+
         self.leftSidebarLayout.addWidget(homeBtn, alignment=Qt.AlignmentFlag.AlignTop)
+        self.leftSidebarLayout.addWidget(self.saveConfigBtn, alignment=Qt.AlignmentFlag.AlignTop)
         self.leftSidebarLayout.addWidget(listCollapse, alignment=Qt.AlignmentFlag.AlignTop)
         self.leftSidebarLayout.addWidget(self.comicTotalLabel, alignment=Qt.AlignmentFlag.AlignTop)
+        self.leftSidebarLayout.addStretch(1)
+        self.leftSidebarLayout.setSpacing(20)
         self.leftSideBar.setLayout(self.leftSidebarLayout)
 
         # ToolTip/Suggestion
@@ -98,6 +126,9 @@ class MainWindow(QMainWindow):
         
         self.superISW = SuggestionWidget(parent=self)
         self.superISW.hide()
+        GLOBAL_REF_OBJECT.ISW_WIDGET = self.superISW
+        GLOBAL_REF_OBJECT.widgetConn = None
+        GLOBAL_REF_OBJECT.widgetLock = Lock()
 
 
         # Center panel
@@ -118,8 +149,8 @@ class MainWindow(QMainWindow):
                 border-left: 5px solid transparent;
                 border-bottom: 4px solid #4f1c75  ;
                 padding: 2px 5px;
-                background-color: #7a1b20;
-                color: white;
+                background-color: #331b36;
+                color: gray;
                 font-weight: bold;
                 font: Candara;
                 font-size: 10px;
@@ -128,6 +159,7 @@ class MainWindow(QMainWindow):
                 background-color: #4f1c75;
                 border-bottom: 4px solid #4f1c75;
                 font-size: 11px;
+                color: snow;
             }
             """)
 
@@ -150,36 +182,37 @@ class MainWindow(QMainWindow):
 
         # Generate tab for widget testing
         # ----------------------------------------------------------------------------------------
-        # self.widgetBidget = QWidget()
-        # self.widgetBidget.setStyleSheet("background-color: lightblue")
-        # self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
-        
-        # # self.widgetBidget.setLayout()
-        # qwidget = QLabel('Hi', parent=self.widgetBidget)
-        # qwidget.move(10, 0)
+        if not is_release():
+            self.widgetBidget = QWidget()
+            self.widgetBidget.setStyleSheet("background-color: lightblue")
+            self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
+            
+            # self.widgetBidget.setLayout()
+            qwidget = QLabel('Hi', parent=self.widgetBidget)
+            qwidget.move(10, 0)
 
-        # qlabelShadow = QLabel("Text", parent=self.widgetBidget)
-        # qlabelShadow.move(100, 0)
-        # qlabelShadow.setStyleSheet("border : 2px solid red; color: red; background: transparent")
-        # textShadow = QGraphicsDropShadowEffect(qlabelShadow)
-        # textShadow.setBlurRadius(1)
-        # textShadow.setOffset(10,10)
-        # textShadow.setColor(QColor("black"))
-        # qlabelShadow.setGraphicsEffect(textShadow)
+            qlabelShadow = QLabel("Text", parent=self.widgetBidget)
+            qlabelShadow.move(100, 0)
+            qlabelShadow.setStyleSheet("border : 2px solid red; color: red; background: transparent")
+            textShadow = QGraphicsDropShadowEffect(qlabelShadow)
+            textShadow.setBlurRadius(1)
+            textShadow.setOffset(10,10)
+            textShadow.setColor(QColor("black"))
+            qlabelShadow.setGraphicsEffect(textShadow)
 
-        # self.testSearchWidget = SearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, 
-        #     optionList=list('ABCSDFASDFDFSGO;FGL;JKHD'))
-        # self.testSearchWidget.move(0,30)
+            self.testSearchWidget = SearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, 
+                optionList=list('ABCSDFASDFDFSGO;FGL;JKHD'))
+            self.testSearchWidget.move(0,30)
 
-        # self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
-        # self.testCustomTextEdit.setStyleSheet("""
-        # background-color: black; color: snow""")
-        # self.testCustomTextEdit.setText('This is not a drill!!!')
-        # self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
-        # self.testCustomTextEdit.move(0,100)
-        # # self.testSearchWidget.setTitleArtistOptList()
-        # self.isw = SuggestionWidget(parent=self.widgetBidget)
-        # self.isw.move(0, 260)
+            self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
+            self.testCustomTextEdit.setStyleSheet("""
+            background-color: black; color: snow""")
+            self.testCustomTextEdit.setText('This is not a drill!!!')
+            self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
+            self.testCustomTextEdit.move(0,100)
+            # self.testSearchWidget.setTitleArtistOptList()
+            self.isw = SuggestionWidget(parent=self.widgetBidget)
+            self.isw.move(0, 260)
 
 
         # Option Tab testing
@@ -187,14 +220,15 @@ class MainWindow(QMainWindow):
         # self.optionsTab = OptionsTab()
         # self.centerTabWidget.addTab(self.optionsTab, 'Options')
 
-        # self.centerTabWidget.setCurrentIndex(2)
+        # if not is_release():
+        #     self.centerTabWidget.setCurrentIndex(1)
 
         # ==========================================
 
         
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread
-        self.closeTabAction = QAction("Close")
+        self.closeTabAction = QAction("Close Tab")
         self.closeTabAction.setShortcuts([QKeySequence('Ctrl+W')])
         self.closeTabAction.triggered.connect(self.closeTabHandler)
         self.centerTabWidget.addAction(self.closeTabAction)
@@ -273,6 +307,10 @@ class MainWindow(QMainWindow):
         
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
         self.comicPanels = []
+        self.saveConfigBtn.setDisabled(False)
+
+        # NOTE: Setup is complete here.
+
         # self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
 
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
@@ -299,7 +337,7 @@ class MainWindow(QMainWindow):
                 scheduleTimeMs = 100
                 haveTicket = False
                 
-            self.logger.warn(f"Scehdule for +{scheduleTimeMs}ms {haveLock}")
+            # self.logger.debug(f"Scehdule comicPanel for +{scheduleTimeMs}ms {haveLock}")
             QTimer.singleShot(scheduleTimeMs, partial(self.addComicToLibSlot, readable, haveTicket))
             return
             

@@ -4,14 +4,16 @@ from datetime import datetime
 import logging, sys
 from pathlib import Path
 from random import randint
-from typing import Optional, List, Dict, Tuple, Any, Iterable, Union
+from typing import Optional, List, Dict, Tuple, Any, Iterable, Union, Callable
+from threading import Lock
 
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
-from dds_utils import AppTiming, boolDipole, parseSearchString, SearchExp, getDataFile
+from dds_utils import AppTiming, boolDipole, parseSearchString, \
+        SearchExp, getDataFile, GLOBAL_REF_OBJECT
 from util.FuzzyMatchModule import FuzzyMatch
 
 UIWidgetLogger = logging.getLogger('UIWidget')
@@ -212,6 +214,10 @@ class SuggestionWidget(QListWidget):
         self.logger = logging.getLogger("SuggestWidget")
         self.timing = AppTiming()
 
+        self.sglConn:QMetaObject.Connection = None # current sgl connection to listObj
+        self.connectedWidget:QWidget = None # widget holding connection
+        self.widgetLock:Lock = Lock()
+
         self.updateOptList(optionList)
 
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -388,9 +394,44 @@ class SuggestionWidget(QListWidget):
         self.setCurrentRow(currentItemIdx)
         self.scrollToItem(self.item(currentItemIdx))
 
+    def acquireSuggestWidget(self, parentWidget:QWidget, connFunc:Callable):
+        "Using the internal lock, acquire lock and connect function"
+
+        if self.connectedWidget:
+            if self.connectedWidget == parentWidget: 
+                self.logger.warning(f"This widget already has the lock. Ignoring")
+                return
+            else:
+                self.logger.warning(f"Other widget has lock. Force releasing")
+                self.releaseSuggestWidget(self.connectedWidget)
+
+        self.widgetLock.acquire(True)
+        self.logger.debug(f"{parentWidget} acquiring")
+        self.connectedWidget = parentWidget
+        self.sglConn = self.listObjSelected.connect(connFunc)
+        self.widgetLock.release()
+
+    def hasSuggestWidget(self, parentWidget:QWidget) -> bool:
+        "Return True if suggestWidget is locked to parentWidget"
+        return parentWidget == self.connectedWidget
+    
+    def releaseSuggestWidget(self, parentWidget:QWidget):
+        """
+        If the parentWidget matches the connectedWidget, release the lock.
+        If not, wait 0.1 and release the lock.
+        """
+        
+        if self.connectedWidget and self.connectedWidget == parentWidget:
+            self.logger.debug(f"{self.connectedWidget} releasing")
+            self.widgetLock.acquire(True)
+            self.listObjSelected.disconnect(self.sglConn)
+            self.connectedWidget = None
+            self.widgetLock.release()
+        else:
+            self.logger.warning(f"{parentWidget} asking to release but nothing is connected")
 
 
-class SearchWidget(QWidget):
+class SearchWidget(QFrame):
     """
     The search widget for searching readables in a library, shelf or etc.
     It mimics the Ctrl+F finder of visual studio code.
@@ -434,12 +475,15 @@ class SearchWidget(QWidget):
         SearchWidget.setCharFormats(self.logger)
         
         self.setLayout(QHBoxLayout())
+        self.setObjectName('SearchWidget')
         self.setStyleSheet('''
-            QWidget {
-                border: 2px solid black;
-                background: red;
-                }
+            QFrame#SearchWidget {
+                border: 1px dotted black;
+                background: rgba(27, 62, 117, 70%);
+                padding: 2px 5px;
+            }
             ''')
+        self.layout().setContentsMargins(0,0,0,0)
 
         self.searchTextEdit = QCustomTextEdit(singleLine=True)
         # self.searchTextEdit = QTextEdit()
@@ -451,13 +495,31 @@ class SearchWidget(QWidget):
         
         # self.searchTextEdit.setFixedHeight(self.searchTextEdit.document().size().height()+3)
         # self.searchTextEdit.setMaximumHeight(30) # Use FontMetrics class for font sizes if necessary
+        
         # TODO: Add X button and other options
         self.closeBtn = QPushButton('X')
         self.closeBtn.clicked.connect(lambda x: self.closeSearchWidgetSgl.emit())
         escapeAction =  QAction()
         escapeAction.setShortcut(QKeySequence.StandardKey.Cancel)
+        
         self.closeBtn.addAction(escapeAction)
-        self.closeBtn.setStyleSheet('background-color: red')
+        # self.addAction(escapeAction)
+        self.closeBtn.setMouseTracking(True)
+        self.closeBtn.setStyleSheet('''
+                QPushButton {
+                    background-color: inherit; 
+                    padding: 2px 4px; 
+                    color: snow; 
+                    font-weight: bold;
+                    font-size: 12px;
+                }
+                QPushButton:hover {
+                    background-color: rgba(112, 47, 49, 50%);
+                }
+                QPushButton:pressed {
+                    background-color: red;
+                }
+                ''')
         
         self.layout().addWidget(self.searchTextEdit)
         self.layout().addWidget(self.closeBtn)
@@ -468,7 +530,7 @@ class SearchWidget(QWidget):
         
         self.searchTextEdit.textChanged.connect(self.handleSearchTextChange)
         # self.searchTextEdit.cursorPositionChanged.connect(self.handleCursorPosChange)
-        # self.searchTextEdit.superKeyPressEvent = self.searchTextEdit.keyPressEvent
+        self.searchTextEdit.keyPressAfterEvent = self.keyCapture
         # self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
 
         # self.searchTextEdit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
@@ -515,6 +577,14 @@ class SearchWidget(QWidget):
     #         if self.suggestWidgetConnection:
     #             self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConnection)
     #             self.suggestWidgetConnection = None
+
+    def keyCapture(self, keyEvent:QKeyEvent):
+        "Capture Esc and other to control search input"
+
+        if keyEvent.key() == Qt.Key.Key_Escape:
+            self.searchTextEdit.setText('')
+            self.closeSearchWidgetSgl.emit()
+            return True
 
     def setSugtOptList(self, optObjList:List[Any]):
         """
@@ -873,7 +943,7 @@ class QCustomTextEdit(QTextEdit):
         """
         Manage deleting read-only text & tracking idx locations
         """
-        self.logger.debug(f"ContentsChange {from_, charsRemoved, charsAdded}")
+        # self.logger.debug(f"ContentsChange {from_, charsRemoved, charsAdded}")
         
         # If removed == added, this could be a selected event
         # replacePossibleBool = charsRemoved == charsAdded
@@ -1032,18 +1102,28 @@ class QCustomTextEdit(QTextEdit):
     def connectSuggestWidget(self, func):
         "Helper function, connects if not connected"
         
-        if not self.suggestWidgetConn:
-            # self.logger.info(f"Connect suggest widget {self.suggestWidgetConn}")
-            self.suggestWidgetConn = self.suggestWidget.listObjSelected.connect(
-                        func, type=Qt.ConnectionType.UniqueConnection)
+        # if GLOBAL_REF_OBJECT.widgetConn:
+        #     self.suggestWidget.listObjSelected.disconnect(GLOBAL_REF_OBJECT.widgetConn)
+        #     GLOBAL_REF_OBJECT.widgetConn = None
+
+        GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, func)
+
+        # if not self.suggestWidgetConn:
+        #     # self.logger.info(f"Connect suggest widget {self.suggestWidgetConn}")
+        #     # if GLOBAL_REF_OBJECT.widgetLock.acquire():
+        #     self.suggestWidgetConn = self.suggestWidget.listObjSelected.connect(
+        #             func, type=Qt.ConnectionType.UniqueConnection)
 
     def disconnectSuggestWidget(self):
         "Helper function, disconnects if connected"
-        if self.suggestWidgetConn:
-            # TODO: Signal/slot is not synchronous, causes a race-condition*
-            # self.logger.info(f"Disconnect suggest widget {self.suggestWidgetConn}")
-            self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConn)
-            self.suggestWidgetConn = None
+
+        GLOBAL_REF_OBJECT.ISW_WIDGET.releaseSuggestWidget(self)
+
+        # if self.suggestWidgetConn:
+        #     # TODO: Signal/slot is not synchronous, causes a race-condition*
+        #     # self.logger.info(f"Disconnect suggest widget {self.suggestWidgetConn}")
+        #     self.suggestWidget.listObjSelected.disconnect(self.suggestWidgetConn)
+        #     self.suggestWidgetConn = None
 
     def focusTextEdit(self, focusEvent:QFocusEvent):
         "Focus in by mouse/other. If suggestWidget, refresh & take control of suggestion box"
@@ -1082,7 +1162,8 @@ class QCustomTextEdit(QTextEdit):
         if self.suggestWidget != None:
             self.logger.debug(f"Custom suggestWidget Blur")
             self.suggestWidget.hide()
-            self.disconnectSuggestWidget()
+            if self.suggestWidget.hasSuggestWidget(self):
+                self.disconnectSuggestWidget()
 
 
 
@@ -1287,6 +1368,8 @@ class SettingsProperty(QWidget):
                 return False
             if self.textBox.suggestWidget.isVisible():
                 itemIdxes = self.textBox.suggestWidget.selectedIndexes()
+                if not itemIdxes:
+                    return
                 item_idx = self.textBox.suggestWidget.itemFromIndex(itemIdxes[0]).data(SuggestionWidget.OPT_IDX_ROLE)
             
                 if edit_str.lower() == str(self.optObjList[item_idx]).lower():

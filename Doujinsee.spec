@@ -8,7 +8,7 @@ a = Analysis(
     ['src\\Doujinsee.py'],
     pathex=['.\\src\\'],
     binaries=[('.\\src\\ext_lib\\UnRAR.exe', 'ext_lib')],
-    datas=[],
+    datas=[('.\\src\\icons\\black-flag-icon.webp', 'icons')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -37,6 +37,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=['src\\temp_icon.ico'],
 )
 coll = COLLECT(
     exe,

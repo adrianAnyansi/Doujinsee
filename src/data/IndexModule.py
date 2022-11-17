@@ -1,6 +1,5 @@
 # Index setting
 
-from types import MethodType
 from typing import Any, List, Tuple, Set, Dict, Iterable
 from PyQt6.QtGui import QColor
 import sys

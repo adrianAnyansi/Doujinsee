@@ -250,8 +250,23 @@ class ComicReader(QScrollArea):
         self.logger.debug(f"ComicReader displaying {readable.details.title}")
 
         self.setStyleSheet("""
-            QMenu {background-color:purple; color: white}
-            QMenu::item:selected {background-color:pink; color: darkblue}
+            QMenu {
+                background-color:purple; 
+                color: white;
+                font-weight: bold;
+                }
+            QMenu::item[objectName^="closeMenu"]:selected {
+                background-color: red; 
+                color: darkblue;
+                }
+            QMenu::item#closeMenu:selected {
+                background-color: red; 
+                color: darkblue;
+                }
+            QMenu::item:selected {
+                background-color: pink; 
+                color: darkblue;
+                }
             """)
 
         self.readable:Readable = readable
@@ -353,8 +368,10 @@ class ComicReader(QScrollArea):
         # self.nextPageAction.triggered.connect(handleMousePress)
 
         # TODO: Forward right-click to parent
-        self.mouseRightControl.mousePressEvent = lambda ev: self.changePage(forwards=True)
-        self.mouseLeftControl.mousePressEvent = lambda ev: self.changePage(forwards=False)
+        # self.mouseRightControl.mousePressEvent = lambda ev: self.changePage(forwards=True)
+        # self.mouseLeftControl.mousePressEvent = lambda ev: self.changePage(forwards=False)
+        self.mouseRightControl.mousePressEvent = partial(self.handleMouseCtrlClickEvent, rightBool=True)
+        self.mouseLeftControl.mousePressEvent = partial(self.handleMouseCtrlClickEvent, rightBool=False)
         def mouseControlWheelHandler (event:QWheelEvent):
             event.ignore()
             self.wheelEvent(event)
@@ -363,13 +380,23 @@ class ComicReader(QScrollArea):
 
         # Key controls [Actions]
         self.nextPageAction = QAction(self)
-        self.nextPageAction.setShortcuts([Qt.Key.Key_L, Qt.Key.Key_Period])
+        self.nextPageAction.setShortcuts([Qt.Key.Key_Period, Qt.Key.Key_Right]) #Qt.Key.Key_L, 
         self.nextPageAction.triggered.connect(partial(self.changePage, forwards=True))
         
-
         self.prevPageAction = QAction(self)
-        self.prevPageAction.setShortcuts([Qt.Key.Key_Comma])
+        self.prevPageAction.setShortcuts([Qt.Key.Key_Comma, Qt.Key.Key_Left])
         self.prevPageAction.triggered.connect(partial(self.changePage, forwards=False))
+
+        def scrollAmount(dist):
+            self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dist*0.8)
+        upAction, downAction = QAction(self), QAction(self)
+        upAction.setShortcuts([Qt.Key.Key_Up])
+        downAction.setShortcuts([Qt.Key.Key_Down])
+        upAction.triggered.connect(lambda: scrollAmount(50))
+        downAction.triggered.connect(lambda: scrollAmount(-50))
+
+        self.addActions([downAction, upAction])
+        
 
         # TODO: 0 goes to start, support going to a particular idx
         # self.goToStart = QAction(self)
@@ -381,7 +408,8 @@ class ComicReader(QScrollArea):
         self.toggleDebugAction.triggered.connect(partial(self.toggleDebugMenu, None))
 
         self.detailAction = QAction("Open Detail", self)
-        self.detailAction.setShortcut(QKeySequence("Ctrl+D"))
+        # self.detailAction.setShortcut(QKeySequence("Ctrl+D"))
+        self.detailShortcut = QShortcut(QKeySequence("Ctrl+D"), self, self.toggleDetailPane)
         self.detailAction.triggered.connect(self.toggleDetailPane)
 
         self.addActions([self.nextPageAction, self.prevPageAction, 
@@ -456,6 +484,16 @@ class ComicReader(QScrollArea):
         if self.debug:
             self.updateDebugMenu()
 
+    def handleMouseCtrlClickEvent(self,  mouseEvent:QMouseEvent, rightBool:bool):
+        "Handle mouse control events"
+        if mouseEvent.button() == Qt.MouseButton.LeftButton:
+            self.changePage(rightBool)
+        elif mouseEvent.button() == Qt.MouseButton.RightButton:
+            contextEv = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, mouseEvent.pos())
+            # self.mousePressEvent(mouseEvent)
+            self.contextMenuEvent(contextEv)
+            mouseEvent.ignore()
+
     def wheelEvent(self, scrEvent:QWheelEvent) -> None:
         """
         Scroll handler so I can go faster for the love of god
@@ -470,7 +508,11 @@ class ComicReader(QScrollArea):
 
         ctxMenu:QMenu = QMenu(self)
         ctxMenu.addAction(self.detailAction)
-        ctxMenu.addAction(None, "Close", lambda: self.closeReaderSgl.emit())
+        closeAction = QAction("Close", self)
+        closeAction.setObjectName("closeMenu")
+        closeAction.triggered.connect(lambda: self.closeReaderSgl.emit())
+        ctxMenu.addAction(closeAction)
+        # ctxMenu.addAction(None, "Close", lambda: self.closeReaderSgl.emit())
         ctxMenu.exec(ctxMenuEvent.globalPos())
 
     def toggleDetailPane(self):
@@ -591,6 +633,7 @@ class ComicReader(QScrollArea):
         """
 
         if not qimg: # Do not resize/display, ignore resize request
+            # TODO: Get qlabel ref so I know which one is not available, also further defer that resize
             self.logger.warn(f"Image is not available, resize was ignored")
             return
         
@@ -792,8 +835,10 @@ class ReadableLibrary(QScrollArea):
 
         # Search Widget
         self.searchWidget:SearchWidget = SearchWidget(parent=self, suggestWidget=suggestWidget)
-        self.searchWidget.move(self.width()-self.searchWidget.width(), 0)
+        vSB_width = self.verticalScrollBar().width()
+        self.searchWidget.move(self.width()-self.searchWidget.width()-vSB_width, 2)
         self.searchWidget.searchTextChangedSgl.connect(self.filterLibrary)
+        self.searchWidget.closeSearchWidgetSgl.connect(self.showHideSearch)
         self.searchWidget.hide()
 
         self.searchAction:QAction = QAction('Find/Search')
@@ -815,7 +860,8 @@ class ReadableLibrary(QScrollArea):
     def libSAResizeHandler(self, resizeEvent:QResizeEvent):
         self.logger.debug(f"Resize event for Lib SA is {resizeEvent.size()}<-{resizeEvent.oldSize()}")
         # Send resize to lib container widget
-        self.searchWidget.move(self.width()-self.searchWidget.width(), 0)
+        vSB_width = self.verticalScrollBar().width()
+        self.searchWidget.move(self.width()-self.searchWidget.width()-vSB_width, 2)
         self.containerWidget.resize(resizeEvent.size())
 
     def containerLibWidgetResizeHandler(self, resizeEvent:QResizeEvent):
@@ -846,6 +892,7 @@ class ReadableLibrary(QScrollArea):
             self.searchWidget.hide()
         else:
             self.searchWidget.show()
+            self.searchWidget.searchTextEdit.setFocus()
 
     def addReadableList(self, comicList:List[Readable], format=None):
         """
@@ -1145,8 +1192,8 @@ class DetailsPane(QScrollArea):
         
         self.readable = readable
 
-        self.comicFileDetails.setText(''.join([cf.filename for cf in readable.comicFileList]))
-        self.comicFileDetails.setToolTip(''.join([cf.filename for cf in readable.comicFileList]))
+        self.comicFileDetails.setText(','.join([cf.filename for cf in readable.comicFileList]))
+        self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in readable.comicFileList]))
 
         self.titleStng.setValue(self.readable.details.title)
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)

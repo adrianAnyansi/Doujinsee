@@ -1,4 +1,4 @@
-import unittest, re
+import unittest, re, yaml
 from dds_utils import *
 from ui.UIModules import *
 from data.DatabaseModules import *
@@ -59,6 +59,11 @@ class UtilsMethodTest(unittest.TestCase):
         for idx in range(len(startList)):
             self.assertEqual(node[-idx].val, startList[-idx])
             self.assertEqual(nodeCircle[-idx].val, startList[-idx])
+
+        # TODO: Fix this 
+        for idx in range(-len(startList), len(startList)):
+            normVal = negativeModulo(idx, len(startList))
+            self.assertEqual(nodeCircle[-idx].val, startList[normVal])
 
     def test_04_LinkedListIteration(self):
         "Test Linked List Iterators"

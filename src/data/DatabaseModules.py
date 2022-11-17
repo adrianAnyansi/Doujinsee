@@ -4,7 +4,7 @@ from os import listdir, scandir, getcwd, environ
 import logging, json, time
 from pathlib import Path
 from types import MethodType
-from typing import Any, List, Tuple, Set, Dict, Iterable
+from typing import Any, List, Tuple, Set, Dict, Iterable, Callable
 
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import pyqtSignal, QObject
@@ -14,6 +14,7 @@ from dds_utils import genRandomStr, parseDoujinshiFileName
 from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 from data.ReadableModule import Readable, Comic
 from data.AppSettings import AppSettings
+from traceback import format_exc
 
 # ====================================================================================
 
@@ -23,7 +24,7 @@ class ComicJSONEncoder(json.JSONEncoder):
             return obj.toJSON()
         elif isinstance(obj, Readable.Details):
             return obj.__dict__
-        elif isinstance(obj, MethodType):
+        elif isinstance(obj, MethodType) or isinstance(obj, Callable):
             return obj()
         elif isinstance(obj, IndexTerm):
             return obj.true_str
@@ -186,19 +187,20 @@ class DB_Manager(object):
                     try:
                         cf = ComicFile.BuildComicFile(cf_json)
                         DB_Manager.addComicFile(cf)
-                    except:
-                        logger.warning(f"Failed to load ComicFile {cf_json}")
+                    except Exception as e:
+                        logger.warning(f"Failed to load ComicFile {cf_json} exception: {format_exc(e)}")
                 
                 # Load Readables
                 for c_json in json_obj[AppSettings.READABLE_INT_DB]:
                     # NOTE: Comic id is trusted for ROOT DB
                     try:
                         cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                        # NOTE: if cf is None, comic is None. Rather it should be orphaned
                         c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
                         highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
                         DB_Manager.addComic(c_comic)
-                    except:
-                        logger.warning(f"Failed to load Comic {c_json}")
+                    except Exception as e:
+                        logger.warning(f"Failed to load Comic {c_json} exception: {format_exc(e)}")
 
                 # FIXME: Implement everything else
 
@@ -275,7 +277,7 @@ class DB_Manager(object):
         "ComicFiles should be unique to the file on disk"
         if comicFile and comicFile not in DB_Manager.comicFileSet:
             DB_Manager.comicFileSet.add(comicFile)
-            DB_Manager.comicFileDict[comicFile.filepath] = comicFile
+            DB_Manager.comicFileDict[str(comicFile.filepath.absolute())] = comicFile
             return True
         return False
 
@@ -375,6 +377,10 @@ class DB_Manager(object):
     def updateReadableWIndex(readable:Readable, remove_indexSet:Set[IndexTerm]=set(), add_indexSet:Set[IndexTerm]=set()):
         "Update readable indexes & groups. NOTE: Either can be None"
 
+        if not remove_indexSet and not add_indexSet:
+            DB_Manager.cls_logger.warn(f'For {readable} {remove_indexSet} & {add_indexSet} are empty')
+            return
+
         check_indexTerm = next(iter(remove_indexSet or add_indexSet)) # gen iterator for first value
         indexBook:DB_Manager.IndexBook = DB_Manager.indexBookByFlag[check_indexTerm.flag]
         dtlIndexSet:IndexSet = getattr(readable.details, Readable.Details.FLAG_PROP_MAP.get(check_indexTerm.flag))
@@ -393,6 +399,11 @@ class DB_Manager(object):
                 indexRef = DB_Manager.indexBookByFlag[indexTerm.flag].indexAppendix
                 indexRef.setdefault(indexTerm, set()).add(readable) # add to index ref
                 dtlIndexSet.add(indexTerm)
+
+
+
+
+
 
     # ======================================================================================================
     # handle ingesting non-root directories & files
@@ -453,21 +464,24 @@ class DB_Manager(object):
         """
         comicFileSet = set()
         logger = logger or logging.getLogger('DBManager:DirFile')
-        logger.debug(f"Ingesting directory {dir_path} for comicFiles, ignoring db {len(ignoreCFSet)}")
+        logger.debug(f"Ingesting directory {dir_path} for comicFiles, ignoring DB cfs {len(ignoreCFSet)}")
 
         for comicFilePath in dir_path.iterdir():
-            comicFile:ComicFile = GetComicObject(comicFilePath)
-            if not DB_Manager.isComicFileValid(comicFile, logger, filepath=comicFilePath):
-                continue
-            # if not comicFile or comicFile.pageCount == 0:
-            #     logger.debug(f"File {comicFilePath} was unparsable or no valid pages")
-            #     continue
-            if comicFile in ignoreCFSet:
-                logger.debug(f"File is in ignore set {comicFilePath}")
-                continue
-            addedCF = DB_Manager.addComicFile(comicFile)
-            if addedCF:
-                comicFileSet.add(comicFile)
+            try:
+                comicFile:ComicFile = GetComicObject(comicFilePath)
+                if not DB_Manager.isComicFileValid(comicFile, logger, filepath=comicFilePath):
+                    continue
+                # if not comicFile or comicFile.pageCount == 0:
+                #     logger.debug(f"File {comicFilePath} was unparsable or no valid pages")
+                #     continue
+                if comicFile in ignoreCFSet:
+                    logger.debug(f"File is in ignore set {comicFilePath}")
+                    continue
+                addedCF = DB_Manager.addComicFile(comicFile)
+                if addedCF:
+                    comicFileSet.add(comicFile)
+            except Exception as e:
+                logger.warning(f"Could not ingest comicFile {str(comicFilePath)} exception: {format_exc(e)}")
         
         # logger.debug(f"All {len(comicFileSet)} comicFiles from {dir_path} loaded")
         logger.info(f"Loaded {len(comicFileSet)} comicFiles from {dir_path}")
@@ -478,11 +492,14 @@ class DB_Manager(object):
 
         comicList = []
         for comicFile in comicFileSet:
-            comic_details = parseDoujinshiFileName(comicFile.filename)
-            comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
-            DB_Manager.addComic(comic)
-            # comic.generateCoverThumbnail() # Generate thumbnail on creation
-            comicList.append(comic)
+            try:
+                comic_details = parseDoujinshiFileName(comicFile.filename)
+                comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
+                DB_Manager.addComic(comic)
+                # comic.generateCoverThumbnail() # Generate thumbnail on creation
+                comicList.append(comic)    
+            except Exception as e:
+                logger.warning(f"Could not ingest Comic/Readable {str(comicFilePath)} exception: {format_exc(e)}")
 
         logger.debug(f"Created {len(comicList)} comics and generated thumbnail images")
         
@@ -492,6 +509,7 @@ class DB_Manager(object):
     def isComicFileValid(comicFile:ComicFile, logger:logging.Logger, filepath:str) -> bool:
         "Helper func to return if comicFile is valid to be displayed*"
 
+        # TODO: Review this, change the comicFile/Readable viewing relationship
         if comicFile == None:
             logger.debug(f"Filename {filepath} was unparsable")
             return False

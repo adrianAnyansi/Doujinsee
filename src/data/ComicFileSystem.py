@@ -2,7 +2,7 @@
 import logging
 from os.path import join as path_join
 from os import scandir
-from typing import Tuple, List, Dict
+from typing import Tuple, List, Dict, Any
 from zipfile import ZipFile
 from pathlib import Path
 from PyQt6.QtGui import QImage, QPixmap
@@ -61,28 +61,35 @@ class ComicFile(object):
     classLogger = logging.getLogger(__name__)
 
     # Static helper function
-    def _getComicObject(filepath, prefetch=PREFETCH_DEFAULT) -> "ComicFile":
+    def _getComicObject(filepath:Any, prefetch=PREFETCH_DEFAULT) -> "ComicFile":
         """
         Return the correct object based on type
         """
         if isinstance(filepath, str):
-            file_ext = getFileExtension(filepath, throwError=False)
-        elif isinstance(filepath, Path):
-            file_ext = filepath.suffix[1:] # suffix includes .
-            filepath = str(filepath)
+            filepath:Path = Path(filepath)
+            # file_ext:str = '' if filepath.is_dir() else filepath.suffix
+            # file_ext = getFileExtension(filepath, throwError=False)
+        # elif isinstance(filepath, Path):
+            # file_ext = filepath.suffix[1:] # suffix includes .
+            # filepath = str(filepath)
+
+        file_ext:str = '' if filepath.is_dir() else filepath.suffix.lower()[1:] # suffix includes .
 
         try:
-            if file_ext == File_Formats.RAR:
+            if filepath.is_dir():
+                return ComicFolderFile(filepath, prefetch)
+            elif file_ext == File_Formats.RAR:
                 return ComicZipFile(filepath, prefetch, rar=True) # Using the unrar & rarfile
             elif file_ext == File_Formats.ZIP:
                 return ComicZipFile(filepath, prefetch, rar=False) # zip file
             elif file_ext in File_Formats.IMAGE_SET:
                 pass # TODO: Create class for this, individual image
-            elif file_ext == None or file_ext == '':
-                return ComicFolderFile(filepath, prefetch)
+            
+            # elif file_ext == None or file_ext == '':
+            #     return ComicFolderFile(filepath, prefetch)
             else:
                 # Invalid file_type was passed
-                ComicFile.classLogger.error(f"An invalid filetype was passed {filepath}, ignoring")
+                ComicFile.classLogger.warning(f"An invalid filetype was passed {filepath}, ignoring")
                 return None
         except Exception as e:
             ComicFile.classLogger.error(f"An unknown error occurred while parsing the file: {filepath}. {e}")
@@ -99,11 +106,11 @@ class ComicFile(object):
         # NOTE: I shouldn't keep the hash UNLESS the modifiedDate has not been changed
         return cf
 
-    def __init__(self, filepath:str, prefetch:int=0):
+    def __init__(self, filepath:Path, prefetch:int=0):
         super().__init__()
         self.type = ComicFile.ABSTRACT
-        self.filepath = filepath
-        self.filename = filepath.split("\\")[-1]
+        self.filepath:Path = filepath
+        self.filename:Path = filepath.stem #filepath.split("\\")[-1]
         self.md5_hash = None 
         
         # Open file
@@ -201,7 +208,7 @@ class ComicFile(object):
     def toJSON(self) -> object:
         "Return json object to represent a comicFile"
         return {'filename':self.filename,
-                'filepath': self.filepath,
+                'filepath': str(self.filepath),
                 'md5_hash': self.md5_hash,
                 'type': self.type}
 
@@ -214,7 +221,7 @@ class ComicFile(object):
         return hash(self.filepath) # File path is unique cause directory is unique
 
 # NOTE: This gets baked into the function, use variable if you want to set prefetch
-def GetComicObject(filepath, prefetch=ComicFile.PREFETCH_DEFAULT) -> ComicFile:
+def GetComicObject(filepath:Path, prefetch=ComicFile.PREFETCH_DEFAULT) -> ComicFile:
     "Alias for ComicFile._getComicObject"
     return ComicFile._getComicObject(filepath, prefetch)
 
@@ -225,7 +232,7 @@ class ComicZipFile(ComicFile):
     Handles rar files using the rarfile library
     """
     
-    def __init__(self, filepath, prefetch:int, rar=False):
+    def __init__(self, filepath:Path, prefetch:int, rar=False):
         # Source is set first because directory list & etc rely on it
         self.source = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
         super().__init__(filepath, prefetch)

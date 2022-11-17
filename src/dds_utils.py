@@ -1,7 +1,7 @@
 from enum import Enum
 from functools import reduce
 import heapq
-import itertools
+from threading import Lock
 import sys
 from string import ascii_letters
 from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, Any, Callable
@@ -12,6 +12,12 @@ from heapq import *
 
 utilLogger = logging.getLogger(__name__)
             
+
+class GLOBAL_REF_OBJECT(object):
+
+    ISW_WIDGET = None
+    widgetConn = None
+    widgetLock:Lock = None
 
 class Image_Framing(object):
     "Image page sizing"
@@ -491,8 +497,16 @@ class LLNode(object):
 
         steps > 0 is undefined behaviour
         """
+        if steps > 0:
+            return None # Return error
 
         queue = [node for node in LLNodeIterator(self)]
+        if steps < -len(queue):
+            if queue[-1].next != queue[0]: # if not circular, return None
+                return None
+            
+            while -steps > len(queue):
+                steps += len(queue)
         return queue[steps]
 
     def __getitem__(self, num:int) -> "LLNode":
@@ -921,3 +935,7 @@ def pageParserRoundup(pages:List[str], sort=False) -> List[List[Any]]:
     return pageNameList
     
     # NOTE: Removing suffixes changes order
+
+def negativeModulo(negativeNum:int, step:int):
+    "Return the negative remainder"
+    return -(-negativeNum % step)

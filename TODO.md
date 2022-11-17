@@ -1,5 +1,16 @@
 # Active thoughts
 
+## Big Bugs to ensure Doujinsee is stable*
+- When first tag is added to tag DB, the suggestWgt gets updated and triggered despite the box being empty = (check but likely had to do with )
+- Stop Iteration- IndexList was dirty despite not having any changes, both remove/add was empty but unsure what the values where, probably empty-set = (temp check to prevent issues)
+- Adding lock for widgetLock = complete
+
+- Digit parse is not accurate. Letters > Digits and subscript/superscript gets picked up as digits that I don't want to parse. (Also who tf has ^2 in a page name, come on)
+
+
+### Notes that I should put somewhere else
+- When a library/shelf is being filtered, it should display an icon so I know the entire library isnt being shown. Similar effect with sorting
+
 ### MVP MVP MVP
 
 - Implement comic details update sgl for comicPanel and ComicReader
@@ -7,8 +18,12 @@
 quickly do the small panel mode?
 
 
+### Future thoughts
 
-Library Layout is stable-ish, should clean up ComicPanel now
+- I should handle folder -> zip the same way folder/zip is handled, but it's so weird since I can't treat it as a generic flat directory like zip does.
+  I should also test zip -> zip too to ensure that doesn't work.
+
+
 
 ComicPanel should have 3 modes
 1) the regular full panel mode
