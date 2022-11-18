@@ -170,7 +170,7 @@ def parseDoujinshiFileName(filename:str):
     # NOTE: Capture the words Ch or part and flag as volumes?
 
     # Certain files break eng/jpn titles with -, but others dont. So ignore and add everything
-    comic_details["title"] = comic_details["title"].replace("_", " ")
+    comic_details["title"] = comic_details["title"].replace("_", " ").strip()
     for attr in ["title", "location", "artist", "group", "parody"]:
         comic_details[attr] = comic_details[attr].strip()
 
@@ -180,7 +180,7 @@ def parseDoujinshiFileName(filename:str):
     # NOTE: collapse spaces
 
     # DEBUG so title's are not empty
-    if comic_details["title"] == " ":
+    if comic_details["title"] == " " or not comic_details["title"]:
         comic_details["title"] = filename 
 
     return comic_details
@@ -654,10 +654,14 @@ def getDataFile(filename, extra_path='ext_lib'):
         else:
             return src_path.joinpath(extra_path).joinpath(filename)
             
-def pageNameParser(page_filename:str) -> List[Any]:
+
+
+
+def pageNameParser(page_filename:str, keepExt=False, leadZeroBias=False) -> List[Any]:
     """
     Assumptions: format is name.img_fmt and all parts exist.
     Returns a tuple with strs/ints
+    Note keepExt has no performance benefit as backwards iteration is used by default
     """
 
     if not page_filename:
@@ -665,29 +669,31 @@ def pageNameParser(page_filename:str) -> List[Any]:
 
     pageDigitList:List[List[str]] = []
     digitMode:bool = None
-    skipTilPeriod:bool = True
-    flipList:List[int] = []
+    lastPeriodLoc:int = -1
+    leadingZeros:int = 0
+    lastFlipIdx:int = 0
 
-    # TODO: Reverse iteration, skip until first period and save flip positions
-    for i in range(len(page_filename)-1, -1, -1):
-        lt = page_filename[i]
-        if skipTilPeriod:
-            if lt == '.':
-                skipTilPeriod = False
-            continue
-        elif digitMode == None or (digitMode and not lt.isdigit()) or (digitMode==False and lt.isdigit()):
-            flipList.append(i+1)
-            digitMode = lt.isdigit()
+    for lt_idx in range(len(page_filename)):
+        lt:str = page_filename[lt_idx]
+        if lt == '.':
+            lastPeriodLoc = lt_idx
+        
+        LTIsDigit = IS_DIGIT(lt)
+        if digitMode == None or (digitMode and not LTIsDigit) or (digitMode==False and LTIsDigit):
+            if digitMode != None:
+                substr = page_filename[lastFlipIdx:lt_idx]
+                pageDigitList.append(int(substr) if digitMode else substr)
+                lastFlipIdx = lt_idx
+            digitMode = LTIsDigit
 
-    # forward iter, update 
-    lastIdx = 0
-    flipList.reverse()
-    for flipSpot in flipList:
-        substr = page_filename[lastIdx:flipSpot]
+    # Add final
+    finalIdx = len(page_filename)
+    if not keepExt and lastPeriodLoc >= 0 and lastPeriodLoc >= lastFlipIdx:
+        finalIdx = lastPeriodLoc
+    if lastFlipIdx != finalIdx: # Only possible when period is used
+        substr = page_filename[lastFlipIdx:finalIdx]
         pageDigitList.append(int(substr) if digitMode else substr)
-        digitMode = not digitMode
-        lastIdx = flipSpot
-    
+
     return pageDigitList
 
 def getDigitList(page_filename:str) -> Tuple[List[int], bool]:
@@ -700,7 +706,6 @@ def getDigitList(page_filename:str) -> Tuple[List[int], bool]:
     if not page_filename:
         return page_filename
 
-    pageDigitList:List[List[str]] = []
     digitMode:bool = None
     skipTilPeriod:bool = True
     flipList:List[int] = []
@@ -708,18 +713,19 @@ def getDigitList(page_filename:str) -> Tuple[List[int], bool]:
     # TODO: Reverse iteration, skip until first period and save flip positions
     for i in range(len(page_filename)-1, -1, -1):
         lt = page_filename[i]
+        lt_isDigit = IS_DIGIT(lt)
         if skipTilPeriod:
             if lt == '.':
                 skipTilPeriod = False
             continue
-        elif digitMode == None or (digitMode and not lt.isdigit()) or (digitMode==False and lt.isdigit()):
+        elif digitMode == None or (digitMode and not lt_isDigit) or (digitMode==False and lt_isDigit):
             flipList.append(i+1)
-            digitMode = lt.isdigit()
+            digitMode = lt_isDigit
 
     return flipList, digitMode
 
 # NOTE: Fastnumbers could speed up number conversion
-
+# NOTE: Str update is irrelevant, list v. string comparison is similar and I need to transverse ths strings for parsing
 def pageParserStrUpdate(pageFilenames:List[str]) -> List[str]:
     """
     Given a list of page file_names, using the flipList update incorrect filenames
@@ -778,113 +784,145 @@ def pageParserStrUpdate(pageFilenames:List[str]) -> List[str]:
         # Determine lowest moves to match master set    
 
 
+SUFFIX_PERCENT = .3
+VALID_UNICODE_DIGITS = set(
+    r'0 1 2 3 4 5 6 7 8 9'.split(' ') +
+    r'０１２３４５６７８９'.split(' ') +
+    r'𝟢 𝟣 𝟤 𝟥 𝟦 𝟧 𝟨 𝟩 𝟪 𝟫'.split(' ') # Math Sans-serif digits
+    # [r"߀"] + # Nko Digit Zero
+    # [r"০"] + # Bengali Digit Zero
+    # [r"੦"] + # Gurmukhi Digit Zero
+    # [r"૦"] + # Gujarati Digit Zero
+    # [r"୦"] + # Oriya Digit Zero
+    # [r"௦"] + # Tamil Digit Zero
+    # [r"߀"] + # Nko Digit Zero
+    # Will evalulate other unicode digits when necessary
+    )
+VALID_UNICODE_ZEROES = set(r'0 ０ 𝟢'.split(' '))
+
+def IS_DIGIT(char:str):
+    return char in VALID_UNICODE_DIGITS
+
 # NOTE: For leading zeros, note 02 > 2. So I bias leading zeros to subtract from number
 # NOTE: So I spent like- 2 days writing this function and when running without debug, the 
 #       1/3 speedup I was chasing completely disappeared. Sucks but holy shit this thing got so
 #       complex. Glad I can use the easy one.
-def pageFnNaturalSort(pageFilenames:List[str]) -> List[int]:
+# TODO: So... if I pause iteration of the string for the first index, I'll prob get back the speedups I lost
+
+
+def pageSuffixSort(pageFilenames:List[str], retPageFn=False) -> List[int]:
     """
-    Use the pageNameParser to break up pageFileName and sort in place*
+    Partially parse each page_number from the filname and group into suffixes.
+    Sort those suffixes and return the final value
     """
     
     suffix_dict:Dict[str, List[Tuple[int, str]]] = {} # (suffixTuple, d_idx) -> heap[(idx,pageFn)]
     collidedSuffixPg:Set[Tuple[str, int]] = set() # Suffix is considered unique
     ignoreSuffix:Set[str] = set() # Suffix is considered not-unqiue
-    altSuffix:Dict[str, List[Tuple[int,str]]] = {} # fall-back if suffix wasn't unique
+    # altSuffix:Dict[str, List[Tuple[int,str]]] = {} # fall-back if suffix wasn't unique
+    pausedExecution:Dict[str, int] = {}
 
-    def addSuffixPg(suffix, pg_num, pg_num_str, pageFn):
-        collidedSuffixPg.add((suffix, pg_num, pg_num_str))
-        heapq.heappush(suffix_dict.setdefault(suffix, []), (pg_num, pageFn))
+    def getDecentSuffix(pageFn:str):
+        cand_suffixSet = [suffix for suffix in suffix_dict]
+        
+        cacheDigitEdge = {}
+        for idx in range(len(cand_suffixSet)):
+            suffix = cand_suffixSet[idx]
+            chkLt = len(suffix)
+            if chkLt == 0 or len(pageFn) <= len(suffix):  # Outcome doesn't matter
+                return None
+
+            if not chkLt in cacheDigitEdge:
+                cacheDigitEdge[chkLt] = ( suffix[-1] == pageFn[chkLt-1] and
+                    IS_DIGIT(pageFn[chkLt]) )
+            
+            if not cacheDigitEdge[chkLt]:
+                return None
+
+            s_step = int(len(suffix) / (len(suffix) * SUFFIX_PERCENT)) # round down
+            valid = True
+            for s_idx in range(0, len(suffix), s_step):
+                if suffix[s_idx] != pageFn[s_idx]:
+                    valid = False
+                    break
+            
+            if valid: # suffix matches by X%
+                return suffix
+
+    def calcLeadZeroBias(leadZeroCount:int, pg_num:int):
+        if pg_num == 0:
+            leadZeroCount = max(0, leadZeroCount-1)
+        return 0 if (leadZeroCount == 0) else 1-1/(leadZeroCount+1)
+
+    def invalidateSuffix(suffix):
+        ignoreSuffix.add(suffix)
+        invalidSuffix = suffix_dict[suffix] 
+        del suffix_dict[suffix] # delete invalid suffix
+
+        for inv_pg_num, inv_pageFn in invalidSuffix: # loop through invalid and add alts if possible
+            # added = False
+            if inv_pageFn in pausedExecution:
+                st_lt_idx, curr_digitMode = pausedExecution[inv_pageFn]
+                del pausedExecution[inv_pageFn]
+                parsePageFN(pageFilename=inv_pageFn, startIdx=st_lt_idx, currDigitMode=curr_digitMode)
+            else:
+                raise Exception() # Duplicate filenames is the only way this happens
+
+    def addSuffixPage(suffix:str, pg_num:int, pageFn:str):
+        if suffix in ignoreSuffix:
+            return False
+        elif (suffix, pg_num) in collidedSuffixPg:
+            invalidateSuffix(suffix)
+            return False
+        else:
+            collidedSuffixPg.add((suffix, pg_num))
+            heapq.heappush(suffix_dict.setdefault(suffix, []), (pg_num, pageFn))
+            return True
+
+    def parsePageFN(pageFilename:str, startIdx:int=0, currDigitMode:bool=None):
+        lt_idx:int = startIdx
+        digit_st_idx:int = startIdx
+        digitMode:bool = currDigitMode
+        if currDigitMode != None:
+            lt_idx += 1
+        
+        checkZeros:bool = True
+        leadingZeros:int = 0
+        
+        while lt_idx < len(pageFilename):
+            lt:str = pageFilename[lt_idx]
+            lt_is_digit = IS_DIGIT(lt)
+            if lt_is_digit and checkZeros:
+                pass
+                # if lt == '0':
+                #     leadingZeros += 1
+                # else:
+                #     checkZeros = False
+
+            if digitMode == None or (digitMode and not lt_is_digit) or (digitMode==False and lt_is_digit):
+                if digitMode: # exiting digit mode, add suffix
+                    suffix:str = pageFilename[0:digit_st_idx]
+                    pg_num:int = int(pageFilename[digit_st_idx:lt_idx])
+                    pg_num += calcLeadZeroBias(leadingZeros, pg_num)
+
+                    if addSuffixPage(suffix=suffix, pg_num=pg_num, pageFn=pageFilename): # attempt to add page
+                        pausedExecution[pageFilename] = (lt_idx, lt_is_digit)
+                        return
+                    # else continue loop & searching for page_num
+                else: # entering digit mode
+                    digit_st_idx = lt_idx
+                digitMode = lt_is_digit
+            lt_idx += 1
+        # TODO: assert this is never False
+        addSuffixPage(suffix=pageFilename, pg_num=-1, pageFn=pageFilename) 
 
     for pageFn in pageFilenames:
-        
-        d_st_idx:int = 0
-        digitMode:bool = None
-        added:bool = False
-
-        def invalidateSuffix(suffix):
-            ignoreSuffix.add(suffix)
-            invalidSuffix = suffix_dict[suffix] 
-            del suffix_dict[suffix] # delete invalid suffix
-
-            for inv_pg_num, inv_pageFn in invalidSuffix: # loop through invalid and add alts if possible
-                added = False
-                if inv_pageFn in altSuffix:
-                    while altSuffix[inv_pageFn]:
-                        n_suffix, n_pg_num, n_pg_num_str = altSuffix[inv_pageFn].pop(0) # get 1st alt
-                        if n_suffix in ignoreSuffix: # ignore, keep looking
-                            continue 
-                        elif (n_suffix, n_pg_num, n_pg_num_str) in collidedSuffixPg:
-                            invalidateSuffix(n_suffix) # invalidate this suffix
-                        else:
-                            addSuffixPg(n_suffix, n_pg_num, n_pg_num_str, inv_pageFn)
-                            added = True # add new and break
-                            break
-
-                    if altSuffix[inv_pageFn] == []: # if empty delete
-                        del altSuffix[inv_pageFn]
-                elif not added:
-                    suffix_dict.setdefault(inv_pageFn, []).append((-1, inv_pageFn)) # add entire page
-        # EOF
-
-        for lt_idx, lt in enumerate(pageFn):
-            if lt_idx == 0:
-                digitMode = lt.isdigit()
-                continue
-
-            isLtDigit = lt.isdigit()
-            if digitMode == isLtDigit:
-                continue
-
-            digitMode = isLtDigit
-            if isLtDigit: # start of digit input
-                d_st_idx = lt_idx
-            elif isLtDigit == False: # end of digit input
-                suffix = pageFn[0:d_st_idx]
-                pg_num_str = pageFn[d_st_idx:lt_idx] # Leading zeros
-                pg_num = int(pg_num_str)
-
-                leadZeroCount = 0
-                for digit in pg_num_str:
-                    if digit == '0':
-                        leadZeroCount += 1
-                    else:
-                        break
-                leadingBias = 0 if pg_num != 0 or leadZeroCount == 0 else 1-1/(leadZeroCount+1)
-                pg_num -= leadingBias
-
-                # Update database
-                if suffix in ignoreSuffix: 
-                    continue
-                elif (suffix, pg_num, pg_num_str) in collidedSuffixPg:
-                    # print(f'collision at {(suffix, pg_num)}')
-                    # FIXME: This doesn't cascade- i.e if f0one0 triggers f0one2_1 to invalidate f0-
-                    # then f0one2_1 gets pushed to f0one2- but doesn't invalidate that level
-                    invalidateSuffix(suffix)
-                    # ignoreSuffix.add(suffix)
-                    # for inv_pg_num, inv_pageFn in suffix_dict[suffix]: # loop through invalid and add alts if possible
-                    #     if inv_pageFn in altSuffix:
-                    #         n_suffix, n_pg_num, n_pg_num_str = altSuffix[inv_pageFn].pop(0) # get 1st alt
-                    #         collidedSuffixPg.add((n_suffix, n_pg_num, n_pg_num_str))
-                    #         heapq.heappush(suffix_dict.setdefault(n_suffix, []), (n_pg_num, inv_pageFn)) # heap-add
-                    #         if altSuffix[inv_pageFn] == []: # if empty delete
-                    #             del altSuffix[inv_pageFn]
-                    #     else:
-                    #         suffix_dict.setdefault(inv_pageFn, []).append((-1, inv_pageFn)) # add entire page
-
-                    # del suffix_dict[suffix] # delete invalid suffix
-                    continue
-                elif added: # if added, add to alt instead
-                    altSuffix.setdefault(pageFn, []).append((suffix, pg_num,  pg_num_str))
-                else:
-                    # collidedSuffixPg.add((suffix, pg_num, pg_num_str))
-                    # heapq.heappush(suffix_dict.setdefault(suffix, []), (pg_num, pageFn))
-                    addSuffixPg(suffix, pg_num, pg_num_str, pageFn)
-                    added = True
-        
-        if not added: # no digits found, add entire pageFn
-            suffix_dict.setdefault(pageFn, []).append((-1, pageFn))
-        
+        # Attempt to determine a good start
+        suffix = getDecentSuffix(pageFn)
+        if suffix:
+            parsePageFN(pageFn, len(suffix)-1, currDigitMode=False)
+        else:
+            parsePageFN(pageFn)
 
     # Now sort the suffixes
     suffix_sort = [suffix for suffix in suffix_dict]
@@ -893,49 +931,45 @@ def pageFnNaturalSort(pageFilenames:List[str]) -> List[int]:
     returnVal = []
     for suffix in suffix_sort:
         suffixHeap = suffix_dict[suffix]
+        retIdxVal = boolDipole(retPageFn)
         while suffixHeap:
-            returnVal.append(heapq.heappop(suffixHeap)[1])
+            returnVal.append(heapq.heappop(suffixHeap)[retIdxVal])
 
     return returnVal
 
-def pageParserRoundup(pages:List[str], sort=False) -> List[List[Any]]:
+def pageFnBreakSort(pageFns:List[str], idxesOnly=False, pageFnOnly=False, keepSuffix=True) -> List[List[Any]]:
     """
-    Given a list of pages with similar names, parse all of them and provide shortened keys
+    Given a list of pages with similar names, 
+        parse all of them and provide a sorted list of broken pages + original indexes
+    If idxesOnly == True, return only originalIndexes sorted for pageMapping
+    else return the sorted (broken
     """
 
-    start_type = [0,0] # str, int
-    idxToData = {0:[], 1:[]}
-    # lenMax = 0
+    idxToData = {int:[], str:[]}
 
-    pageNameList:List[List[Any]] = [pageNameParser(page) for page in pages]
-    for idx, pageList in enumerate(pageNameList):
-        start_type[boolDipole(isinstance(pageList[0], int))] +=  1
-        idxToData[boolDipole(isinstance(pageList[0], int))].append(idx)
-        periodLoc = pages[idx].rfind('.')
-        if isinstance(pageNameList[idx][-1], str):
-            pageNameList[idx][-1] += pages[idx][periodLoc:]
-        else:
-            pageNameList[idx].append(pages[idx][periodLoc:])
-        # lenMax = max(lenMax, len(pageList))
+    for idx, pageFn in enumerate(pageFns):
+        pageList:List[Any] = pageNameParser(pageFn, keepExt=keepSuffix)
+        idxToData[int if isinstance(pageList[0], int) else str].append( (pageList, idx) )
 
-    # Review index balance
-    if start_type[0] != 0 and start_type[1] != 0: # Balance both        
-        if start_type[0] > start_type[1]: # more int
-            for idx in idxToData[1]:
-                pageNameList[idx] = ['']+pageNameList[idx] # 0 < l0
-        elif start_type[1] > start_type[0]:
-            for idx in idxToData[0]:
-                pageNameList[idx] = [2**7]+pageNameList[idx] # ##f > f
-    
-    if sort:
-        pageIdxNames = [(pageBreak, pages[idx], idx) for idx, pageBreak in enumerate(pageNameList)]
-        pageIdxNames.sort(key=lambda tpl: tpl[0])
-        return pageIdxNames
+    # Sort string start & int start separately
+    idxToData[int].sort()
+    idxToData[str].sort()
+    retVal = idxToData[int] + idxToData[str]
 
-    return pageNameList
-    
-    # NOTE: Removing suffixes changes order
+    if idxesOnly:
+        return [tup[1] for tup in retVal]
+    if pageFnOnly:
+        return [pageFns[tup[1]] for tup in retVal]
 
-def negativeModulo(negativeNum:int, step:int):
-    "Return the negative remainder"
-    return -(-negativeNum % step)
+    return retVal
+
+def joinAnySeq(seq):
+    return ''.join([str(el) for el in seq])
+
+def negativeIndex(negativeIdx:int,  len:int):
+    "Negative idx capping, Helper function"
+    # NOTE: negativeIdxs loop from -len to -1 so offsetting by 1 before mod
+    if -negativeIdx <= len:
+        return negativeIdx
+    else:
+        return -((-(negativeIdx+1)) % len) - 1 

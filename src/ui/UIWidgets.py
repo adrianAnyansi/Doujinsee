@@ -507,7 +507,7 @@ class SearchWidget(QFrame):
         self.closeBtn.setMouseTracking(True)
         self.closeBtn.setStyleSheet('''
                 QPushButton {
-                    background-color: inherit; 
+                    background-color: transparent; 
                     padding: 2px 4px; 
                     color: snow; 
                     font-weight: bold;
@@ -1105,8 +1105,10 @@ class QCustomTextEdit(QTextEdit):
         # if GLOBAL_REF_OBJECT.widgetConn:
         #     self.suggestWidget.listObjSelected.disconnect(GLOBAL_REF_OBJECT.widgetConn)
         #     GLOBAL_REF_OBJECT.widgetConn = None
-
-        GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, func)
+        
+        # TODO: Circular dependancy here
+        if not GLOBAL_REF_OBJECT.ISW_WIDGET.hasSuggestWidget(self):
+            GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, func)
 
         # if not self.suggestWidgetConn:
         #     # self.logger.info(f"Connect suggest widget {self.suggestWidgetConn}")
@@ -1201,7 +1203,10 @@ class SettingsProperty(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         
         self.titleHLayout = QHBoxLayout()
+        self.titleHLayout.setSpacing(0)
+        self.titleHLayout.setContentsMargins(0,0,0,0)
         self.titleCtnWidget = QWidget()
+        self.titleCtnWidget.setLayout(self.titleHLayout)
 
         self.title_str = title
         self.titleLabel:QLabel = QLabel(title)
@@ -1210,14 +1215,18 @@ class SettingsProperty(QWidget):
         # self.titleLabel.setStyleSheet('background:red')
         self.titleLabel.setToolTip(desc)
         
-        self.vLayout.addWidget(self.titleLabel)
+        self.titleHLayout.addWidget(self.titleLabel)
+        # self.vLayout.addWidget(self.titleLabel)
 
         self.dirtyFlagLabel = QPushButton()
         self.dirtyFlagLabel.setFlat(True)
         self.dirtyFlagLabel.setIcon(QIcon(str(getDataFile('black-flag-icon.webp', extra_path='icons').absolute())))
         self.dirtyFlagLabel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
         self.dirtyFlagLabel.hide()
-        self.vLayout.addWidget(self.dirtyFlagLabel)
+
+        self.titleHLayout.addWidget(self.dirtyFlagLabel)
+        # self.vLayout.addWidget(self.dirtyFlagLabel)
+        self.vLayout.addWidget(self.titleCtnWidget, alignment=Qt.AlignmentFlag.AlignTop)
 
         self.type:SettingsType = type
         self.lastCursorPos = -1
@@ -1237,7 +1246,7 @@ class SettingsProperty(QWidget):
             """)
             # self.textBox.document().setDefaultFont(QFont('Gadugi', pointSize=10, weight=600))
             self.textBox.setFont(QFont('Segoe UI', pointSize=10, weight=600))
-            self.vLayout.addWidget(self.textBox)
+            self.vLayout.addWidget(self.textBox, alignment=Qt.AlignmentFlag.AlignTop)
             self.textBox.textChanged.connect(self.manageTextChangeEvent)
 
         elif self.type == SettingsType.INDEX:
@@ -1261,10 +1270,12 @@ class SettingsProperty(QWidget):
             self.textBox.readOnlyChangeSgl.connect(
                 lambda: self.handleDirtyFlagChange(self.isIndexValueDiff()))
             
-            self.vLayout.addWidget(self.textBox)
+            self.vLayout.addWidget(self.textBox, alignment=Qt.AlignmentFlag.AlignTop)
             
         else:
             raise Exception('Where you at? Where you at?')
+
+        # self.vLayout.addStretch(1)
 
     def setValue(self, value:str):
         """
@@ -1343,6 +1354,7 @@ class SettingsProperty(QWidget):
             if edit_text_str == "" or not self.optObjList:
                 self.textBox.suggestWidget.hide()
             else:
+                
                 self.textBox.connectSuggestWidget(self.addIndexToText)
                 self.textBox.suggestWidget.filterOptionList(edit_text_str)
                 self.textBox.suggestWidget.refreshOptionList()

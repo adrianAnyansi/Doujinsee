@@ -360,7 +360,7 @@ class DB_Manager(object):
             DB_Manager.updateReadableGenericDetail(readable, propName, add_prop)
         elif propName in DB_Manager.PropEdit.L_INDEXES:
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
-                
+        
     def updateReadableTitle(readable:"Readable", remove_prop:str=None, add_prop:str=None):
         "Update the readable detail title. NOTE: either remove/add can be omitted"
 

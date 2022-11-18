@@ -60,10 +60,13 @@ class UtilsMethodTest(unittest.TestCase):
             self.assertEqual(node[-idx].val, startList[-idx])
             self.assertEqual(nodeCircle[-idx].val, startList[-idx])
 
-        # TODO: Fix this 
-        for idx in range(-len(startList), len(startList)):
-            normVal = negativeModulo(idx, len(startList))
-            self.assertEqual(nodeCircle[-idx].val, startList[normVal])
+        # Backwards iteration for circular list over the length of the list
+        self.assertEqual(nodeCircle[-len(startList)].val, startList[0])
+        self.assertEqual(nodeCircle[-len(startList)-1].val, startList[0-1])
+
+        for idx in range(-len(startList)*2, len(startList)):
+            normVal = negativeIndex(idx, len(startList))
+            self.assertEqual(nodeCircle[idx].val, startList[normVal])
 
     def test_04_LinkedListIteration(self):
         "Test Linked List Iterators"
@@ -103,8 +106,8 @@ class UtilsMethodTest(unittest.TestCase):
     def test_05_ComicReader(self):
         "Test Comic Reader Stuff"
 
-        fakeCF = FakeComicFile('testFilePath', File_Formats.ZIP)
-        ComicFile
+        fakeCF = FakeComicFile(Path('testFilePath'), File_Formats.ZIP)
+        # ComicFile
         pass
 
     def test_06_fileParser(self):
@@ -530,6 +533,7 @@ class UtilsMethodTest(unittest.TestCase):
 
         self.assertEqual(set_obj, reform_set)
 
+
     def test_15_parseNaturalSort(self):
         "Natural sort stuff here aya great"
 
@@ -546,47 +550,63 @@ class UtilsMethodTest(unittest.TestCase):
 
         def stripSuffix(in_str:str):
             return in_str[:in_str.rindex('.')]
-
-        def checkBreakLoss(in_str):
-            self.assertEqual(''.join([str(p) for p in pageNameParser(in_str)]), stripSuffix(in_str))
         
-        self.assertEqual(pageNameParser(testStr), ['this is just text'])
-        self.assertEqual(pageNameParser(testDigitStr), [1234353425])
-        self.assertEqual(pageNameParser(s_d_str), (['ice_', 11]))
-        self.assertEqual(pageNameParser(d_s_str), ([23, '_hhh']))
-        self.assertEqual(pageNameParser(u_d_str), (['_', 256]))
-        self.assertEqual(pageNameParser(dsd_str), (['nnn ', 44, '_ghost']))
-        self.assertEqual(pageNameParser(testBothDiffStr), ([1, '_ice_', 22, '_hey']))
-        self.assertEqual(pageNameParser(danger), ([1, 'word_', 88, '_f_', 99]))
-        # checkBreakLoss(testDigitStr)
-        checkBreakLoss(s_d_str)
-        checkBreakLoss(testBothDiffStr)
-        checkBreakLoss(d_s_str)
-        checkBreakLoss(u_d_str)
-        checkBreakLoss(dsd_str)
-        checkBreakLoss(danger)
+        self.assertEqual(pageNameParser(testStr, keepExt=False), ['this is just text'])
+        self.assertEqual(pageNameParser(testDigitStr, keepExt=False), [1234353425])
 
+        self.assertEqual(pageNameParser(testStr, keepExt=True), ['this is just text.fmt'])
+        self.assertEqual(pageNameParser(testDigitStr, keepExt=True), [1234353425, '.nnn'])
+        self.assertEqual(pageNameParser(s_d_str, keepExt=True), (['ice_', 11, '.jpg']))
+        self.assertEqual(pageNameParser(d_s_str, keepExt=True), ([23, '_hhh.png']))
+        self.assertEqual(pageNameParser(u_d_str, keepExt=True), (['_', 256, '.png']))
+        self.assertEqual(pageNameParser(dsd_str, keepExt=True), (['nnn ', 44, '_ghost.paper']))
+        self.assertEqual(pageNameParser(testBothDiffStr, keepExt=True), ([1, '_ice_', 22, '_hey.jpg']))
+        self.assertEqual(pageNameParser(danger, keepExt=True), ([1, 'word_', 88, '_f_', 99, '.jpg']))
+        
+        def checkBreakLoss(in_str):
+            self.assertEqual(joinAnySeq(pageNameParser(in_str, keepExt=True)), in_str)
+
+        for test_str in [s_d_str, testBothDiffStr, d_s_str, u_d_str, dsd_str, danger]:
+            checkBreakLoss(test_str)
 
         # Test that numbers are in fact numbers
         self.assertEqual(testBothStrBreak[1], 11)
         self.assertEqual(pageNameParser(d_s_str)[0], 23)
         self.assertEqual(pageNameParser(u_d_str)[1], 256)
         
+        # Simple order check
         page_3 = '3.jpg'
         page_22 = '22.jpg'
         self.assertTrue(page_3 > page_22)
         self.assertTrue(pageNameParser(page_3) < pageNameParser(page_22))
 
-        # Begin testing parserRoundUp
 
+    @unittest.skip("More performance testing")
+    def test_15_1_RoundUpFunctions(self):
+        "More Natural Sort"
+        # Begin testing parserRoundUp
+        
+        def shuffleReturn(seq) -> List:
+            shuffle(seq)
+            return seq
+
+        manualTestPageList = [f'{num}.png' for num in range(25)]
+        manualTestPageList += [f'a_{num}.png' for num in range(16)]
+        manualTestPageList += [f'credits.png', 'afterwords.png']
+    
+        dupl = shuffleReturn(manualTestPageList.copy())
+        brokeManualPages = pageFnBreakSort(dupl, pageFnOnly=True)
+
+        self.assertEqual(brokeManualPages[0], manualTestPageList[0])
+        self.assertTrue(brokeManualPages[26] == manualTestPageList[26])
+
+        
+        from timeit import timeit
         pageList = [f'yager_{num}.png' for num in range(100)]
         pageList += [f'0yager_{num}.png' for num in range(25)]
         pageList += [f'f0yager_{num}.png' for num in range(25)]
         pageList += ['credits.jpg', 'hello.jpg', 'hello1.png', 'hello.png', 'blah.tmp']
-
-        # pageParserRoundup(shuffleReturn(pageList)).sort() # These should be balanced
         
-        from timeit import timeit
         testcases = [
                     'yager_{num}.png', 'mko_54_er345_4_{num}.355', 'a7a79s7f676we0w7rt6_{num}.sdf',
                     'reallylongwordhereomgIcanbelievethisfitinthewordspace{num}.jpg',
@@ -597,39 +617,58 @@ class UtilsMethodTest(unittest.TestCase):
                     "deception{0}.disgrace.{num}.{0}.test",
                     pageList]
 
-        def shuffleReturn(seq) -> List:
-            shuffle(seq)
-            return seq
-
-        def parseStrIntArr(seq):
-            return [''.join([str(el) for el in pagefn]) for pagefn in seq]
-
-        # def parseBreakStr(seq, pad):
-        #     return [''.join([el if isinstance(el, str) else f"{'0'*pad}{el}"])]
-
-        # NOTE: listCompare is only about 1ns slower
-        # stringCompare = timeit(lambda: 'string1A'>'string0B', number=100_000)
-        # listCompare = timeit(lambda: ['string', 1, 'A']>['string', 0, 'B'], number=100_000)
-        # listCompareB = timeit(lambda: ['string', '1', 'A']>['string', '0', 'B'], number=100_000)
-        # print(f"Timing {stringCompare:.3} {listCompare:.3} {listCompareB:.3}")
-
-        numCases = 100
+        numCases = 10000
+        numPages = 30
         
-        # suffixTest = pageFnNaturalSort(['yager_83.png', '0yager_11.png', 'f0yager_7.png', 'f0yager_23.png', 'yager_29.png'])
-        # suffixSort = timeit(lambda: pageFnNaturalSort(shuffleReturn(pageList)), number=numCases)
+        # suffixTest = pageSuffixSort(['yager_83.png', '0yager_11.png', 'f0yager_7.png', 'f0yager_23.png', 'yager_29.png'])
+        # suffixSort = timeit(lambda: pageSuffixSort(shuffleReturn(pageList)), number=numCases)
         
-        for testcase in testcases:
+        print(f"Running {numCases} per testcase with {numPages} pages")
+        testcaseResults = []
+
+        
+        def pointlessIteration(seq:List[str]):
+            retVal = []
+            check = None
+            for seq_obj in seq:
+                rar = []
+                for seq_obj_obj in seq_obj:
+                    rar.append(seq_obj_obj)
+                retVal.append(rar)
+            return retVal
+
+        for idx, testcase in enumerate(testcases):
             if isinstance(testcase, str):
-                core = [n for n in set(testcase.format(*[randint(0,9) for i in range(5)], num=num) for num in range(130))]
+                core = [n for n in set(testcase.format(*[randint(0,9) for i in range(5)], num=num) for num in range(numPages))]
             else:
                 core = testcase
             
-            flatTime = timeit(lambda: shuffleReturn(core).sort(), number=numCases)
-            noRemoveTime = timeit(lambda: pageParserRoundup(shuffleReturn(core)).sort(), number=numCases)
-            suffixSort = timeit(lambda: pageFnNaturalSort(shuffleReturn(core)), number=numCases)
+            flatTime = timeit(lambda: pointlessIteration(shuffleReturn(core)).sort(), number=numCases)
+            breakSortTime = timeit(lambda: pageFnBreakSort(shuffleReturn(core), keepSuffix=True), number=numCases)
+            suffixSortTime = timeit(lambda: pageSuffixSort(shuffleReturn(core)), number=numCases)
             
-            print(f"For case {'[..'+str(len(testcase))+']' if isinstance(testcase, list) else testcase} flatSort: {flatTime:.3}ms | suffixSort: {suffixSort:.3}ms | balanceSort: {noRemoveTime:.3}ms")
+            testcaseResults.append({'case':testcase, 'flat':flatTime, 'break':breakSortTime, 'suffix':suffixSortTime})
+            print(f"Finished testcase {idx} {testcase}")
 
+            # t2 = pageFnBreakSort(shuffleReturn(core), pageFnOnly=True)
+            # t3 = pageSuffixSort(shuffleReturn(core), retPageFn=True)
+            # self.assertSequenceEqual(t2,  t3)
+
+
+        # Printing results
+        print(f"End testcases results")
+        funcPad = lambda x, y=10: f"{x:{y}}"
+        padTime = lambda x: f"{x:3.3}ms"
+
+        line1 = [test['case'] for test in testcaseResults]
+        print(' | '.join([' '*6]+[funcPad(f'testcase{idx}') for idx in range(len(line1))] ))
+        
+        # print(f"{'TestCase':^70} | {'FlatSort':^10} | {'breakSort':^10} | {'suffixSort':^10}")
+        flatResults = [funcPad(padTime(test['flat'])) for test in testcaseResults]
+        
+        print(' | '.join([funcPad('flat', 6)]+flatResults))
+        print(' | '.join([funcPad('break',6)]+[funcPad(padTime(test['break'])) for test in testcaseResults]))
+        print(' | '.join([funcPad('suffix',6)]+[funcPad(padTime(test['suffix'])) for test in testcaseResults]))
             
             # FIXME: natural sort has a bug where 01.jpg and 1.jpg resorts to regular sort which sucks
             # shuffle(core)
@@ -638,7 +677,7 @@ class UtilsMethodTest(unittest.TestCase):
             # t2R = [tpl[2] for tpl in t2]
 
             # shuffle(core)
-            # nt = pageFnNaturalSort(shuffleReturn(core))
+            # nt = pageSuffixSort(shuffleReturn(core))
 
             # self.assertSequenceEqual(nt,  t2R)
         

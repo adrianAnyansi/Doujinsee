@@ -8,33 +8,32 @@ from pathlib import Path
 from PyQt6.QtGui import QImage, QPixmap
 
 
-from dds_utils import File_Formats, getFileExtension, getDataFile, pageParserRoundup
+from dds_utils import File_Formats, getFileExtension, getDataFile, pageFnBreakSort
 
 import ext_lib.rarfile as rarfile
 # from rarfile import RarFile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
 
-def pageDigitTuple(page_filename:str):
-    """
-    This breaks a filename to a number tuple for comparison
-    """
+# def pageDigitTuple(page_filename:str):
+#     """
+#     This breaks a filename to a number tuple for comparison
+#     """
 
-    pageDigitList:List[List[str]] = []
-    separate:bool = True
+#     pageDigitList:List[List[str]] = []
+#     separate:bool = True
 
-    for lt in page_filename:
-        if lt.isdigit():
-            if separate:
-                pageDigitList.append([])
-                separate = False
-            pageDigitList[-1].append(lt)
-        else:
-            separate = True
+#     for lt in page_filename:
+#         if lt.isdigit():
+#             if separate:
+#                 pageDigitList.append([])
+#                 separate = False
+#             pageDigitList[-1].append(lt)
+#         else:
+#             separate = True
     
-    for idx, wordList in enumerate(pageDigitList):
-        pageDigitList[idx] = int(''.join(wordList))
-    return pageDigitList
-
+#     for idx, wordList in enumerate(pageDigitList):
+#         pageDigitList[idx] = int(''.join(wordList))
+#     return pageDigitList
 
 
 class ComicFile(object):

@@ -71,6 +71,7 @@ class ComicPanel (QFrame):
         super(ComicPanel, self).__init__(parent=None)
         
         self.readable = readable # details included in readable
+        self.readable._antenna.detailChangedSgl.connect(self.refreshDetails)
         self.timing = AppTiming()
 
         self.gridLayout = QGridLayout()
@@ -93,7 +94,7 @@ class ComicPanel (QFrame):
         textShadow.setColor(QColor("black"))
         self.titleLabel.setGraphicsEffect(textShadow)
         self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + horizontalOffset)
-        # self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.titleLabel.setFont(QFont('Candara', 11, weight=600))
         self.titleLabel.setStyleSheet("""
             QLabel {
@@ -138,6 +139,18 @@ class ComicPanel (QFrame):
         self.setMouseTracking(True)
         self.setLayout(self.gridLayout)
 
+    def refreshDetails(self):
+        """ Update the details shown based on the Readable Details/etc"""
+
+        self.titleLabel.setText(self.readable.details.title)
+        self.titleLabel.setToolTip(self.readable.details.title)
+
+        self.artistLabel.setText(', '.join(self.readable.details.artists.strList))
+        self.artistLabel.toolTip = self.readable.details.artists.strList
+
+        self.pageNumLabel.setText(str(self.readable.pageCount))
+
+
     def showImage(self, page_idx):
         """Update image Label with current image index"""
 
@@ -181,6 +194,8 @@ class ComicPanel (QFrame):
         # TODO: Link title & artist width to this value
         self.MAIN_WINDOW_REF.statusBarLabel.setText(f"Loaded {self.readable.id}")
         self.imageLabel.update()
+        img_width = self.imageLabel.pixmap().width()
+        self.titleLabel.setMaximumWidth(img_width-2)
 
     def resizeImgAndTitle(self, ratio:int):
         "Resize image and corresponding title bit"
@@ -191,7 +206,7 @@ class ComicPanel (QFrame):
         else:
             img_width = ratio * ComicPanel.COVER_PAGE_H_HEIGHT
             self.imageLabel.setFixedSize(img_width, ComicPanel.COVER_PAGE_H_HEIGHT)
-            self.titleLabel.setMaximumWidth(img_width + self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH)
+            self.titleLabel.setMaximumWidth(img_width + self.gridLayout.horizontalSpacing() )
 
     def enterEvent(self, event:QMouseEvent) -> None:
         self.setStyleSheet("QFrame {background-color: #9f22a3}")
@@ -646,6 +661,7 @@ class ComicReader(QScrollArea):
         if img_ratio < Image_Framing.SQUARE:
             width = scrollAreaSize.width() # Remove scrollbar width
             qlabel.setFixedWidth(width)
+            # qlabel.setMaximumWidth(1400) # Max width but doesn't center
             
             self.timing.startWatch('setpixmap')
             qlabel.setPixmap(QPixmap.fromImage(qimg.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)))
@@ -754,7 +770,7 @@ class ComicReader(QScrollArea):
         if currPageIdx - self.prefetchPageCount//2 < 0:
             return range(0, min(self.prefetchPageCount, self.pageCount))
         elif currPageIdx + self.prefetchPageCount//2 > self.pageCount:
-            return range(self.pageCount - self.prefetchPageCount, self.pageCount)
+            return range(self.pageCount - self.prefetchPageCount, self.pageCount) # FIXME: wrong, first one is unbounded
         else:
             return range(currPageIdx-self.prefetchPageCount//2, currPageIdx + self.prefetchPageCount//2+1)
 
@@ -1050,7 +1066,7 @@ class DetailsPane(QScrollArea):
     DetailsPanel should be reusable
     """
 
-    backgroundColor = '#613a99'
+    backgroundColor = 'rgba(97, 58, 153, 100%)'
     bgDisabledColor = '#40226b'
     color = 'snow'
 
@@ -1073,7 +1089,7 @@ class DetailsPane(QScrollArea):
         self.contnLayout = QVBoxLayout()
         self.containerWidget.setLayout(self.contnLayout)
         self.setWidget(self.containerWidget)
-        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False))
+        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, bg_color=DetailsPane.backgroundColor))
         # TODO: Disable horizontal, should never be larger than main window
 
         self.resizeEvent = self.resizeHandler # override resize
@@ -1100,6 +1116,8 @@ class DetailsPane(QScrollArea):
         self.indpTitle.setFont(QFont(self.font().family(), 18, QFont.Weight.Bold))
         self.indpTitle.setStyleSheet("color: white")
 
+        self.buttonWidget = QWidget()
+        self.buttonWidget.setLayout(QHBoxLayout())
         self.dragBtn = QPushButton("Drag")
         self.saveChgBtn = QPushButton("Save")
         self.exitBtn = QPushButton("Exit")
@@ -1115,6 +1133,10 @@ class DetailsPane(QScrollArea):
         self.exitBtn.setStyleSheet("background: red")
         self.exitBtn.clicked.connect(lambda: self.detailsCloseSgl.emit())
         # I need variables to tie text -> properties
+
+        self.buttonWidget.layout().addWidget(self.dragBtn)
+        self.buttonWidget.layout().addWidget(self.saveChgBtn)
+        self.buttonWidget.layout().addWidget(self.exitBtn) 
 
         self.comicFileDetails = QLabel("ComicFileDetails")
         self.comicFileDetails.setFont(QFont("Consolas", 9))
@@ -1144,22 +1166,23 @@ class DetailsPane(QScrollArea):
         # Group elements and add them to layout
         defaultComicElem = [
             self.indpTitle, self.comicFileDetails,
-            self.dragBtn, self.saveChgBtn, self.exitBtn,
+            # self.dragBtn, self.saveChgBtn, self.exitBtn,
+            self.buttonWidget,
             self.titleStng, self.jpnTitleStng,
             self.artistStng, self.groupStng, self.tagsStng
         ]
 
         for elem in defaultComicElem:
             elem:QWidget
-            elem.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            elem.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             # self.logger.info(f"elem is {elem.sizeHint()}")
             self.contnLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
             if isinstance(elem, SettingsProperty):
                 elem.isValueDiffSgl.connect(self.handleValueDiffSgl)
             
         # TODO: Set minimum size to height of parent
-        self.contnLayout.addStretch(1)
-        self.contnLayout.setSpacing(2)
+        self.contnLayout.addStretch(5)
+        # self.contnLayout.setSpacing(2)
 
         # Create prop maps of names TODO: Make static
         self.indexFlagMap:Dict[SettingsProperty, DB_Manager.IndexBook] = {
@@ -1190,10 +1213,21 @@ class DetailsPane(QScrollArea):
         Also shift display depending on volume/comic view
         """
         
-        self.readable = readable
+        if self.readable:
+            self.readable._antenna.detailChangedSgl.disconnect(self.refreshReadableDetails)
 
-        self.comicFileDetails.setText(','.join([cf.filename for cf in readable.comicFileList]))
-        self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in readable.comicFileList]))
+        self.readable = readable
+        self.readable._antenna.detailChangedSgl.connect(self.refreshReadableDetails)
+
+        self.refreshReadableDetails()
+
+    def refreshReadableDetails(self):
+        """
+        Update readable details & detail fields
+        """
+
+        self.comicFileDetails.setText(','.join([cf.filename for cf in self.readable.comicFileList]))
+        self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in self.readable.comicFileList]))
 
         self.titleStng.setValue(self.readable.details.title)
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)
@@ -1262,6 +1296,8 @@ class DetailsPane(QScrollArea):
                     optObjList=list(currIndexBook.indexMasterSet))
         
                 self.logger.info(f"Saved/Updated prop {currIndexBook.indexPropName} from {oldSet} to {newIndexSet}")
+
+        self.readable._antenna.detailChangedSgl.emit()
                 
                 
 

@@ -11,6 +11,7 @@ from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
 import sys, time, logging, os
+from logging.handlers import RotatingFileHandler
 
 from random import randint, random
 from queue import Empty, Queue
@@ -31,7 +32,7 @@ from data.IndexModule import IndexValidator
 from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
         ChainRunnable
 
-VERSION = '0.0.2'
+VERSION = '0.0.3'
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -55,7 +56,7 @@ class MainWindow(QMainWindow):
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
         self.leftSideBar = QWidget()
-
+        # self(QFrame.Shape.NoFrame)
 
         # Finalize the layout
         self.mainLayout = QGridLayout() # NOTE: This should be vertical
@@ -91,12 +92,13 @@ class MainWindow(QMainWindow):
         # Left sidebar content
         homeBtn = QPushButton("Library")
         homeBtn.clicked.connect(self.openLibraryTab)
-        self.saveConfigBtn = QPushButton("Save Root Database")
+        self.saveConfigBtn = QPushButton("Save \nRoot Database")
         self.saveConfigBtn.setToolTip("Save Root Database")
 
         def manualSaveConfig():
-            logger.info("Manually saving config")
             DB_Manager.writeRootDatabase()
+            logger.info("Manually saved database")
+        
         self.saveConfigBtn.setDisabled(True)
         self.saveConfigBtn.clicked.connect(manualSaveConfig)
         listCollapse = QPushButton("List v")
@@ -149,7 +151,7 @@ class MainWindow(QMainWindow):
                 border-left: 5px solid transparent;
                 border-bottom: 4px solid #4f1c75  ;
                 padding: 2px 5px;
-                background-color: #331b36;
+                background-color: #412045;
                 color: gray;
                 font-weight: bold;
                 font: Candara;
@@ -321,7 +323,11 @@ class MainWindow(QMainWindow):
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
 
     def addComicToLibSlot(self, readable, add=False):
-        "Add readable to library cause reasons"
+        """
+        Add readable to library 
+        Each readable is delayed by some time so QT is not overloaded
+        """
+        # NOTE: This should be tweaked for stability vs speed.
         MIN_TIME = 80 # 100 ms seems stable
         
         if not add:
@@ -376,6 +382,10 @@ class MainWindow(QMainWindow):
         # self.logger.debug(f"Resolving request {req_id} for page load {page_idx}/{comic_id} on mainThread")
         self.statusBarLabel2nd.setText(f"Loaded {comic_id}.{page_idx}")
         callbackFn()
+
+    # ==================================================================
+    #               callbacks for after startup
+    # ==================================================================
         
     def mainLibraryLoadedSlot(self):
         "This get called when main library loads all panels"
@@ -451,9 +461,9 @@ class MainWindow(QMainWindow):
     #             self.cycleTabs()
 
 
-
+    # ==================================================================
     # ====================== GUI HANDLERS ========================
-
+    # ==================================================================
 
     def openComicFile(self, comicReadable:Readable, switchTab=False):
         "Open this comic in a new tab"
@@ -522,7 +532,7 @@ class MainWindow(QMainWindow):
             #QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
         self.logger.info("Quitting app")
-        self.logger.debug("\n\n\n") # Spacing for debug file
+        self.logger.debug("\n\n\n") # Spacing for log file
 
 
 
@@ -567,8 +577,6 @@ if __name__ == "__main__":
 
     
     # NOTE: Change root location & import config 
-    # ProgramSettings.MONITORED_FOLDER.add(Path(example_comics_dir))
-    # ProgramSettings.writeConfigFile()
     if sys_args.root:
         AppSettings.ROOT_LOC = Path(sys_args.root).absolute()
     AppSettings.readConfigFile()
@@ -581,11 +589,12 @@ if __name__ == "__main__":
     fullLogFormat = logging.Formatter("[{asctime}] [{levelname:^9}]::{origin:<25} > {message}", style='{')
     miniLogFormat = logging.Formatter("[{asctime}.{msecs:=03.0f}] [{levelname:^9}]::{name:25} > {message}", datefmt="%H:%M:%S", style='{')
 
-    # TODO: Rotating file handler
-    fileHandler = logging.FileHandler(logPath, encoding="utf8") # File handler
+    # Rotating file handler of ~10MB, backup 1
+    fileHandler = RotatingFileHandler(logPath, encoding="utf8", backupCount=1, maxBytes=10*2**20) # File handler
     fileHandler.setLevel(logging.NOTSET)
     fileHandler.setFormatter(fullLogFormat)
 
+    # NOTE: Disable with release build?
     consoleHandler = logging.StreamHandler(sys.stderr) # Std error by default
     consoleHandler.setLevel(logging.INFO)
     consoleHandler.setFormatter(miniLogFormat)
@@ -612,26 +621,16 @@ if __name__ == "__main__":
 
     logger = logging.getLogger(__name__)
 
-    # stack_lines = traceback.format_stack() # TODO: Show stack trace to add in debugging
-    qInstallMessageHandler(qtMessageHandler)
-
+    # stack_lines = traceback.format_stack() # TODO: Show stack trace in QT debugging?
+    qInstallMessageHandler(qtMessageHandler) # Add QT logs to debugger
     
     # NOTE: Set up other application configs
     # ================================================
 
     # https://stackoverflow.com/questions/71458968/pyqt6-how-to-set-allocation-limit-in-qimagereader
     # workaround for QImageReader limit
-    os.environ['QT_IMAGEIO_MAXALLOC'] = "250" if is_release() else "150"
+    os.environ['QT_IMAGEIO_MAXALLOC'] = "250" if is_release() else "175"
     # QImageReader.setAllocationLimit(0)
-
-    # example_comics_dir = r"C:\Users\Tobe\Videos\Doujinsee\example_comics"
-    # flash_drive_comics =  r"E:\.bootdrive\bin-trim" # Boot drive test
-    # hdd_comics = r"D:\HGST\bin" # SSD test
-    # if '-d' in sys.argv:
-    #     example_comics_dir = hdd_comics
-    # elif '-e' in sys.argv:
-    #     example_comics_dir = flash_drive_comics
-
     
 
     # NOTE: Start the program

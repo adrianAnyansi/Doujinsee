@@ -1,7 +1,7 @@
 #Readable Module
 
 from PyQt6.QtGui import QImage
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from datetime import datetime
 from typing import Dict, Set, List, Tuple
 import logging
@@ -10,8 +10,7 @@ from pathlib import Path
 from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
-from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser, pageParserRoundup
-
+from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser, pageFnBreakSort
 
 
 class Readable(object):
@@ -34,7 +33,6 @@ class Readable(object):
         NOTE: not thread-safe as indexes do not validate in order
         """
 
-        detailChangedSgl = pyqtSignal()
 
         class Prop(object):
             "Enum for linking attribute name for other programs"
@@ -91,6 +89,7 @@ class Readable(object):
             self.createDate:datetime = createDate
 
 
+
         def Build(comic_detail_dict:Dict):
             "Build comic details object based on JSON dictionary"
 
@@ -107,6 +106,11 @@ class Readable(object):
             
             return comicDetails
 
+    
+    class Signals(QObject):
+        "Instance to emit signals"
+        detailChangedSgl = pyqtSignal()
+
     def __init__(self, id):
         self.id:str = id
         self.isVolume:bool = self.id.startswith('v_') # NOTE: Make these props so you cant set these*
@@ -122,6 +126,7 @@ class Readable(object):
         self.coverImageFileName:str = None
 
         self.details:Readable.Details = None
+        self._antenna:Readable.Signals = Readable.Signals()
 
     def toJSON(self):
         json_obj = {
@@ -216,11 +221,8 @@ class Comic(Readable):
             # self.pageMapping:List[int] = [p_idx for p_idx in range(self.pageRange.startIdx, 
             #         self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
 
-            naturalSortTuples = pageParserRoundup(self.comicFile.directoryList, sort=True)
-            naturalIdxOrder = [tpl[2] for tpl in naturalSortTuples]
-            # naturalDirOrder = [(pageNameParser(pageFn), idx) for idx, pageFn in enumerate(self.comicFile.directoryList)]
-            # naturalDirOrder.sort(key=lambda tp: tp[0])
-            self.pageMapping:List[int] = naturalIdxOrder
+            naturalSortIdxes = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
+            self.pageMapping:List[int] = naturalSortIdxes
             self.pageCount:int = self.comicFile.pageCount
 
         # Set cover pages & etc
