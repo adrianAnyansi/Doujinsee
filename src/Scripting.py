@@ -1,7 +1,7 @@
 # Separate Scripting* from functions
 
 import logging
-from typing import List, Set, Tuple
+from typing import List, Set, Tuple, Callable
 from queue import Queue, Empty
 from concurrent.futures import ThreadPoolExecutor
 from os import scandir
@@ -48,6 +48,13 @@ class ChainRunnable(QObject):
         runList[-1].signals.finishedThread.connect(finalSlot)
         QThreadPool.globalInstance().start(runList[0])
 
+    # def funcSeries(funcList:Tuple[Callable], finalSlot:Callable):
+    #     "Run these functions and "
+    #     for idx in range(len(runList)-1):
+            
+    #         run:QRunnable = runList[idx]
+    #         next_run:QRunnable = runList[idx+1]
+
 class TestRunnable(QRunnable):
 
     def __init__(self, name):
@@ -60,20 +67,23 @@ class TestRunnable(QRunnable):
 
         self.signals.finishedThread.emit()
 
+
+
+
 class QR_LoadRootDatabase(QRunnable):
     """
     Load the root database from the root directory
     """
-    def __init__(self, DB, root_path=None) -> None:
+    def __init__(self, db_path:Path=None) -> None:
         super().__init__()
-        self.DB:DB_Manager = DB
-        self.root_path = root_path
+        # self.DB:DB_Manager = DB
+        self.db_path = db_path
         self.signals = QThreadSignals()
         self.logger:logging.Logger = logging.getLogger("LoadRootDB")
 
     def run(self):
         "Why is this a thread again"
-        loadDBRet = DB_Manager.loadRootDatabase(self.root_path)
+        loadDBRet = DB_Manager.loadRootDatabase(self.db_path)
         if not loadDBRet['load']:
             self.logger.info("Root database failed to load")
             pass

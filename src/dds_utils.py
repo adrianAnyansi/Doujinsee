@@ -9,6 +9,7 @@ import logging, time
 from pathlib import Path
 from random import randint
 from heapq import *
+from PyQt6.QtWidgets import QLabel
 
 utilLogger = logging.getLogger(__name__)
             
@@ -18,6 +19,9 @@ class GLOBAL_REF_OBJECT(object):
     ISW_WIDGET = None
     widgetConn = None
     widgetLock:Lock = None
+    status1:QLabel = None
+    status2:QLabel = None
+    schedulePageLoad:Callable = None
 
 class Image_Framing(object):
     "Image page sizing"
@@ -97,15 +101,15 @@ class Bracket_Type(object):
 
 # See https://ehwiki.org/wiki/Renaming for details
 
-def parseDoujinshiFileName(filename:str):
+def parseDoujinshiFileName(filename:str, filepath:Path=None):
     "Takes comic filename and best-fit them into the e-hentai.org format"
 
     comic_details = {
         "title": "",
-        "artist": "",
-        "group": "",
-        "location": "",
-        "parody": ""
+        "artist": None,
+        "group": None,
+        "location": None,
+        "parody": None
     }
 
     if len(filename) == 0:
@@ -145,25 +149,30 @@ def parseDoujinshiFileName(filename:str):
 
     # Capture title (this includes spaces between artist -> title)
     bracket_pt = getTilNextBracket(filename, track_pt)
+    # TODO: Should check if folder, not period check
     if filename[bracket_pt] not in Bracket_Type.ALL: # If no other brackets, title until the period (if exists)
-        period_pt = filename.rfind('.', track_pt)
-        if period_pt == -1: period_pt = len(filename) # before last period or end of string
-        comic_details["title"] = filename[track_pt:period_pt]
-        return comic_details
-    
-    comic_details["title"] = filename[track_pt:bracket_pt]
-    track_pt = bracket_pt
-    # NOTE: Early out if at end?
-    
-    # NOTE: Ignore (complete), (uncensored)
-    track_pt = skipSpaces(filename, track_pt)
-    if filename[track_pt] == Bracket_Type.ROUND: # Parody name or Magazine name
-        bracket_pt = getTilNextBracket(filename, track_pt+1)
-        if filename[bracket_pt] == Bracket_Type.ROUND_CLOSE:
-            comic_details["parody"] = filename[track_pt+1:bracket_pt]
-            track_pt = bracket_pt+1
+        
+        if filepath and filepath.is_dir(): #NOTE: this doesn't fail on DNE
+            period_pt = len(filename)
         else:
-            utilLogger.warning(f"Parody/Comic name unclosed {filename}")
+            period_pt = filename.rfind('.', track_pt) # last period
+        comic_details["title"] = filename[track_pt:period_pt]
+        # return comic_details
+    else:
+        comic_details["title"] = filename[track_pt:bracket_pt]
+        track_pt = bracket_pt
+    
+    
+        # NOTE: Ignore (complete), (uncensored)
+        # Try and find parody names and other stuff at end*
+        track_pt = skipSpaces(filename, track_pt)
+        if filename[track_pt] == Bracket_Type.ROUND: # Parody name or Magazine name
+            bracket_pt = getTilNextBracket(filename, track_pt+1)
+            if filename[bracket_pt] == Bracket_Type.ROUND_CLOSE:
+                comic_details["parody"] = filename[track_pt+1:bracket_pt]
+                track_pt = bracket_pt+1
+            else:
+                utilLogger.warning(f"Parody/Comic name unclosed {filename}")
 
     # Mostly unimportant [] text for scanlation/ tags in here
     
@@ -172,12 +181,17 @@ def parseDoujinshiFileName(filename:str):
     # Certain files break eng/jpn titles with -, but others dont. So ignore and add everything
     comic_details["title"] = comic_details["title"].replace("_", " ").strip()
     for attr in ["title", "location", "artist", "group", "parody"]:
-        comic_details[attr] = comic_details[attr].strip()
+        if comic_details[attr]:
+            comic_details[attr] = comic_details[attr].strip()
 
-    comic_details["artistList"] = comic_details["artist"].split(",")
-    comic_details["groupList"] = comic_details["group"].split(",")
-    comic_details["parodyList"] = comic_details["parody"].split(",")
+    # comic_details["artistList"] = comic_details["artist"].split(",")
+    # comic_details["groupList"] = comic_details["group"].split(",")
+    # comic_details["parodyList"] = comic_details["parody"].split(",")
     # NOTE: collapse spaces
+
+    for attr in ["artist", "group", "parody"]:
+        if comic_details[attr]:
+            comic_details[attr+"List"] = [detl for detl in comic_details[attr].split(',') if detl]
 
     # DEBUG so title's are not empty
     if comic_details["title"] == " " or not comic_details["title"]:

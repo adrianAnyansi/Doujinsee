@@ -52,8 +52,8 @@ class DB_Manager(object):
     cls_logger = logging.getLogger("DBManager")
 
     save_version:int = 0
-
-    # monitoredFolders:Set[Path] = AppSettings.MONITORED_FOLDER
+    
+    stopThread = False # If True, stop ingest/root/monitor threads
 
     # TODO: Add lock for comic_id/volume_id
     comic_seed:int = 1
@@ -184,6 +184,9 @@ class DB_Manager(object):
 
                 # Load ComicFiles
                 for cf_json in json_obj[AppSettings.COMIC_FILE_INT_DB]:
+                    if DB_Manager.stopThread:
+                        logger.warn("Stop rootLoad thread early")
+                        return
                     try:
                         cf = ComicFile.BuildComicFile(cf_json)
                         DB_Manager.addComicFile(cf)
@@ -192,6 +195,9 @@ class DB_Manager(object):
                 
                 # Load Readables
                 for c_json in json_obj[AppSettings.READABLE_INT_DB]:
+                    if DB_Manager.stopThread:
+                        logger.warn("Stop rootLoad thread early")
+                        return
                     # NOTE: Comic id is trusted for ROOT DB
                     try:
                         cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
@@ -217,6 +223,7 @@ class DB_Manager(object):
         """
         Write database to file. 
         Create a valid JSON UTF8 string and write to file.
+        NOTE: Write cannot be stopped.
         """
         logger = logging.getLogger('DBManager:RootDBWrite')
         if not db_save_filename:
@@ -464,7 +471,11 @@ class DB_Manager(object):
         logger = logger or logging.getLogger('DBManager:DirFile')
         logger.debug(f"Ingesting directory {dir_path} for comicFiles, ignoring DB cfs {len(ignoreCFSet)}")
 
+        # Read in comicFiles based on files
         for comicFilePath in dir_path.iterdir():
+            if DB_Manager.stopThread:
+                logger.warn(f"Stop ingestDir {str(dir_path)}thread early")
+                return
             try:
                 comicFile:ComicFile = GetComicObject(comicFilePath)
                 if not DB_Manager.isComicFileValid(comicFile, logger, filepath=comicFilePath):
@@ -481,7 +492,6 @@ class DB_Manager(object):
             except Exception as e:
                 logger.warning(f"Could not ingest comicFile {str(comicFilePath)} exception: {format_exc(e)}")
         
-        # logger.debug(f"All {len(comicFileSet)} comicFiles from {dir_path} loaded")
         logger.info(f"Loaded {len(comicFileSet)} comicFiles from {dir_path}")
 
         # FIXME: If auto-import, create dummy comics
@@ -490,8 +500,11 @@ class DB_Manager(object):
 
         comicList = []
         for comicFile in comicFileSet:
+            if DB_Manager.stopThread:
+                logger.warn(f"Stop ingestDir {str(dir_path)}thread early")
+                return
             try:
-                comic_details = parseDoujinshiFileName(comicFile.filename)
+                comic_details = parseDoujinshiFileName(comicFile.filename, comicFile.filepath)
                 comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
                 DB_Manager.addComic(comic)
                 # comic.generateCoverThumbnail() # Generate thumbnail on creation

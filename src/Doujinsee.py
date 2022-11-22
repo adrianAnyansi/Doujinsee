@@ -32,8 +32,6 @@ from data.IndexModule import IndexValidator
 from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
         ChainRunnable, TestRunnable
 
-VERSION = '0.0.3'
-
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -45,14 +43,24 @@ class MainWindow(QMainWindow):
         self.timing:AppTiming = AppTiming()
         self.timing.startWatch('startup')
 
-        self.setWindowTitle(f"Doujinsee {VERSION}-{'debug' if not is_release() else ''}")
+        self.setWindowTitle(f"Doujinsee {VERSION}{'-debug' if not is_release() else ''}")
         self.setMinimumSize(1280, 800)
         
         # Variables
         ComicPanel.MAIN_WINDOW_REF = self
         self.DB_Manager = DB_Manager
         self.openedReadables = {}
+        # Going to do tab management in MainWindow*
+        
+        self.buildUI()
+        # self.optionTab()
+        self.startupDatabaseLoad()
+        self.startImgLoadThread()
 
+    def buildUI(self):
+        """
+        Build widgets/layout for the main window
+        """
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
         self.leftSideBar = QWidget()
@@ -92,15 +100,21 @@ class MainWindow(QMainWindow):
         # Left sidebar content
         homeBtn = QPushButton("Library")
         homeBtn.clicked.connect(self.openLibraryTab)
-        self.saveConfigBtn = QPushButton("Save \nRoot Database")
-        self.saveConfigBtn.setToolTip("Save Root Database")
-
-        def manualSaveConfig():
-            DB_Manager.writeRootDatabase()
-            logger.info("Manually saved database")
         
-        self.saveConfigBtn.setDisabled(True)
-        self.saveConfigBtn.clicked.connect(manualSaveConfig)
+
+        self.shuffleBtn = QPushButton("Shuffle Library")
+        self.shuffleBtn.setToolTip("Shuffle cause I can")
+        # def manualSaveConfig():
+        #     DB_Manager.writeRootDatabase()
+        #     logger.info("Manually saved database")
+        
+        self.shuffleBtn.setDisabled(True)
+        self.shuffleBtn.clicked.connect(lambda: self.libraryWidget.shuffle())
+
+        self.openRandomBtn = QPushButton("Open Random")
+        self.openRandomBtn.setDisabled(True)
+        self.openRandomBtn.clicked.connect(lambda: self.libraryWidget.openRandomComic())
+        
         listCollapse = QPushButton("List v")
         self.comicTotalLabel = QLabel("Total: #")
         
@@ -108,7 +122,8 @@ class MainWindow(QMainWindow):
         # self.saveConfigBtn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
         self.leftSidebarLayout.addWidget(homeBtn, alignment=Qt.AlignmentFlag.AlignTop)
-        self.leftSidebarLayout.addWidget(self.saveConfigBtn, alignment=Qt.AlignmentFlag.AlignTop)
+        self.leftSidebarLayout.addWidget(self.shuffleBtn, alignment=Qt.AlignmentFlag.AlignTop)
+        self.leftSidebarLayout.addWidget(self.openRandomBtn, alignment=Qt.AlignmentFlag.AlignTop)
         self.leftSidebarLayout.addWidget(listCollapse, alignment=Qt.AlignmentFlag.AlignTop)
         self.leftSidebarLayout.addWidget(self.comicTotalLabel, alignment=Qt.AlignmentFlag.AlignTop)
         self.leftSidebarLayout.addStretch(1)
@@ -157,65 +172,12 @@ class MainWindow(QMainWindow):
             }
             """)
 
-
+        # TODO: Should be a option or something else
         # Generate home/library tab.
-        self.librarySAWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
-        self.librarySAWidget.openComicSignal.connect(self.openComicFile)
-        self.librarySAWidget.openAndReadComicSignal.connect(partial(self.openComicFile, switchTab=True))
-        self.centerTabWidget.addTab(self.librarySAWidget, "Library")
-        
-
-        # -----------------------------------------------------------------------------
-
-        # TODO: Move all testing to its own module/file
-        
-        # self.setMouseTracking(True)
-        # self.mouseMoveEvent = moveSuperISW
-
-        # Generate tab for widget testing
-        # ----------------------------------------------------------------------------------------
-        if not is_release():
-            self.widgetBidget = QWidget()
-            self.widgetBidget.setStyleSheet("background-color: lightblue")
-            self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
-            
-            # self.widgetBidget.setLayout()
-            qwidget = QLabel('Hi', parent=self.widgetBidget)
-            qwidget.move(10, 0)
-
-            qlabelShadow = QLabel("Text", parent=self.widgetBidget)
-            qlabelShadow.move(100, 0)
-            qlabelShadow.setStyleSheet("border : 2px solid red; color: red; background: transparent")
-            textShadow = QGraphicsDropShadowEffect(qlabelShadow)
-            textShadow.setBlurRadius(1)
-            textShadow.setOffset(10,10)
-            textShadow.setColor(QColor("black"))
-            qlabelShadow.setGraphicsEffect(textShadow)
-
-            self.testSearchWidget = SearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, 
-                optionList=list('ABCSDFASDFDFSGO;FGL;JKHD'))
-            self.testSearchWidget.move(0,30)
-
-            self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
-            self.testCustomTextEdit.setStyleSheet("""
-            background-color: black; color: snow""")
-            self.testCustomTextEdit.setText('This is not a drill!!!')
-            self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
-            self.testCustomTextEdit.move(0,100)
-            # self.testSearchWidget.setTitleArtistOptList()
-            self.isw = SuggestionWidget(parent=self.widgetBidget)
-            self.isw.move(0, 260)
-
-
-        # Option Tab testing
-        # ------------------------------------------------------------------------------
-        # self.optionsTab = OptionsTab()
-        # self.centerTabWidget.addTab(self.optionsTab, 'Options')
-
-        # if not is_release():
-        #     self.centerTabWidget.setCurrentIndex(1)
-
-        # ==========================================
+        self.libraryWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
+        self.libraryWidget.openComicSignal.connect(self.openReadable)
+        self.libraryWidget.openAndReadComicSignal.connect(partial(self.openReadable, switchTab=True))
+        self.centerTabWidget.addTab(self.libraryWidget, "Library")
 
         
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
@@ -230,68 +192,137 @@ class MainWindow(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
         self.statusBarLabel = QLabel("Status Bar")
         self.statusBarLabel2nd = QLabel("Status Bar 2")
+        self.autoSaveLabel = QLabel("Backup: Xmins")
         self.statusBar().addPermanentWidget(self.statusBarLabel, 0)
+        self.statusBar().addPermanentWidget(self.autoSaveLabel, 0)
         self.statusBar().addPermanentWidget(QWidget(), 1) # Take up middle space NOTE: Cant use spacer
         self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 0)
         self.statusBar().setStyleSheet("QStatusBar { background: #16114f; color: white; } QLabel { color: white; font-weight: bold }")
 
+        GLOBAL_REF_OBJECT.status1 = self.statusBarLabel
+        GLOBAL_REF_OBJECT.status2 = self.statusBarLabel2nd
 
-        # ===========================================================================================
-        #           Startup, Thread/Database
-        # ===========================================================================================
+    def optionTab(self):
+        "Testing stuff in here"
 
-        rootDBLoadThread:QR_LoadRootDatabase = QR_LoadRootDatabase(self.DB_Manager)
-        rootDBLoadThread.signals.finishedThread.connect(self.rootDatabaseLoadedSlot)
-        QThreadPool.globalInstance().start(rootDBLoadThread)
-        self.statusBarLabel.setText("Reading Root Database")
-
-        # ================================================================
-        # Image Load Thread
-        # ================================================================
-
-        self.imageLoadQueue = Queue()
-        self.priorityImageQueue = Queue()
-        self.imageReqCallbackFns = {}
-        self.req_id = 0 # Needs to be a lock
-
-        self.pageLoadThread:ComicFileImageLoader = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue, self.priorityImageQueue)
-        self.pageLoadThread.setAutoDelete(False)
-        self.pageLoadThread.signals.loadedPage.connect(self.resolvePageLoad)
-        QThreadPool.globalInstance().start(self.pageLoadThread) # start daemon thread
+        # TODO: Move all testing to its own module/file
         
-        self.logger.debug("Started up imageLoad Thread")
+        if is_release():
+            return
         
-    
+        self.widgetBidget = QWidget()
+        self.widgetBidget.setStyleSheet("background-color: lightblue")
+        self.centerTabWidget.addTab(self.widgetBidget, 'Testy Widgey Bidget')
+        
+        # self.widgetBidget.setLayout()
+        qwidget = QLabel('Hi', parent=self.widgetBidget)
+        qwidget.move(10, 0)
 
+        qlabelShadow = QLabel("Text", parent=self.widgetBidget)
+        qlabelShadow.move(100, 0)
+        qlabelShadow.setStyleSheet("border : 2px solid red; color: red; background: transparent")
+        textShadow = QGraphicsDropShadowEffect(qlabelShadow)
+        textShadow.setBlurRadius(1)
+        textShadow.setOffset(10,10)
+        textShadow.setColor(QColor("black"))
+        qlabelShadow.setGraphicsEffect(textShadow)
 
+        self.testSearchWidget = SearchWidget(parent=self.widgetBidget, suggestWidget=self.superISW, 
+            optionList=list('ABCSDFASDFDFSGO;FGL;JKHD'))
+        self.testSearchWidget.move(0,30)
+
+        self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
+        self.testCustomTextEdit.setStyleSheet("""
+        background-color: black; color: snow""")
+        self.testCustomTextEdit.setText('This is not a drill!!!')
+        self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
+        self.testCustomTextEdit.move(0,100)
+        # self.testSearchWidget.setTitleArtistOptList()
+        self.isw = SuggestionWidget(parent=self.widgetBidget)
+        self.isw.move(0, 260)
 
     # ===========================================================================================
     #           Slots and Callbacks
     # ===========================================================================================
+
+    def startupDatabaseLoad(self):
+        """
+        Startup the database loading & etc.
+        Want to move everything into 1 func + yield but dunno with these threads
+        TODO: Evaluate when library should be created
+        """
+
+        if AppSettings.READ_DB_ON_LOAD:
+            self.startRootDatabaseThread()
+            
+        else:
+            self.logger.info(f"Skipping root database load")
+            self.statusBarLabel.setText(f"Skipped root database load")
+            self.rootDatabaseLoadedSlot()
+
+        if AppSettings.WRITE_DB_ON_EXIT:
+            # start timer for auto-save-logic
+            self.autoSaveTimer = QTimer()
+            self.autoSaveTimer.start(15_000)
+            self.autoSaveTimer.timeout.connect(self.autoSaveRootDB)
+            self.autoSaveUITimer = QTimer()
+            self.autoSaveUITimer.start(1_000)
+            self.autoSaveUITimer.timeout.connect(self.updateAutoSaveUI)
+            self.lastAutosaveDt = datetime.now() # note should be startup
+            self.autoSaveTimer.start()
+            self.autoSaveUITimer.start()
+            self.logger.info("Started auto-save logic & timers")
+        
+
+    def autoSaveRootDB(self):
+        """
+        Auto save root DB to a backup based on a timer.
+        NOTE: This file should be deleted after the final root is saved.
+        """
+        
+        self.logger.debug("Writing root DB backup")
+        DB_Manager.writeRootDatabase(AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk'))
+        self.lastAutosaveDt = datetime.now()
+        
+    def updateAutoSaveUI(self):
+        "Updates the AutoSave UI"
+        diff_mins:float = (datetime.now() - self.lastAutosaveDt).total_seconds()
+        self.autoSaveLabel.setText(f"Backup: {diff_mins:.0f}s ago")
+
+    def startRootDatabaseThread(self):
+        """
+        Slot to start reading the root database
+        If READ_DB_ON_LOAD is false, skip to the next thing in startup
+        """
+        path:Path = None
+        if AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk'):
+            path = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk')
+            self.logger.info(f"Found backup file at {path}. Loading that instead")
+            
+        rootDBLoadThread:QR_LoadRootDatabase = QR_LoadRootDatabase(path)
+        rootDBLoadThread.signals.finishedThread.connect(self.rootDatabaseLoadedSlot)
+        QThreadPool.globalInstance().start(rootDBLoadThread)
+        self.statusBarLabel.setText("Reading Root Database")
 
     def rootDatabaseLoadedSlot(self):
         """
         Slot/Callback when the root database has been loaded
         Queue up checking and monitoring of folders
         """
+        if AppSettings.READ_DB_ON_LOAD:
+            self.logger.info(f"Root database ({len(DB_Manager.comicObjList)}) comics loaded in {self.timing.readWatchMsStr('startup')}")
+            self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from Root DB")
         
-        self.logger.info(f"Root database ({len(DB_Manager.comicObjList)}) comics loaded in {self.timing.readWatchMsStr('startup')}")
-        self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from Root DB")
-        
-        self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
+        # If library is open, load root database comics into it
+        self.libraryWidget.startComicQueueTimer()
+        self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
-        DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.addComicToLibSlot)
-        self.showComicLock = Lock()
-        self.addComicTimer = datetime.now()
-
-        # ChainRunnable.series(*[TestRunnable(f'TRun{n}') for n in range(6)], 
-        #     finalSlot=lambda: logger.warning("ChainRunnable complete") )
+        DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.libraryWidget.queueComic)
 
         # Start up multiple threads to load dir items
         if AppSettings.MONITORED_FOLDER:
             monitoredFolders = list(AppSettings.MONITORED_FOLDER)
-            # monitoredFolders.reverse()
             folderRunnables = [QR_LoadComicDatabase(self.DB_Manager, folder) for folder in monitoredFolders]
             ChainRunnable.series(*folderRunnables, finalSlot=self.directoriesLoadedSlot)
             self.logger.info(f"Started Directory Ingest thread with {monitoredFolders}")
@@ -304,57 +335,44 @@ class MainWindow(QMainWindow):
 
         # NOTE: Tell library to load comics from db
         self.timing.startWatch("comic_thumbnail_scheduler")
-        self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
+        self.libraryWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
         
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
-        # self.comicPanels = []
-        self.saveConfigBtn.setDisabled(False)
+        self.shuffleBtn.setDisabled(False)
+        self.openRandomBtn.setDisabled(False)
 
-        # self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
+        self.libraryWidget.stopComicQueueTimer()
+        # self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
+        # NOTE: Testing stuff
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
         # self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
 
         self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
         # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
-
-    def addComicToLibSlot(self, readable, add=False):
-        """
-        Add readable to library 
-        Each readable is delayed by some time so QT is not overloaded
-        """
-        # NOTE: This should be tweaked for stability vs speed.
-        MIN_TIME = 150 # 100 ms seems stable
-        
-        # TODO: Generate cover image while waiting for queue
-        if not add:
-            haveTicket = True
-            haveLock = self.showComicLock.acquire(True, 0.02)
-            if haveLock:
-                self.addComicTimer += timedelta(milliseconds=MIN_TIME)
-                if self.addComicTimer < datetime.now():
-                    self.addComicTimer = datetime.now()
-                scheduleTimeMs = int((self.addComicTimer - datetime.now()).total_seconds() * 1000)
-                # scheduleTimeMs += randint(1,1500)
-                self.showComicLock.release()
-            else:
-                scheduleTimeMs = 100
-                haveTicket = False
-                
-            # self.logger.debug(f"Scehdule comicPanel for +{scheduleTimeMs}ms {haveLock}")
-            QTimer.singleShot(scheduleTimeMs, partial(self.addComicToLibSlot, readable, haveTicket))
-            return
-            
-
-        self.logger.debug(f"Adding comicPanel at now")
-        self.statusBarLabel2nd.setText(f"Adding readable {readable}")
-        
-        self.librarySAWidget.addComicPanel(readable)
-        # QApplication.processEvents()
     
     # ==========================================================================================
     #       Page load specific stuff
     # ==========================================================================================
+
+    # TODO: Move to own object for encapsulation
+    def startImgLoadThread(self):
+        """
+        Permanent thread for loading images at any time.
+        """
+        
+        self.imageLoadQueue = Queue()
+        self.priorityImageQueue = Queue()
+        self.imageReqCallbackFns = {}
+        self.req_id = 0 # Needs to be a lock
+
+        GLOBAL_REF_OBJECT.schedulePageLoad = self.schedulePageLoad
+
+        self.pageLoadThread:ComicFileImageLoader = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue, self.priorityImageQueue)
+        self.pageLoadThread.setAutoDelete(False)
+        self.pageLoadThread.signals.loadedPage.connect(self.resolvePageLoad)
+        QThreadPool.globalInstance().start(self.pageLoadThread) # start daemon thread
+        self.logger.debug("Started up imageLoad Thread")
 
     def schedulePageLoad(self, comicReadable:Readable, page_idx:int, callbackFn):
         """
@@ -391,25 +409,24 @@ class MainWindow(QMainWindow):
         # self.logger.info(f"available fonts are: {QFontDatabase.families()}")
 
 
-    # def keyPressEvent(self, event:QKeyEvent):
-    #     "Handle key press events"
+    def keyPressEvent(self, event:QKeyEvent):
+        "Handle key press events"
 
-    #     if event.modifiers() & Qt.KeyboardModifier.ControlModifier & Qt.KeyboardModifier.ShiftModifier:
-    #         if event.key() == Qt.Key.Key_Tab:
-    #             self.cycleTabs(False)
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier & Qt.KeyboardModifier.ShiftModifier:
+            if event.key() == Qt.Key.Key_Tab:
+                self.cycleTabs(False)
 
-    #     elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-    #         if event.key() == Qt.Key.Key_Tab:
-    #             self.cycleTabs()
+        elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            if event.key() == Qt.Key.Key_Tab:
+                self.cycleTabs()
 
 
     # ==================================================================
     # ====================== GUI HANDLERS ========================
     # ==================================================================
 
-    def openComicFile(self, comicReadable:Readable, switchTab=False):
+    def openReadable(self, comicReadable:Readable, switchTab=False):
         "Open this comic in a new tab"
-        # TODO: If not readable (movie), do something different
         # self.logger.info(f"open comic with switchTab={switchTab}")
         self.timing.startWatch("comic_tab_open")
         newComicTab = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=AppSettings.PREFETCH)
@@ -418,14 +435,15 @@ class MainWindow(QMainWindow):
         self.openedReadables.setdefault(comicReadable, 0)
         self.openedReadables[comicReadable] += 1
 
-        self.centerTabWidget.addTab(newComicTab, comicReadable.details.title)
+        # TODO: Use proper formatting for title length
+        tabTitle:str = f"{comicReadable.details.title[:25]}..." if len(comicReadable.details.title) > 25 else comicReadable.details.title
+        self.centerTabWidget.addTab(newComicTab, tabTitle)
         if switchTab:
             self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
-        self.statusBarLabel.setText(f"Comic Open took {self.timing.stopWatchMsStr('comic_tab_open')}")
+        self.statusBarLabel.setText(f"{self.timing.stopWatchMsStr('comic_tab_open')}")
 
     def closeTabHandler(self):
         self.logger.debug("Close tab triggered")
-        t_idx = self.centerTabWidget.currentIndex()
         tabWidget = self.centerTabWidget.currentWidget()
 
         if isinstance(tabWidget, ComicReader):
@@ -437,7 +455,8 @@ class MainWindow(QMainWindow):
                 self.logger.debug(f"Unloading all pages for readable {comicReadable}")
                 self.statusBarLabel2nd.setText(f'Unloaded {comicReadable}')
                 comicReadable.unloadAllPages()
-
+        
+        t_idx:int = self.centerTabWidget.currentIndex()
         self.centerTabWidget.removeTab(t_idx)
         tabWidget.destroy() # destroys all aspects of the widget
         #TODO: Do details cleanup via overriding
@@ -451,8 +470,8 @@ class MainWindow(QMainWindow):
 
     def openLibraryTab(self):
         "Open library tab if not open."
-        if self.librarySAWidget.parentWidget() != self.centerTabWidget:
-            self.centerTabWidget.insertTab(0, self.librarySAWidget, "Library")
+        if self.libraryWidget.parentWidget() != self.centerTabWidget:
+            self.centerTabWidget.insertTab(0, self.libraryWidget, "Library")
         self.centerTabWidget.setCurrentIndex(0)
 
     def quitApplicationHandler(self):
@@ -460,14 +479,17 @@ class MainWindow(QMainWindow):
         # NOTE: set debug flag to stop all threads and other stuff
         # TODO: Terminate other threads like ingest
         self.pageLoadThread.stopThread = True
+        DB_Manager.stopThread = True
         QThreadPool.globalInstance().clear() # FIXME: How do you kill all threads instantly?
-        # TODO: There's a "pre" quit I can use for saving
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
         if AppSettings.WRITE_DB_ON_EXIT:
             AppSettings.writeConfigFile()
             DB_Manager.writeRootDatabase()
             self.logger.info("Wrote database to file")
+
+        if AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').exists():
+            AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').unlink() # this deletes
 
         while not QThreadPool.globalInstance().waitForDone(10):
             pass
@@ -506,6 +528,8 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
     logging.getLogger(f'{context.category}').log(logLevel, message)
 
 # ==============================================================================
+
+VERSION = '0.0.4'
 
 if __name__ == "__main__":
 # ==============================================================================
@@ -580,7 +604,6 @@ if __name__ == "__main__":
     window = MainWindow()
     window.setUnifiedTitleAndToolBarOnMac(True) # Dont think this does anything on Win?? Also no toolbar
     app.aboutToQuit.connect(window.quitApplicationHandler)
-    # TODO: There are specific methods when app is suspended/about to exit, should test those
 
     window.show()
     logger.info(f'{"Release" if is_release() else "Debug"} build {VERSION} is running')

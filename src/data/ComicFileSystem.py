@@ -265,7 +265,7 @@ class ComicZipFile(ComicFile):
 
     def __del__(self):
         "Close Zip file just in case as a destructor"
-        if self.source:
+        if getattr(self, 'source') and self.source:
             self.source.close()
 
 class ComicFolderFile(ComicFile):

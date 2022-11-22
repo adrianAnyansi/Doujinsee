@@ -459,6 +459,9 @@ Also the edge case- you can open multiple files, close them and comicFile will n
 Take a look at libjpeg-turbo for faster JPEG decompression
 
 
+## ComicPanel
+Its much better is to load as many ComicPanel's as possible (loading & parsing comicFile/Comic) from disk is super super fast. I think the amount of slots being spawned at once overloaded the app and crashed it.
+I do have code to queue the additions but its kind of unnecessary, though Im keeping it as a fail-safe/for weaker CPUs
 
 
 # Schema

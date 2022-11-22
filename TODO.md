@@ -1,38 +1,31 @@
 # Active thoughts
 
-- Startup needs to be moved*
-  - Also needs to work in a fashion where I can quit each one and 
-- Auto-save in backup file and load from that if available
-- Move valve/pressure function into ReadableLibrary
-- Move pageLoad into an object -> make it passable to comicPanel/global ref
+- Fix the 0 index start bug
+- When pasting text into the index, it crashes
 
-Ok so... 
-The ComicPanel loader is starting to be a serious issue with loading while creating thumbnails.
-Something is killing the program without an error and I think its very likely to be too many signals caused by the ratio of Comic creation > ComicPanel creation.
+- tabbar improvements
 
-I plan on making ComicPanel lighter by making some tweaks and manually painting but I doubt it solves the issue. I need a queue to stop the overload from happening.
+- Page editor pretty high
+- IndexEditor is pretty high on the list too
+- Volumes would be nice but need the page reference for that you know
+  - That needs the drag/drop stuff
 
-Other option is to use GraphicsScene/View and re-implement the mouse tracking/hover there. That might solve the issue, though I need tooltips for tags+title
+  
+## Later, not MVP or Bug
+- Move pageLoad queue and functions into an object -> make it passable to comicPanel/global ref
+- Wheel event needs smoothing and needs momentum
 
-- Settings Debug flag - ignore root db (so I don't have to test that)
-- Make the setup up steps
-  - able to be skipped without using each thread as a link to the other thread's start
-  - make the directories return their status when complete or give incremental updates
-
-- seems like the number of thumbnails/etc overloads the ingest 
-- sortedset for monitoreddirectories maybe? Hash seems to be random order every run
 - Gotta figure out a way to internally track memory- or at least memory not to over use it
 
 - parseDoujinshi keeps spitting out empty artists/group. Really irritating
-
+- Scroll bar click should be instant go
 
 ## TODO:
 
-
 - Pages reorder - really important
 - parseDoujinsee title
-- Tabbar improvements
-- TextEdit dynamic scaling
+- TabBar improvements
+- TextEdit dynamic line scaling
 
 - Index Editor and I need to see/set colouring for random tags
 - Text cursor draw

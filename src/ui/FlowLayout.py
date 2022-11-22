@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QLayout, QWidget, QLayoutItem, QStyle, QSizePolicy
 from PyQt6.QtGui import *
 from typing import Dict, Tuple, Set, List
 import logging
+from random import shuffle
 
 class FlowLayout(QLayout):
     "Flow layout with dynamic positioning"
@@ -174,3 +175,10 @@ class FlowLayout(QLayout):
         else:
             parentLayout:QLayout = parent
             return parentLayout.spacing()
+
+    def shuffleContents(self):
+        "Shuffle contents, then re-do layout"
+
+        shuffle(self.itemList)
+        self.update()
+        # TODO: Do I need to emit a signal here?

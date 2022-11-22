@@ -32,9 +32,12 @@ YamlCfgLoader.add_constructor(YamlCfgDumper.SET_REPR, YamlCfgLoader.set_construc
 
 
 class AppSettings(object):
-    "Throwing general settings here"
+    """
+    General App settings are in here
+    These also act as default in the config file DNE
+    """
 
-    ROOT_LOC = Path(r"./settings/").absolute() # TODO: Rename to setting location
+    ROOT_LOC = Path(r"./settings/").absolute() # TODO: Rename to setting location?
     CONFIG_FILE = Path(r"config.yml")
     THUMBNAIL_FOLDER = Path(r"thumbnails/")
     MONITORED_FOLDER = set()
@@ -50,6 +53,7 @@ class AppSettings(object):
 
     AUTO_IMPORT = True
     WRITE_DB_ON_EXIT = True
+    READ_DB_ON_LOAD = True
     
     PREFETCH = 9
     IMG_SAVE_FORMAT = 'png' # Used for thumbnails
@@ -69,7 +73,7 @@ class AppSettings(object):
         logging.getLogger("ProgramSettings").info("Wrote Config File")
 
     def readConfigFile() -> bool:
-        "Read config file"
+        "Read config file by copying every variable"
         config_filename:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.CONFIG_FILE)
         if not config_filename.exists():
             return False
@@ -80,6 +84,7 @@ class AppSettings(object):
             for attr_name in yaml_obj:
                 try:
                     value = yaml_obj[attr_name]
+                    # FIXME: There is no type-checking for these set attrs
                     setattr(AppSettings, attr_name, value)
                 except:
                     logging.getLogger("ProgramSettings").warn(f"Could not read/set attr {attr_name}")
