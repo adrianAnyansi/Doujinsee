@@ -191,6 +191,10 @@ class ComicPanel (QFrame):
         #         Qt.TransformationMode.SmoothTransformation)))
         self.imageLabel.setPixmap(QPixmap.fromImage(qimg.scaledToHeight(self.imageLabel.height(),
                 Qt.TransformationMode.SmoothTransformation)))
+        # Ensure cover image QImage is deleted
+        self.readable.coverImage = None
+        del qimg
+
         # TODO: Link title & artist width to this value
         self.MAIN_WINDOW_REF.statusBarLabel.setText(f"Loaded {self.readable.id}")
         self.imageLabel.update()
@@ -820,6 +824,7 @@ class ReadableLibrary(QScrollArea):
         #     self.gLayout.setRowStretch(i, 1)
         
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, bg_color='purple'))
+        self.setFrameShape(QFrame.Shape.NoFrame)
 
         # Grid -> Container -> ScrollArea -> CenterTab
         self.containerWidget = QWidget()
@@ -967,7 +972,7 @@ class ReadableLibrary(QScrollArea):
         comicPanel:ComicPanel = ComicPanel(readable)
 
         coverImgThread = ComicPanel.LoadCreateCoverImage(readable)
-        self.threadList.append(coverImgThread)
+        # self.threadList.append(coverImgThread)
         coverImgThread.signals.loadedPage.connect(comicPanel.showCoverImage)
         QThreadPool.globalInstance().start(coverImgThread)
 
@@ -981,7 +986,7 @@ class ReadableLibrary(QScrollArea):
         comicPanel.openComicSignal.connect(lambda x: self.openComicSignal.emit(x))
         comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
 
-        # TODO: Make sure comicPanel reacts to search query
+        # TODO: Make sure comicPanel reacts to search query on input
 
         QApplication.processEvents()
         self.update()
@@ -1005,24 +1010,10 @@ class ReadableLibrary(QScrollArea):
                 
 
                 searchableStringList = [readable.details.title.lower()]
-                # if search_txt in readable.details.title.lower():
-                #     cmPanel.setDisabled(False)
-                #     continue
                 
                 allIndexStrs = [n.lower() for n in readable.details.artists.strList + readable.details.tags.strList +readable.details.groups.strList]
                 allSearchableStrs = searchableStringList + allIndexStrs
                 cmPanel.setDisabled(not getFirstTrue(lambda val: search_txt in val, allSearchableStrs))
-
-                # foundIndexSubStrBool = False
-                # for indexStr in allIndexStrs:
-                #     if search_txt in indexStr:
-                #         foundIndexSubStrBool = True
-                #         break
-                
-                # if foundIndexSubStrBool:
-                #     cmPanel.setDisabled(False)
-                # else:
-                #     cmPanel.setDisabled(True)
             pass
         # Force re-layout manually
         self.containerWidget.layout().doLayout(self.containerWidget.contentsRect(), testOnly=False)
@@ -1032,7 +1023,7 @@ class ReadableLibrary(QScrollArea):
 
     def outputThreads(self):
         "Tracking how long it takes for panel to load in callback"
-        # Will remove this
+        # Will remove this, debug only
 
         if reduce(lambda x,y: (x and y), [thread.deleted for thread in self.threadList]):
             self.debugTimer.stop()
@@ -1243,6 +1234,7 @@ class DetailsPane(QScrollArea):
 
 
     def resizeHandler(self, resizeEvent:QResizeEvent):
+        " Resize container widget"
         # self.logger.info(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
         # Send resize to lib container widget
         # self.resize(resizeEvent.size().width(), 600)

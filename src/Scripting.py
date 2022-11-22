@@ -8,6 +8,7 @@ from os import scandir
 from os.path import exists
 from pathlib import Path
 from json import loads as json_loads
+from functools import partial
 
 from PyQt6.QtCore import QRunnable, pyqtSignal, QObject, QThreadPool
 
@@ -27,7 +28,7 @@ class QThreadSignals(QObject):
     loadedComic = pyqtSignal()
     loadedPage = pyqtSignal(int) # int is request_id
 
-class ChainRunnable(object):
+class ChainRunnable(QObject):
     "Helper class to make chain runnables easier"
 
     def __init__(self, *args:QRunnable):
@@ -35,13 +36,29 @@ class ChainRunnable(object):
 
     def series(*runList:Tuple[QRunnable], finalSlot):
         "Runs these threads on the ThreadPool in series"
+
+        # TODO: Allow for intermediate functions as well with the runnable as an arg
+
         for idx in range(len(runList)-1):
             run:QRunnable = runList[idx]
-            f_run:QRunnable = runList[idx+1]
-            run.signals.finishedThread.connect(lambda: QThreadPool.globalInstance().start(f_run))
+            after_run:QRunnable = runList[idx+1]
+            run.signals.finishedThread.connect(partial(
+                lambda f_run: QThreadPool.globalInstance().start(f_run), f_run=after_run))
 
         runList[-1].signals.finishedThread.connect(finalSlot)
         QThreadPool.globalInstance().start(runList[0])
+
+class TestRunnable(QRunnable):
+
+    def __init__(self, name):
+        super().__init__()
+        self.signals = QThreadSignals()
+        self.name = name
+
+    def run(self):
+        logging.getLogger(f"TestRunnable:{self.name}").info(" has ran!")
+
+        self.signals.finishedThread.emit()
 
 class QR_LoadRootDatabase(QRunnable):
     """

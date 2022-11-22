@@ -10,7 +10,7 @@ from PyQt6.QtGui import QImage
 from PyQt6.QtCore import pyqtSignal, QObject
 
 from data.ComicFileSystem import ComicFile, GetComicObject
-from dds_utils import genRandomStr, parseDoujinshiFileName
+from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz
 from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 from data.ReadableModule import Readable, Comic
 from data.AppSettings import AppSettings
@@ -239,8 +239,6 @@ class DB_Manager(object):
         readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
         for comic in DB_Manager.comicObjList:
             readableRef.append(comic)
-
-        # TODO: Write program settings
 
         # TODO: Write to temp file before overwriting
 
@@ -497,6 +495,8 @@ class DB_Manager(object):
                 comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
                 DB_Manager.addComic(comic)
                 # comic.generateCoverThumbnail() # Generate thumbnail on creation
+                # delete cover image after use if thumbnail gen is here
+                # fuzz(2)
                 comicList.append(comic)    
             except Exception as e:
                 logger.warning(f"Could not ingest Comic/Readable {str(comicFilePath)} exception: {format_exc(e)}")

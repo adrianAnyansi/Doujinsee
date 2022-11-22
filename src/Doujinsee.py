@@ -11,8 +11,8 @@ from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
 import sys, time, logging, os
+import traceback
 from logging.handlers import RotatingFileHandler
-
 from random import randint, random
 from queue import Empty, Queue
 from typing import List, Set, Tuple
@@ -30,7 +30,7 @@ from data.DatabaseModules import DB_Manager, AppSettings
 from data.ReadableModule import Readable
 from data.IndexModule import IndexValidator
 from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
-        ChainRunnable
+        ChainRunnable, TestRunnable
 
 VERSION = '0.0.3'
 
@@ -56,7 +56,6 @@ class MainWindow(QMainWindow):
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
         self.leftSideBar = QWidget()
-        # self(QFrame.Shape.NoFrame)
 
         # Finalize the layout
         self.mainLayout = QGridLayout() # NOTE: This should be vertical
@@ -87,6 +86,7 @@ class MainWindow(QMainWindow):
                 background-color: purple
             }
             """)
+        
         self.leftSideBar.setFixedWidth(100)
         self.leftSideBar.setContentsMargins(0,0,0,0)
         # Left sidebar content
@@ -106,7 +106,6 @@ class MainWindow(QMainWindow):
         
         # homeBtn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         # self.saveConfigBtn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        
 
         self.leftSidebarLayout.addWidget(homeBtn, alignment=Qt.AlignmentFlag.AlignTop)
         self.leftSidebarLayout.addWidget(self.saveConfigBtn, alignment=Qt.AlignmentFlag.AlignTop)
@@ -117,14 +116,7 @@ class MainWindow(QMainWindow):
         self.leftSideBar.setLayout(self.leftSidebarLayout)
 
         # ToolTip/Suggestion
-        # -----------------------------------------------------------------------------
-        
-        # def moveSuperISW(event:QMouseEvent):
-        #     # self.logger.info("Recieved mouse event")
-        #     mouse_pos = event.globalPosition()
-        #     # parent_pos = self.mapFromGlobal(mouse_pos)
-        #     self.superISW.showAt(mouse_pos)
-            
+        # -----------------------------------------------------------------------------    
         
         self.superISW = SuggestionWidget(parent=self)
         self.superISW.hide()
@@ -166,14 +158,12 @@ class MainWindow(QMainWindow):
             """)
 
 
-        # Generate home/library tab. TODO: Change to flow layout
+        # Generate home/library tab.
         self.librarySAWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
         self.librarySAWidget.openComicSignal.connect(self.openComicFile)
         self.librarySAWidget.openAndReadComicSignal.connect(partial(self.openComicFile, switchTab=True))
-        self.librarySAWidget.setFrameShape(QFrame.Shape.NoFrame)
         self.centerTabWidget.addTab(self.librarySAWidget, "Library")
         
-        # 
 
         # -----------------------------------------------------------------------------
 
@@ -236,12 +226,12 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.addAction(self.closeTabAction)
 
 
-        # Lower status bar 1 & 2
+        # Status text 1(left) & 2(right) TODO: Prob rename
         self.statusBar().setSizeGripEnabled(False)
         self.statusBarLabel = QLabel("Status Bar")
         self.statusBarLabel2nd = QLabel("Status Bar 2")
         self.statusBar().addPermanentWidget(self.statusBarLabel, 0)
-        self.statusBar().addPermanentWidget(QLabel(), 1) # Equally spaced
+        self.statusBar().addPermanentWidget(QWidget(), 1) # Take up middle space NOTE: Cant use spacer
         self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 0)
         self.statusBar().setStyleSheet("QStatusBar { background: #16114f; color: white; } QLabel { color: white; font-weight: bold }")
 
@@ -253,24 +243,28 @@ class MainWindow(QMainWindow):
         rootDBLoadThread:QR_LoadRootDatabase = QR_LoadRootDatabase(self.DB_Manager)
         rootDBLoadThread.signals.finishedThread.connect(self.rootDatabaseLoadedSlot)
         QThreadPool.globalInstance().start(rootDBLoadThread)
-        
-        # comicFileIngestThread:QR_LoadComicDatabase = QR_LoadComicDatabase(self.DB_Manager, example_comics_dir)
-        # comicFileIngestThread.signals.finishedThread.connect(self.thumbnailMadeSlot)
-        # QThreadPool.globalInstance().start(comicFileIngestThread) # gets auto deleted
-        # self.logger.info("Started directory ingest thread")
+        self.statusBarLabel.setText("Reading Root Database")
+
+        # ================================================================
+        # Image Load Thread
+        # ================================================================
 
         self.imageLoadQueue = Queue()
         self.priorityImageQueue = Queue()
         self.imageReqCallbackFns = {}
         self.req_id = 0 # Needs to be a lock
 
-        self.comicPanelTracker = {'dict':{}, 'total':0, 'processed':0}
-
         self.pageLoadThread:ComicFileImageLoader = ComicFileImageLoader(self.DB_Manager, self.imageLoadQueue, self.priorityImageQueue)
         self.pageLoadThread.setAutoDelete(False)
         self.pageLoadThread.signals.loadedPage.connect(self.resolvePageLoad)
         QThreadPool.globalInstance().start(self.pageLoadThread) # start daemon thread
+        
+        self.logger.debug("Started up imageLoad Thread")
+        
     
+
+
+
     # ===========================================================================================
     #           Slots and Callbacks
     # ===========================================================================================
@@ -282,6 +276,7 @@ class MainWindow(QMainWindow):
         """
         
         self.logger.info(f"Root database ({len(DB_Manager.comicObjList)}) comics loaded in {self.timing.readWatchMsStr('startup')}")
+        self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from Root DB")
         
         self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
@@ -289,6 +284,9 @@ class MainWindow(QMainWindow):
         DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.addComicToLibSlot)
         self.showComicLock = Lock()
         self.addComicTimer = datetime.now()
+
+        # ChainRunnable.series(*[TestRunnable(f'TRun{n}') for n in range(6)], 
+        #     finalSlot=lambda: logger.warning("ChainRunnable complete") )
 
         # Start up multiple threads to load dir items
         if AppSettings.MONITORED_FOLDER:
@@ -301,6 +299,7 @@ class MainWindow(QMainWindow):
     def directoriesLoadedSlot(self):
         "Show all the comics in the library"
 
+        self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from DIRS")
         self.logger.info(f"Finished loading Comics in {self.timing.readWatchMsStr('startup')}, displaying {len(self.DB_Manager.comicObjList)} comics")
 
         # NOTE: Tell library to load comics from db
@@ -308,13 +307,10 @@ class MainWindow(QMainWindow):
         self.librarySAWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
         
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
-        self.comicPanels = []
+        # self.comicPanels = []
         self.saveConfigBtn.setDisabled(False)
 
-        # NOTE: Setup is complete here.
-
         # self.librarySAWidget.addReadableList(self.DB_Manager.comicObjList)
-
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
         # self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
@@ -328,8 +324,9 @@ class MainWindow(QMainWindow):
         Each readable is delayed by some time so QT is not overloaded
         """
         # NOTE: This should be tweaked for stability vs speed.
-        MIN_TIME = 80 # 100 ms seems stable
+        MIN_TIME = 150 # 100 ms seems stable
         
+        # TODO: Generate cover image while waiting for queue
         if not add:
             haveTicket = True
             haveLock = self.showComicLock.acquire(True, 0.02)
@@ -338,6 +335,7 @@ class MainWindow(QMainWindow):
                 if self.addComicTimer < datetime.now():
                     self.addComicTimer = datetime.now()
                 scheduleTimeMs = int((self.addComicTimer - datetime.now()).total_seconds() * 1000)
+                # scheduleTimeMs += randint(1,1500)
                 self.showComicLock.release()
             else:
                 scheduleTimeMs = 100
@@ -348,11 +346,11 @@ class MainWindow(QMainWindow):
             return
             
 
-        # self.comicPanels.append(readable)
-        # self.logger.info(f"Adding readable {readable}")
+        self.logger.debug(f"Adding comicPanel at now")
         self.statusBarLabel2nd.setText(f"Adding readable {readable}")
+        
         self.librarySAWidget.addComicPanel(readable)
-        QApplication.processEvents()
+        # QApplication.processEvents()
     
     # ==========================================================================================
     #       Page load specific stuff
@@ -391,62 +389,6 @@ class MainWindow(QMainWindow):
         "This get called when main library loads all panels"
         self.logger.info(f"Finished adding all comicPanels and thumbnails {self.timing.readWatchMsStr('startup')}") 
         # self.logger.info(f"available fonts are: {QFontDatabase.families()}")
-
-    def comicFilesLoadedSlot(self):
-        "After comicFiles has been loaded, start thread to create comicObjs"
-
-        self.logger.info("Finished loading comicFiles")
-        comicMakeThread = ComicCreatorRunnable(self.DB_Manager)
-        comicMakeThread.signals.finishedThread.connect(self.comicsMadeSlot)
-        QThreadPool.globalInstance().start(comicMakeThread)
-        self.logger.info("Started comic maker files")
-
-    def comicsMadeSlot(self):
-        "Resolve comicReadables have been added"
-        self.logger.info(f"Finished loading and generating {len(self.DB_Manager.comicObjList)} comics")
-
-        # self.librarySAWidget.updateStringList([comic.details.title for comic in self.DB_Manager.comicObjList])
-        
-        self.timing.startWatch("comic_thumbnail_scheduler")
-
-        # self.timing.startWatch('panelCreation')
-        # comicPanels = [ComicPanel(comic) for comic in self.DB_Manager.comicObjList]
-        # self.logger.debug(self.timing.stopWatchMsStr('panelCreation'))
-
-        # TODO: Need to play around with different orders to get responsively loading
-        self.comicPanelTracker['total'] = len(self.DB_Manager.comicObjList)
-
-        for idx, comic in enumerate(self.DB_Manager.comicObjList):
-        # for comicPanel in comicPanels:
-            # self.timing.startWatch('panelCreation')
-            comicPanel:ComicPanel = ComicPanel(comic)
-            # self.logger.debug(self.timing.stopWatchMsStr('panelCreation'))
-            self.timing.startWatch('schedulerLoad')
-            comic.getPage(0, cacheOnly=False)
-            # comicPanel.showImage(0)
-            req_id = self.schedulePageLoad(comicPanel.readable, 0, partial(comicPanel.showImage, 0))
-            self.comicPanelTracker['dict'][req_id] = True
-            self.logger.debug(self.timing.stopWatchMsStr('schedulerLoad'))
-            # panel_row_span = 1
-            # QApplication.processEvents() # This one prob unnecessary
-            # self.librarySAWidget.gLayout.addWidget(comicPanel, *self.librarySAWidget.placeCell(panel_row_span), 1, panel_row_span)
-            self.timing.startWatch('panelPlace')
-            self.librarySAWidget.placePanel(comicPanel) # Placing the panel takes a lot of time SOMETIMES
-            self.logger.debug(self.timing.stopWatchMsStr('panelPlace'))
-            # self.librarySAWidget.update()
-            # self.timing.startWatch('processEvents')
-            QApplication.processEvents() # Slows draw but shows panels as they load
-            # self.logger.debug(self.timing.stopWatchMsStr('processEvents'))
-
-        self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMs("comic_thumbnail_scheduler"):.3f}ms')
-
-        # for comic in self.DB_Manager.comicObjList:
-        #     self.schedulePageLoad(comic, 0, partial(comicPanel.showImage, 0))
-
-        # self.librarySAWidget.update()
-        self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
-        # Outputting the indexes for testing
-        # self.logger.debug(f"{self.DB_Manager.bookByArtist}")
 
 
     # def keyPressEvent(self, event:QKeyEvent):
@@ -519,7 +461,6 @@ class MainWindow(QMainWindow):
         # TODO: Terminate other threads like ingest
         self.pageLoadThread.stopThread = True
         QThreadPool.globalInstance().clear() # FIXME: How do you kill all threads instantly?
-        # allThreadsExited = QThreadPool.globalInstance().waitForDone(10)
         # TODO: There's a "pre" quit I can use for saving
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
@@ -529,7 +470,6 @@ class MainWindow(QMainWindow):
             self.logger.info("Wrote database to file")
 
         while not QThreadPool.globalInstance().waitForDone(10):
-            #QThreadPool.globalInstance().activeThreadCount() > 0:
             pass
         self.logger.info("Quitting app")
         self.logger.debug("\n\n\n") # Spacing for log file
@@ -570,18 +510,19 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
 if __name__ == "__main__":
 # ==============================================================================
     
-    parser = ArgumentParser()
+    parser:ArgumentParser = ArgumentParser()
     parser.add_argument('--root', '-r', action='store', help='Change the root setting location')
     parser.add_argument('--no-log', action='store_true', help='Do not log to file at all')
     sys_args = parser.parse_args()
 
-    
     # NOTE: Change root location & import config 
     if sys_args.root:
         AppSettings.ROOT_LOC = Path(sys_args.root).absolute()
     AppSettings.readConfigFile()
 
+    # ==================================================
     # Set up logging
+    # ==================================================
     if not AppSettings.ROOT_LOC.exists():
         AppSettings.ROOT_LOC.mkdir()
     logPath = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_LOG)
@@ -645,4 +586,8 @@ if __name__ == "__main__":
     logger.info(f'{"Release" if is_release() else "Debug"} build {VERSION} is running')
     logger.info("Application show")
 
-    app.exec()
+    try:
+        app.exec()
+    except Exception as e:
+        logger.critical("You done fucked up now")
+        logger.critical(traceback.format_exc(e))

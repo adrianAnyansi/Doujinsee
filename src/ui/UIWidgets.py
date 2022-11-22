@@ -472,7 +472,8 @@ class SearchWidget(QFrame):
         # Create and set search bar
         super().__init__(parent=parent)
         self.logger = logging.getLogger('SearchWidget')
-        SearchWidget.setCharFormats(self.logger)
+        if not SearchWidget.propFmt:
+            SearchWidget.setCharFormats(self.logger)
         
         self.setLayout(QHBoxLayout())
         self.setObjectName('SearchWidget')

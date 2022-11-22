@@ -312,7 +312,7 @@ class Comic(Readable):
         "Not intended to recreate the Comic object, only print for debug"
         return f"Comic({self.comic_id}:{self.details.title})"
 
-    def generateCoverThumbnail(self, page_idx:int=None) -> QImage:
+    def generateCoverThumbnail(self, page_idx:int=None, readableOpened=False) -> QImage:
         """
         Generates a thumbnail image, writes it to file, updates variable and returns
         If the coverImg exists or filename exists, load that and return
@@ -328,12 +328,16 @@ class Comic(Readable):
         if page_idx:
             self.coverPageTrueIdx = page_idx
         
-        logging.getLogger("Comic").info(f"Generating new thumbnail for {self}")
         # Generate image and set variables
+        # KEYWORD 
         # NOTE: Cover page should be defineable outside the comic file, by filename string or smth
+        #       Actually better to do that in another func and break this apart
         coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
-        # coverImg:QImage = coverImgFull.scaledToWidth(IconSettings.MED_ICON_W, mode=Qt.TransformationMode.SmoothTransformation)
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation)
+        
+        # HACK: If you have a comic open, do not unload the image, think about this
+        if not readableOpened:
+            self.comicFile.unloadPage(self.coverPageTrueIdx)
         
         thumbnail_loc:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)
         if not thumbnail_loc.exists(): # Make sure thumbnail exists
@@ -346,6 +350,8 @@ class Comic(Readable):
                 break
         if not (attempts < 100):
             raise Exception("Couldnt generate unqiue thumbnail name")
+        else:
+            logging.getLogger("Comic").info(f"Generated new thumbnail for {self} in ({attempts}) attempts")
         
         self.coverImage = coverImg
         coverImg.save(str(self.coverImageFileName), AppSettings.IMG_SAVE_FORMAT, quality=100)
