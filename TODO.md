@@ -1,9 +1,44 @@
 # Active thoughts
 
+## MVP
+So current MVP should be stuff for the database, so I can use my full database and start importing tags and etc, but know that my efforts wont be squashed by a new version.
+
+I also would like to read every comic comfortably.
+Maybe GIF support too.
+
+### MVP Priority
+- Page sorting & etc
+- Set some comics as hidden
+- Maybe a ComicFile Viewer to create new Comics from, though I can do that manually
+- Options Tab to change stuff during usage
+
+## Working bugs
+
 - Fix the 0 index start bug
+  - Review the suggestWidget optionList/colorList stuff
+    Cause optList is only updated on focus (which makes sense but not on refresh)
+    the optionList is never updated from zero and parent has values but child does not
+    Fixed by forcing putting a check that forces the indexList to update if the widget has focus, so there's no desync. Shifted some functions around there too.
+
+- fix the dirty set thing
+  - caused the dirtyFlag never being updated since the read-only text os never changed. Fixed by making the code manually check when the set is empty
+
+- cursor issue
+  - fixed the cursor timer, based on time rather than paint events
+    completely disabled the original cursor (thank god) so dont gotta deal with that now
+
 - When pasting text into the index, it crashes
+  - I haven't been able to reproduce this, might be 0-index related?
+
+- Tag Color is now a simple string hash thats consistent
+
+- Parsing is being super dumb right now, need to put it in testing right now
 
 - tabbar improvements
+  - Both drag & drop and the tooltip stuff was native
+    - I want to make the tooltip stuff not cache so it doesn't slow down stuff.
+      It should check if the mouse if over the tabbar and generate then.
+  - For dropdown, look at TabWidget.cornerWidget & disable arrows
 
 - Page editor pretty high
 - IndexEditor is pretty high on the list too

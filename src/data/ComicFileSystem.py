@@ -259,9 +259,6 @@ class ComicZipFile(ComicFile):
             self.classLogger.warning("Invalid image parsed")
             qimg = QImage.fromData(img_bytes)
         return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
-        # qpixmap = QPixmap()
-        # qpixmap.loadFromData(img_bytes)
-        # return qpixmap
 
     def __del__(self):
         "Close Zip file just in case as a destructor"

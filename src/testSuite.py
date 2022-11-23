@@ -16,6 +16,13 @@ class UtilsMethodTest(unittest.TestCase):
     Test stuff so I have piece of mind
     """
 
+    
+    class FakePath(object):
+        def __init__(self, dir:bool):
+            self.dirValue = dir
+
+        def is_dir(self):
+            return self.dirValue
 
     def test_01_fileExtension(self):
         FILENAME = "blahblah.py"
@@ -116,7 +123,7 @@ class UtilsMethodTest(unittest.TestCase):
         from dds_utils import parseDoujinshiFileName
         # test_dir = 'example_comics/'
 
-        filename =  '(C69) [Takemure Sesshu (Chotto Dake Aru Yo.)] POSTGIRL San Wa Furumukanai  [English].zip'
+        filename =  '(C69) [Takemure Sesshu (Chotto Dake Aru Yo.)] POSTGIRL San Wa Furumukanai  [English]'
         comic_details = parseDoujinshiFileName(filename)
 
         self.assertEqual(comic_details["location"], "C69")
@@ -124,14 +131,35 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(comic_details["group"], "Takemure Sesshu")
         self.assertEqual(comic_details["title"], "POSTGIRL San Wa Furumukanai")
 
-        filename2 = '[waterwheel (Shirota Dai)] Watashi wa Motto H ga Shitai (Boku wa Tomodachi ga Sukunai) [desudesu].rar'
+        filename2 = '[waterwheel (Shirota Dai)] Watashi wa Motto H ga Shitai (Boku wa Tomodachi ga Sukunai) [desudesu]'
         comic_details2 = parseDoujinshiFileName(filename2)
 
-        self.assertEqual(comic_details2["location"], "")
+        self.assertEqual(comic_details2["location"], None)
         self.assertEqual(comic_details2["artist"], "Shirota Dai")
         self.assertEqual(comic_details2["group"], "waterwheel")
         self.assertEqual(comic_details2["title"], "Watashi wa Motto H ga Shitai")
         self.assertEqual(comic_details2["parody"], "Boku wa Tomodachi ga Sukunai")
+
+        filename3 = '[artist] Comic Name Here'
+        filepathObj = UtilsMethodTest.FakePath(True)
+        comic_details3 = parseDoujinshiFileName(filename3, filepathObj)
+        self.assertEqual(comic_details3['artist'], 'artist')
+        self.assertEqual(comic_details3['artistList'], ['artist'])
+        self.assertEqual(comic_details3['title'], 'Comic Name Here')
+
+        filename4 = 'Comic Name Here'
+        # filepathObj = UtilsMethodTest.FakePath()
+        comic_details3 = parseDoujinshiFileName(filename4, filepathObj)
+        self.assertEqual(comic_details3['artist'], None)
+        # self.assertEqual(comic_details3['artistList'], [])
+        self.assertEqual(comic_details3['title'], 'Comic Name Here')
+
+        filename4 = "[Artist3DX]Word's Adjective"
+        zipPathObj = UtilsMethodTest.FakePath(False)
+        comic_details3 = parseDoujinshiFileName(filename4, zipPathObj)
+        self.assertEqual(comic_details3['artist'], "Artist3DX")
+        self.assertEqual(comic_details3['artistList'], ["Artist3DX"])
+        self.assertEqual(comic_details3['title'], "Word's Adjective")
 
     def test_07_searchParser(self):
         "Test search parser"

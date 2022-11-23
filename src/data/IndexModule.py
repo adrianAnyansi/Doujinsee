@@ -2,8 +2,7 @@
 
 from typing import Any, List, Tuple, Set, Dict, Iterable
 from PyQt6.QtGui import QColor
-import sys
-
+import logging
 
 
 class IndexTerm(object):
@@ -12,7 +11,6 @@ class IndexTerm(object):
     artists/groups/tags need different display & hashable strings
     """
 
-    # TODO: Add a validated flag that's flipped when an index goes through retrievedIndexTerm
 
     class Flag(object):
         "Flags/namespaces for the index"
@@ -70,15 +68,32 @@ class IndexTagColor(object):
         IndexTerm.Flag.GROUP: GROUP,
         IndexTerm.Flag.TAG: TAG
     }
+    
+    HASH_WIDTH = 16
+    COLOR_BAND = 15
+    COLOR_RANGE = 70
+
+    def hash(hash_str:str, lowerNow=False) -> int:
+        if not lowerNow:
+            hash_str = hash_str.lower()
+        
+        # Using DJBX33A for a very simple version atm
+        hash = 5381
+        for lt in hash_str:
+            hash = ((hash << 5) + hash) + ord(lt)
+        
+        return hash & (2**IndexTagColor.HASH_WIDTH-1)
 
     def calcColor(indexTerm:IndexTerm=None, flag:IndexTerm.Flag=None) -> QColor:
         if indexTerm and isinstance(indexTerm, IndexTerm):
             tagColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
         
             if indexTerm.flag != IndexTerm.Flag.TAG:
-                true_str = indexTerm.true_str
-                index_hash_num = hash(true_str)/2**sys.hash_info.width *15/15 * 70 + 70
-                tagColor = tagColor.darker(index_hash_num)
+                hash_str = indexTerm.hash_str
+                index_hash_num = IndexTagColor.hash(hash_str)/2**IndexTagColor.HASH_WIDTH
+                index_darker_offset = (((index_hash_num * 120) // 30)*30) + 50
+                tagColor = tagColor.darker(index_darker_offset)
+                logging.getLogger("IndexTagColor").info(f"For term:{hash_str}, calc is {tagColor.name()}")
         elif flag:
             tagColor = IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX)
         else: # return default

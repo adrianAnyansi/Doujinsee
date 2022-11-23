@@ -152,16 +152,19 @@ def parseDoujinshiFileName(filename:str, filepath:Path=None):
     # TODO: Should check if folder, not period check
     if filename[bracket_pt] not in Bracket_Type.ALL: # If no other brackets, title until the period (if exists)
         
-        if filepath and filepath.is_dir(): #NOTE: this doesn't fail on DNE
-            period_pt = len(filename)
-        else:
-            period_pt = filename.rfind('.', track_pt) # last period
+        period_pt = len(filename)
+        # FIXME: Verify filename is always from Path.name and therefore the suffix is removed by default
+        # if filepath and filepath.is_dir():
+        #     period_pt = len(filename)
+        # else:
+        #     period_pt = filename.rfind('.', track_pt) # last period
+        #     if period_pt == -1:
+        #         period_pt = len(filename)
         comic_details["title"] = filename[track_pt:period_pt]
         # return comic_details
     else:
         comic_details["title"] = filename[track_pt:bracket_pt]
         track_pt = bracket_pt
-    
     
         # NOTE: Ignore (complete), (uncensored)
         # Try and find parody names and other stuff at end*
@@ -180,18 +183,19 @@ def parseDoujinshiFileName(filename:str, filepath:Path=None):
 
     # Certain files break eng/jpn titles with -, but others dont. So ignore and add everything
     comic_details["title"] = comic_details["title"].replace("_", " ").strip()
-    for attr in ["title", "location", "artist", "group", "parody"]:
+
+    # Sometimes artist is in () brackets
+    if comic_details['location'] and not comic_details['artist']:
+        comic_details["artist"] = comic_details['location']
+        comic_details['location'] = None
+    
+    for attr in ["title", "location"]: # "artist", "group", "parody"
         if comic_details[attr]:
             comic_details[attr] = comic_details[attr].strip()
 
-    # comic_details["artistList"] = comic_details["artist"].split(",")
-    # comic_details["groupList"] = comic_details["group"].split(",")
-    # comic_details["parodyList"] = comic_details["parody"].split(",")
-    # NOTE: collapse spaces
-
     for attr in ["artist", "group", "parody"]:
         if comic_details[attr]:
-            comic_details[attr+"List"] = [detl for detl in comic_details[attr].split(',') if detl]
+            comic_details[attr+"List"] = [detl.strip() for detl in comic_details[attr].split(',') if detl]
 
     # DEBUG so title's are not empty
     if comic_details["title"] == " " or not comic_details["title"]:
@@ -618,8 +622,6 @@ def boolDipole(bool_condition:bool, incl_negative=False) -> int:
     else:
         return 0
         
-def util_hash(hash_value:Any) -> int:
-    pass
 
 def getFirstTrue(func:Callable, iter:Iterable) -> bool:
     """

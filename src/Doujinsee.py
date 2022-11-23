@@ -29,7 +29,7 @@ from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from data.DatabaseModules import DB_Manager, AppSettings
 from data.ReadableModule import Readable
 from data.IndexModule import IndexValidator
-from Scripting import QR_LoadComicDatabase, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
+from Scripting import QR_LoadMonitoredFolder, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
         ChainRunnable, TestRunnable
 
 class MainWindow(QMainWindow):
@@ -171,6 +171,10 @@ class MainWindow(QMainWindow):
                 color: snow;
             }
             """)
+        
+        self.centerTabWidget.tabBar().setMovable(True)
+        self.centerTabWidget.tabBar().setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectPreviousTab)
+
 
         # TODO: Should be a option or something else
         # Generate home/library tab.
@@ -295,10 +299,10 @@ class MainWindow(QMainWindow):
         If READ_DB_ON_LOAD is false, skip to the next thing in startup
         """
         path:Path = None
-        if AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk'):
+        if AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').exists():
             path = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk')
             self.logger.info(f"Found backup file at {path}. Loading that instead")
-            
+
         rootDBLoadThread:QR_LoadRootDatabase = QR_LoadRootDatabase(path)
         rootDBLoadThread.signals.finishedThread.connect(self.rootDatabaseLoadedSlot)
         QThreadPool.globalInstance().start(rootDBLoadThread)
@@ -323,7 +327,7 @@ class MainWindow(QMainWindow):
         # Start up multiple threads to load dir items
         if AppSettings.MONITORED_FOLDER:
             monitoredFolders = list(AppSettings.MONITORED_FOLDER)
-            folderRunnables = [QR_LoadComicDatabase(self.DB_Manager, folder) for folder in monitoredFolders]
+            folderRunnables = [QR_LoadMonitoredFolder(self.DB_Manager, folder) for folder in monitoredFolders]
             ChainRunnable.series(*folderRunnables, finalSlot=self.directoriesLoadedSlot)
             self.logger.info(f"Started Directory Ingest thread with {monitoredFolders}")
 
@@ -428,19 +432,25 @@ class MainWindow(QMainWindow):
     def openReadable(self, comicReadable:Readable, switchTab=False):
         "Open this comic in a new tab"
         # self.logger.info(f"open comic with switchTab={switchTab}")
-        self.timing.startWatch("comic_tab_open")
-        newComicTab = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=AppSettings.PREFETCH)
-        newComicTab.closeReaderSgl.connect(self.closeTabHandler)
+        self.timing.startWatch(f"comic_tab_open {comicReadable.id}") # FIXME: Need unique stuff here 
+        newComicTabComicReader = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=AppSettings.PREFETCH)
+        newComicTabComicReader.closeReaderSgl.connect(self.closeTabHandler)
         
         self.openedReadables.setdefault(comicReadable, 0)
         self.openedReadables[comicReadable] += 1
 
         # TODO: Use proper formatting for title length
+        # Also TextElide exists for TabBar
         tabTitle:str = f"{comicReadable.details.title[:25]}..." if len(comicReadable.details.title) > 25 else comicReadable.details.title
-        self.centerTabWidget.addTab(newComicTab, tabTitle)
+        self.centerTabWidget.addTab(newComicTabComicReader, tabTitle)
         if switchTab:
             self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
-        self.statusBarLabel.setText(f"{self.timing.stopWatchMsStr('comic_tab_open')}")
+        self.statusBarLabel.setText(f'{self.timing.stopWatchMsStr(f"comic_tab_open {comicReadable.id}")}')
+
+        # self.timing.startWatch(f"comic_tab_tooltip {comicReadable.id}") 
+        if not is_release():
+            newComicTabComicReader.setTabToolTip(self.centerTabWidget.tabBar(), self.centerTabWidget.count()-1)
+        
 
     def closeTabHandler(self):
         self.logger.debug("Close tab triggered")

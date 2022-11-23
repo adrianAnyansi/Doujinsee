@@ -782,6 +782,26 @@ class ComicReader(QScrollArea):
         else:
             return range(currPageIdx-self.prefetchPageCount//2, currPageIdx + self.prefetchPageCount//2+1)
 
+    def setTabToolTip(self, tabBarTab:QTabBar, index:int):
+        "Set location for tabbar to update the tooltip"
+
+        # TODO: Make sure this is fast and redone per page change event
+        self.tabBarTab:QTabBar = tabBarTab
+        self.tabIndex = index
+        self.refreshTabToolTip()
+
+    def refreshTabToolTip(self, page_idx=None):
+        "Set tab tooltip to current tab"
+        # Implementation stolen from StackOverflow
+        img = self.readable.getPage(0, False)
+        img = img.scaled(100, 100, aspectRatioMode=Qt.AspectRatioMode.KeepAspectRatio,
+            transformMode=Qt.TransformationMode.SmoothTransformation)
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        img.save(buffer, "PNG", 70)
+        image_bytes = bytes(buffer.data().toBase64()).decode()
+        self.tabBarTab.setTabToolTip(self.tabIndex, f'<img src="data:image/png;base64, {image_bytes}>')
+
     def destroy(self) -> None:
         "Due to memory limits, book resources should be destroyed after tabs are closed."
         self.readable.unloadAllPages()
@@ -958,7 +978,7 @@ class ReadableLibrary(QScrollArea):
         if self.pauseComicQueueTimer and not self.comicLoadQueue:
             self.comicLoadTimer.stop()
             self.logger.info("Comic Panel has completed loading.")
-        self.logger.info(f"Comic queue was {len(self.comicLoadQueue)}")
+        self.logger.debug(f"Comic queue was {len(self.comicLoadQueue)}")
     
     def startComicQueueTimer(self):
         """
@@ -1269,7 +1289,7 @@ class DetailsPane(QScrollArea):
                 old_value = self.readable.details.getProp(propName)
 
                 DB_Manager.modifyReadableProperty(self.readable, propName, settingProp.getValue())
-                settingProp.setValue(self.readable.details.getProp(propName))
+                # settingProp.setValue(self.readable.details.getProp(propName))
 
                 self.logger.info(f"Saved & Updated prop {propName} from {old_value} to {self.readable.details.getProp(propName)}")
             
@@ -1291,8 +1311,8 @@ class DetailsPane(QScrollArea):
                 DB_Manager.updateReadableProperty(self.readable,
                     currIndexBook.indexPropName, remove_prop=removeDiff, add_prop=addDiff)
                 
-                settingProp.setIndexValue(self.readable.details.getProp(detailPropName), 
-                    optObjList=list(currIndexBook.indexMasterSet))
+                # settingProp.setIndexValue(self.readable.details.getProp(detailPropName), 
+                #     optObjList=list(currIndexBook.indexMasterSet))
         
                 self.logger.info(f"Saved/Updated prop {currIndexBook.indexPropName} from {oldSet} to {newIndexSet}")
 

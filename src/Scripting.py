@@ -91,7 +91,7 @@ class QR_LoadRootDatabase(QRunnable):
         self.signals.finishedThread.emit()
 
 
-class QR_LoadComicDatabase(QRunnable):
+class QR_LoadMonitoredFolder(QRunnable):
     """
     Given a directory, find the db directory and load CF & Comic data from it
     Intended to be run once per directory
@@ -151,7 +151,7 @@ class ComicDirectoryIngestor(QRunnable):
         self.logger.debug(f"Ingesting {len(comicFileSet)} comicFiles and creating comic objs")
 
         for comicFile in comicFileSet:
-            comic_details = parseDoujinshiFileName(comicFile.filename)
+            # comic_details = parseDoujinshiFileName(comicFile.filename)
             comic = Comic(DB.getComicId(), comicFile, comic_details=comic_details)
             DB.addComic(comic)
 
@@ -208,7 +208,7 @@ class ComicCreatorRunnable(QRunnable):
 
         for comicFile in comicFileSet:
             # self.logger.debug(f"Parsing {comicFile.filename} for details")
-            comic_details = parseDoujinshiFileName(comicFile.filename)
+            # comic_details = parseDoujinshiFileName(comicFile.filename)
             # self.logger.debug(f"Retrieved comic_details {comic_details}")
             comic = Comic(self.DB.getComicId(), comicFile, comic_details=comic_details)
             # self.logger.debug(f"Added comic {comic.__dict__}")
