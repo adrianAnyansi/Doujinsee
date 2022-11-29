@@ -24,7 +24,7 @@ from data.IndexModule import IndexTerm
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
-     SettingsType, TransparentScrollBar
+     TransparentScrollBar, SettingsProperty
 from dds_utils import Image_Framing, LLNode, AppTiming, SearchExp, fuzz, \
     genRandomStr, getFirstTrue, parseSearchString, is_release, GLOBAL_REF_OBJECT
 
@@ -539,21 +539,17 @@ class ComicReader(QScrollArea):
     def toggleDetailPane(self):
         "Show or hide Detail Pane"
 
-        if not self.detailPane:
-            widget = self.parent()
-            while widget.parent():
-                widget = widget.parent()
-            
-            sgtWidget = widget.superISW
-            self.detailPane = DetailsPane(sgtWidget, self)
-            self.detailPane.setReadable(self.readable)
+        if not self.detailPane or not self.detailPane.isVisible():
+            if not self.detailPane:
+                sgtWidget = GLOBAL_REF_OBJECT.ISW_WIDGET
+                self.detailPane = DetailsPane(sgtWidget, self)
+                self.detailPane.setReadable(self.readable)
+                
+                self.detailPane.move(0,0)
+                self.detailPane.detailsCloseSgl.connect(self.toggleDetailPane)
             self.detailPane.show()
-            self.detailPane.move(0,0)
-            self.detailPane.detailsCloseSgl.connect(self.toggleDetailPane)
         else:
-            
-            self.detailPane.deleteLater()
-            self.detailPane = None
+            self.detailPane.hide()
 
 
     def resizeEvent(self, re:QResizeEvent) -> None:
@@ -873,6 +869,7 @@ class ReadableLibrary(QScrollArea):
         self.detailPane = DetailsPane(gblSuggestWidget=suggestWidget, parent=self)
         self.detailPane.move(0,0) # TODO: Pick left/right depending on location
         self.detailPane.hide()
+        self.detailPane.setFixedHeight(500)
         self.detailPane.detailsCloseSgl.connect(self.hideDetailsPane)
 
         # Search Widget
@@ -1088,6 +1085,8 @@ class DetailsPane(QScrollArea):
     bgDisabledColor = '#40226b'
     color = 'snow'
 
+    MAX_HEIGHT = 700
+
     detailsChanged = pyqtSignal()
     detailsCloseSgl = pyqtSignal()
 
@@ -1106,13 +1105,16 @@ class DetailsPane(QScrollArea):
         self.containerWidget = QWidget()
         self.contnLayout = QVBoxLayout()
         self.containerWidget.setLayout(self.contnLayout)
+        
         self.setWidget(self.containerWidget)
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, bg_color=DetailsPane.backgroundColor))
+        # self.verticalScrollBar()
+        # TODO: Size should be editable via style sheet
         # TODO: Disable horizontal, should never be larger than main window
 
         self.resizeEvent = self.resizeHandler # override resize
-        self.containerWidget.resize(600, 600)
-        self.setFixedWidth(500)
+        self.containerWidget.resize(450, DetailsPane.MAX_HEIGHT)
+        self.setFixedWidth(450)
         # self.containerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
 
         self.containerWidget.setStyleSheet(f"""
@@ -1163,28 +1165,28 @@ class DetailsPane(QScrollArea):
         # NOTE: Adding variables to display 
         self.titleStng = SettingsProperty(title='Title', 
             desc='Default Readable title, usually in English or Romanji', 
-            type=SettingsType.STRING, value='title here')
+            type=SettingsProperty.Type.STRING, value='title here')
         
-        self.jpnTitleStng = SettingsProperty(title='JpnTitle:',
+        self.jpnTitleStng = SettingsProperty(title='JpnTitle',
             desc='Japanese title, Romanji or Kanji', 
             value="jpntitles here:")
+        # self.jpnTitleStng.setStyleSheet("background-color: rgba(0,0,0,10%)")
 
         self.artistStng = SettingsProperty(title="Artists:",
             desc="IndexList of artists that created this work.",
-            value=None, type=SettingsType.INDEX, suggestWidget=gblSuggestWidget)
+            value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
             
-        self.groupStng = SettingsProperty(title="Group:",
+        self.groupStng = SettingsProperty(title="Groups:",
             desc="IndexList of groups that created this work.",
-            value=None, type=SettingsType.INDEX, suggestWidget=gblSuggestWidget)
+            value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
 
         self.tagsStng = SettingsProperty(title="Tags:",
             desc="IndexList of tags contained in this work",
-            value=None, type=SettingsType.INDEX, suggestWidget=gblSuggestWidget)
+            value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
         
         # Group elements and add them to layout
         defaultComicElem = [
             self.indpTitle, self.comicFileDetails,
-            # self.dragBtn, self.saveChgBtn, self.exitBtn,
             self.buttonWidget,
             self.titleStng, self.jpnTitleStng,
             self.artistStng, self.groupStng, self.tagsStng
@@ -1200,7 +1202,7 @@ class DetailsPane(QScrollArea):
             
         # TODO: Set minimum size to height of parent
         self.contnLayout.addStretch(5)
-        # self.contnLayout.setSpacing(2)
+        self.contnLayout.setSpacing(0)
 
         # Create prop maps of names TODO: Make static
         self.indexFlagMap:Dict[SettingsProperty, DB_Manager.IndexBook] = {
@@ -1265,7 +1267,7 @@ class DetailsPane(QScrollArea):
         # self.logger.info(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
         # Send resize to lib container widget
         # self.resize(resizeEvent.size().width(), 600)
-        self.containerWidget.resize(resizeEvent.size().width(), 600)
+        self.containerWidget.resize(resizeEvent.size().width(), DetailsPane.MAX_HEIGHT)
 
     def handleValueDiffSgl(self, setWidget, bool_value):
         "Keep a running tab of changed values"

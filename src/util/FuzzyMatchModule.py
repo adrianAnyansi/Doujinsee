@@ -193,7 +193,7 @@ class FuzzyMatch(object):
 
         return (finalScore, finalMatch)
 
-    def fuzzyMatchWordSet(query_str:str, target_str:str, minScore:int=-9999) -> Tuple[int, Tuple[bool]]:
+    def fuzzyMatchWordSet(query_str:str, target_str:str, minScore:int=-9999) -> FuzzyResult:
         """
         Optimized version of fuzzyMatcher but changing things
         """

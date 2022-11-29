@@ -20,6 +20,14 @@ UIWidgetLogger = logging.getLogger('UIWidget')
 
 class TransparentScrollBar(QScrollBar):
 
+    DEFAULT_BG = "transparent"
+    DEFAULT_FG = "pink"
+
+    # TODO: Use escaped {{}}
+    # add/sub-line is the arrow keys in the scrollbar
+    # handle is the part you hold and scroll
+    # vertical/horizontal is the overall scrollbar at least
+    
     scrollBarCSS = """
     QScrollBar::add-line {
         height: 0px;
@@ -30,35 +38,38 @@ class TransparentScrollBar(QScrollBar):
         width: 0px;
     }
     QScrollBar::handle {
-        background: pink;
+        background: %2;
     }
     QScrollBar:vertical, QScrollBar:horizontal
     {
         background: %1;
         border: none;
         margin: 0px;
+        width: 10px;
     }
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
         background: none;
     }
     """
 
-    def __init__(self, autoHide=True, parent=None, scrollBarLink=None, bg_color:str=None):
+    def __init__(self, autoHide=True, parent=None, scrollBarLink=None, bg_color:str=None, fg_color:str=None):
         super(TransparentScrollBar, self).__init__(parent=parent)
         
         # self.parent = parent
         self.logger = logging.getLogger('Transparent Scroll')
         
-        default_bg = "transparent"
-        if bg_color:
-            default_bg = bg_color
-        self.setStyleSheet(TransparentScrollBar.scrollBarCSS.replace('%1', default_bg))
+        # TODO: Use palette? 
+        bg_color = bg_color or TransparentScrollBar.DEFAULT_BG
+        fg_color = fg_color or TransparentScrollBar.DEFAULT_FG
 
-        self.scrollBarLink = scrollBarLink
+        stylesheet = TransparentScrollBar.scrollBarCSS.replace('%1', bg_color)
+        stylesheet = stylesheet.replace('%2', fg_color)
+        self.setStyleSheet(stylesheet)
 
         self.opacityEFX:QGraphicsOpacityEffect = QGraphicsOpacityEffect()
         self.setGraphicsEffect(self.opacityEFX)
 
+        self.scrollBarLink = scrollBarLink
         if scrollBarLink:
             self.valueChanged.connect(self.updateSliderValue)
         
@@ -639,10 +650,11 @@ class SearchWidget(QFrame):
         if searchArr and not searchArr[0].compareOp: # If no compare operator
             # General search, if at end of string give suggestion
 
+            # TODO: Need to review this completely, haven't tested in a while
             if self.searchTextEdit.suggestWidget and self.searchTextEdit.suggestWidget.optionList:
-                if not GLOBAL_REF_OBJECT.ISW_WIDGET.hasSuggestWidget(self):
-                    GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, self.addSuggestText)
-                # self.searchTextEdit.connectSuggestWidget(self.addSuggestText)
+                # if not GLOBAL_REF_OBJECT.ISW_WIDGET.hasSuggestWidget(self):
+                #     GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, self.addSuggestText)
+                self.searchTextEdit.connectSuggestWidget(self.addSuggestText)
             
             # if self.suggestWidget != None:
             #     if not self.suggestWidgetConnection:
@@ -1049,15 +1061,11 @@ class QCustomTextEdit(QTextEdit):
 
     def focusTextEdit(self, focusEvent:QFocusEvent):
         "Focus in by mouse/other. If suggestWidget, refresh & take control of suggestion box"
-        if focusEvent.reason() == Qt.FocusReason.MouseFocusReason:
-            # reset timer
-            pass
+        # if focusEvent.reason() == Qt.FocusReason.MouseFocusReason:
+        #     # reset timer
+        #     pass
         
         self.restartCursorTimer()
-        # self.cursorTimer = self.startTimer(QApplication.cursorFlashTime()/2)
-        # self.cursorOn = True
-        # self.timerEvent = lambda te: self.update()
-        # TODO: Use a force flag to ensure cursor is drawn after textChanged
         
         if self.suggestWidget != None :
             self.logger.debug(f"Custom suggestWidget Focus")
@@ -1098,10 +1106,6 @@ class QCustomTextEdit(QTextEdit):
 
 # ========================================================================================
 
-class SettingsType(object):
-    STRING = 'SettingsString'
-    INDEX = 'INDEX'
-
 class SettingsProperty(QWidget):
     """
     Intermediate widget to create+display settings properties quicker
@@ -1109,10 +1113,14 @@ class SettingsProperty(QWidget):
 
     """
 
+    class Type(object):
+        STRING = 'SettingsString'
+        INDEX = 'INDEX'
+
     isValueDiffSgl = pyqtSignal(QWidget, bool)
 
     def __init__(self, title:str, desc:str, value:Any, 
-        type:SettingsType=SettingsType.STRING, suggestWidget:SuggestionWidget=None,
+        type:Type=Type.STRING, suggestWidget:SuggestionWidget=None,
         parent: Optional['QWidget'] = None, 
         flags: Qt.WindowType = Qt.WindowType.Widget) -> None:
         
@@ -1125,7 +1133,7 @@ class SettingsProperty(QWidget):
         self.setLayout(self.vLayout)
         self.vLayout.setSpacing(0)
         
-        self.layout().setContentsMargins(0, 10, 0, 10)
+        self.layout().setContentsMargins(0, 5, 0, 5)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         
         self.titleHLayout = QHBoxLayout()
@@ -1136,9 +1144,9 @@ class SettingsProperty(QWidget):
 
         self.title_str = title
         self.titleLabel:QLabel = QLabel(title)
-        self.titleLabel.setFont(QFont("Consolas", 12, QFont.Weight.Bold))
+        self.titleLabel.setFont(QFont("Candara", 9))
         self.titleLabel.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        # self.titleLabel.setStyleSheet('background:red')
+        self.titleLabel.setStyleSheet('color: lightgray')
         self.titleLabel.setToolTip(desc)
         
         self.titleHLayout.addWidget(self.titleLabel)
@@ -1154,7 +1162,7 @@ class SettingsProperty(QWidget):
         # self.vLayout.addWidget(self.dirtyFlagLabel)
         self.vLayout.addWidget(self.titleCtnWidget, alignment=Qt.AlignmentFlag.AlignTop)
 
-        self.type:SettingsType = type
+        self.type:SettingsProperty.Type = type
         self.lastCursorPos = -1
         # self.indexRefList:List[List[int, int, str]] = None
         self.indexList:IndexSet = None
@@ -1162,7 +1170,7 @@ class SettingsProperty(QWidget):
         self.value:str = None
 
         # TODO: Set editable widget based on the SettingType
-        if self.type == SettingsType.STRING:
+        if self.type == SettingsProperty.Type.STRING:
             self.textBox = QCustomTextEdit()
             self.textBox.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             self.textBox.setStyleSheet("""
@@ -1175,7 +1183,7 @@ class SettingsProperty(QWidget):
             self.vLayout.addWidget(self.textBox, alignment=Qt.AlignmentFlag.AlignTop)
             self.textBox.textChanged.connect(self.manageTextChangeEvent)
 
-        elif self.type == SettingsType.INDEX:
+        elif self.type == SettingsProperty.Type.INDEX:
             # Might not be created with an index set
             self.textBox = QCustomTextEdit(singleLine=False)
             self.textBox.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
@@ -1235,11 +1243,12 @@ class SettingsProperty(QWidget):
         if not self.indexList.int_indexSet:
             self.handleDirtyFlagChange(self.isIndexValueDiff())
         
-        hasWidgetCurrently = self.textBox.suggestWidget.hasSuggestWidget(self.textBox)
+        hasFocus = self.textBox.hasFocus()
         diffOptObjList = (optObjList != self.optObjList)
-        self.setIndexOptList(optObjList, force=(diffOptObjList and hasWidgetCurrently))
-        # if hasWidgetCurrently:
-        #     self.textBox.suggestWidget.updateOptList(self.textBox.optionList, self.textBox.colorList)
+        
+        # self.logger.info(f"Setting objList {optObjList} with force {hasWidgetCurrently} & {diffOptObjList}")
+        # self.logger.info(f"Widget conn is {self.textBox.suggestWidget.connectedWidget}")
+        self.setIndexOptList(optObjList, force=(diffOptObjList and hasFocus))
 
     def getValue(self):
         """
@@ -1247,30 +1256,22 @@ class SettingsProperty(QWidget):
         NOTE: Indexes will return as a list of strings
         """
 
-        if self.type == SettingsType.STRING:
+        if self.type == SettingsProperty.Type.STRING:
             return self.textBox.toPlainText()
-        elif self.type == SettingsType.INDEX:
+        elif self.type == SettingsProperty.Type.INDEX:
             return [ro_str[1:-1] for i,ro_str in self.textBox.readOnlyList] 
             # return IndexSet(self.optObjList[0].flag, 
             #     [ro_str[1:-1] for i,ro_str in self.textBox.readOnlyList])
 
-    def setIndexOptList(self, optionList:List[Any], force=False):
+    def setIndexOptList(self, optObjList:List[Any], force=False):
         """
         Set optionlist for suggestion widget
         Generates colorList if Indexes are used
         """
-        self.optObjList:List[Any] = optionList
+        self.optObjList:List[Any] = optObjList
 
         # Set option & colorList
-        self.textBox.setOptOBJList(optionList, forceUpdate=force)
-        
-        # NOTE: disable suggestWidget focus/blur if not optionList 
-        # if optionList and isinstance(optionList[0], IndexTerm):
-        #     self.textBox.colorList = [(IndexTagColor.calcColor(indexTerm).name(), None) for indexTerm in optionList]
-        # else:
-        #     self.textBox.colorList = None
-
-        # self.textBox.optionList = [str(opt) for opt in optionList]
+        self.textBox.setOptOBJList(optObjList, forceUpdate=force)
 
     def manageIndexTextChangeEvent(self):
         """
@@ -1287,16 +1288,15 @@ class SettingsProperty(QWidget):
         
         if self.textBox.suggestWidget != None:
             if edit_text_str == "" or not self.optObjList:
+                # NOTE: Force connection but discard content
+                # currently updating optList depends on being connected.
+                # self.textBox.connectSuggestWidget(lambda x: True)
                 self.textBox.suggestWidget.hide()
             else:
-                
                 self.textBox.connectSuggestWidget(self.addIndexToText)
                 self.textBox.suggestWidget.filterOptionList(edit_text_str)
                 self.textBox.suggestWidget.repaintSuggestWidget()
                 self.textBox.showSuggestBelowCursor()
-        
-        # self.isValueDiffSgl.emit(self, self.isIndexValueChanged())
-        
 
     def manageTextChangeEvent(self):
         """
@@ -1308,7 +1308,7 @@ class SettingsProperty(QWidget):
     def handleKeyAfterEvent(self, keyEvent:QKeyEvent):
         "Add new indexes if Enter is pressed"
 
-        if keyEvent.key() in [Qt.Key.Key_Return] and self.type == SettingsType.INDEX:
+        if keyEvent.key() in [Qt.Key.Key_Return] and self.type == SettingsProperty.Type.INDEX:
             # Add raw text as a new index with null background
             edit_str = self.textBox.getEditablePlainText().strip()
             if edit_str == "": # ignore empty string

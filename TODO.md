@@ -1,15 +1,75 @@
 # Active thoughts
 
+More thinking occurred. I'm going to use my original SSD for save location, I'm rarely going to be looking at prawn on another computer. Phone also not important. Flashdrive could be transfer but I have SATA drive speeds, dunno why I bought it.
+
+Did some thinking on how to impelement stuff which I will add to Implement Notes.
+
+Mostly gonna be doing SearchExp stuff today, that way I can start on Shelving and doing some organization stuff.
+
 ## MVP
 So current MVP should be stuff for the database, so I can use my full database and start importing tags and etc, but know that my efforts wont be squashed by a new version.
 
 I also would like to read every comic comfortably.
-Maybe GIF support too.
 
-### MVP Priority
-- Page sorting & etc
-- Set some comics as hidden
+### MVP Thoughts
+- GIF Support
+  - Need to rewrite the resize page logic for this
+  - not hard but not necessary
+  - also needs page re-order as gifs tend to not be sorted properly
+
+- Forgot about the deflate64 bug.
+  - Prob switch backend to 7za flat
+  - Also do some performance testing for individual zip vs single file
+- Config: Unload images when pre-fetch is on. It costs too much memory (Im regularly at 3GB for opening like 10 comics) and you rarely go backwards.
+
+- Page Sorting
+  - Need good UI sort, draw this out
+  - Handle hiding pages and moving selection of pages in order (zooming)
+  - Load thumbnails for all images
+
+- Index Editor
+  - Makes it easy to correct misspelled stuff
+
+- Search Parser
+  - For organization, I want to say things like:
+    - Show me untagged comics
+    - Show me comics without artists, etc
+  
+  The search widget needs a hard look-over, but this also hooks into->
+
+- Shelving
+  - This is basically the search parser ran over the Readables. It needs a lot of structure:
+  - When a readable is added, evaluate it by the shelving
+  - When a readable is edited, remove it from its shelves and re-evaluate (I need ordered set*) as if it was a new readable*
+
+- Scripting
+  - For DB organization, I want to run check programs
+
+
+
+## optional
+- Library Sorting
+  - Since I have direct layout access, sorting is kinda easy. just need icons for it.
+
+- DetailPane
+  - styling
+  - dragging (can be reused for other stuff)
+
+- ctrl+up/down switches between DetailPane fields for easier moving
+  - Convience function
+
+- Momentum scroll
+  - Makes it look nice
+
+- Different ComicPanel forms
+  - Good for the big 800+ big library
+
+- Torrent parsing
+  - Now that the database is stable, loading torrents into it is pretty beneficial.
+  - Still haven't figured where to put the main database imo. Should put my HHD back into my laptop lol
+
 - Maybe a ComicFile Viewer to create new Comics from, though I can do that manually
+- Set some comics as hidden
 - Options Tab to change stuff during usage
 
 ## Working bugs
@@ -19,6 +79,8 @@ Maybe GIF support too.
     Cause optList is only updated on focus (which makes sense but not on refresh)
     the optionList is never updated from zero and parent has values but child does not
     Fixed by forcing putting a check that forces the indexList to update if the widget has focus, so there's no desync. Shifted some functions around there too.
+  
+  - Round 2 cause it was still there. Turns out when I edit text, that triggered the text_change which captured the suggestWidget, so every widget HAD the suggestWidget which is really dumb. Now I just check for focus, but likely I need to prevent textChange for that setter in the future.
 
 - fix the dirty set thing
   - caused the dirtyFlag never being updated since the read-only text os never changed. Fixed by making the code manually check when the set is empty
@@ -31,8 +93,10 @@ Maybe GIF support too.
   - I haven't been able to reproduce this, might be 0-index related?
 
 - Tag Color is now a simple string hash thats consistent
+  - Sometimes suggestWidget color isnt accurate, dunno why
 
 - Parsing is being super dumb right now, need to put it in testing right now
+  - Tested this and its stable
 
 - tabbar improvements
   - Both drag & drop and the tooltip stuff was native

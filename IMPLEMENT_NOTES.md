@@ -97,14 +97,59 @@ Invalid but the operator is treated as operator TRUE operator
 - `tag`|`tg`: tags. approx. is not allowed here
 
 ### Comparisons
-- `=`: exactly equals (case-insentisive)
+- `=`/`!=`: exactly equals (case-insentisive) or doesn't equal
 - `~`: approximately equals (string). For integers this is +- (10%+5) 
 - `>`/`<`/`>=`/`<=`: typical int comparisons (date/int) only
+- `v` / `^`: Find/Exclude an object within a sequence
 
 ### Logical statements (operators)
 - `&`/`^` : and/or to join multiple statements 
 NOTE: Not doing unary NOT, cause its annoying and I'm tired of expanding my class
 
+
+## Value resolving and comparisons
+When a value is being compared to a Readable, here's how that works.
+Value is converted into a python object using YAML which handles int, float, strings & sequences. If not able to be converted, throw an error.
+
+Defining the DB object as `read.val` and the comparison as `comp.val`
+If a numeric comparison like `>` is used on a non-numeric type, throw error.
+If a sequence comparison `v` is used on a non-sequence, throw error
+
+If the types do not match and the `read.val` is not a sequence of that type, return False.
+If types match (non-sequence), eval the two ordered `read.val op comp.val`
+
+NOTE in Python, a sequence might be converted into a set so equality can be done.
+However with primitive types, this may not be necessary
+
+- If `read.val` is a sequence, the following apply
+  For [S,...] op S where S are strings:
+    Convert = to v and != to ^
+    Ignore ~ right now
+  
+  For [N,...] op M where N & M are numeric,
+    treat < as does [N,...] contain 1 element < M
+    etc for other numeric comparisons
+
+- If `comp.val` is a sequence and `read.val` is not, following apply
+  For A = [A,...] (and !=) where A is Any type
+    convert to [A,...] v A or [A,...] ^ A by swapping values
+  
+  For N op [M,...] where N,M is a numeric type and op is numeric comparison
+    Throw error
+
+  For A ^ [A,...], throw error
+    
+- If `comp.val` and `read.val` are sequences
+    Treat [] == [] as normal
+    [] ^ [] split into multiple [] ^ S
+    Ignore ~
+    Ignore [] nop [] where nop is a numeric operation
+
+  TODO: Think about others when they come up
+
+
+Also becoming quite obvious I need an additional flag for the approx operator
+something like ~/23 or ~/5% to control the bounds instead of hardcoding it
 
 ## SearchParser Notes
 Letter by letter parser makes string -> searchExpressions.

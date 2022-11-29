@@ -127,16 +127,16 @@ class UtilsMethodTest(unittest.TestCase):
         comic_details = parseDoujinshiFileName(filename)
 
         self.assertEqual(comic_details["location"], "C69")
-        self.assertEqual(comic_details["artist"], "Chotto Dake Aru Yo.")
-        self.assertEqual(comic_details["group"], "Takemure Sesshu")
+        self.assertEqual(comic_details["artistList"][0], "Chotto Dake Aru Yo.")
+        self.assertEqual(comic_details["groupList"][0], "Takemure Sesshu")
         self.assertEqual(comic_details["title"], "POSTGIRL San Wa Furumukanai")
 
         filename2 = '[waterwheel (Shirota Dai)] Watashi wa Motto H ga Shitai (Boku wa Tomodachi ga Sukunai) [desudesu]'
         comic_details2 = parseDoujinshiFileName(filename2)
 
         self.assertEqual(comic_details2["location"], None)
-        self.assertEqual(comic_details2["artist"], "Shirota Dai")
-        self.assertEqual(comic_details2["group"], "waterwheel")
+        self.assertEqual(comic_details2["artistList"][0], "Shirota Dai")
+        self.assertEqual(comic_details2["groupList"][0], "waterwheel")
         self.assertEqual(comic_details2["title"], "Watashi wa Motto H ga Shitai")
         self.assertEqual(comic_details2["parody"], "Boku wa Tomodachi ga Sukunai")
 
@@ -209,6 +209,74 @@ class UtilsMethodTest(unittest.TestCase):
 
         for attr in query2:
             self.assertEqual(getattr(searchOutput2[2], attr), query2[attr])
+
+    def test_07_1_searchExpMatcher(self):
+        "Compare Readables to search expression"
+
+        searchString = 'comic.artists = []'
+
+        searchExpList, typeHint = parseSearchString(searchString)
+        searchExp1 = searchExpList[0]
+
+        self.assertEqual(searchExp1.obj, 'comic')
+        self.assertEqual(searchExp1.prop, 'artists')
+        self.assertEqual(searchExp1.compareOp, SearchExp.Term.Operator.Equals)
+        self.assertEqual(searchExp1.value, '[]')
+
+        comic_details_test = {
+            'title': 'Test Title',
+            'artistList': ['talent artist 1', 'fantastic artists', 'underrated artist'],
+            'tagList': ['many', 'unique', 'objects', 'here']
+        }
+
+        readable = Comic('test_id', comic_details=comic_details_test)
+        readable.pageCount = 20
+
+        # Test sequence comparisons here
+        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+
+        searchExp1.prop = 'groups'
+        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+        
+        searchExp1.prop = 'artists'
+        searchExp1.compareOp = 'v'
+        searchExp1.value = 'talent artist 1'
+        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+
+        searchExp1.compareOp = '='
+        searchExp1.value = 'talent artist 1'
+        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+
+        searchExp1.compareOp = '^'
+        searchExp1.value = 'talent artist 1'
+        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+
+        searchExp1.compareOp = 'v'
+        searchExp1.value = 'bad artist'
+        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+
+        searchExp1.prop = 'tg'
+        searchExp1.compareOp = ':'
+        searchExp1.value = 'unique'
+        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+        
+        searchExp1.value = 'blah'
+        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+
+        # Test string comparisons
+        self.assertEqual(readable.matchSearchExp(SearchExp('t:m')), False)
+        self.assertEqual(readable.matchSearchExp(SearchExp('t:Test Title')), True)
+
+        # Testing number comparisons
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount:20')), True)
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount<50')), True)
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount<=20')), True)
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount>=40')), False)
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount>30')), False)
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~21')), True)
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~24')), False)
+        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~20.1')), True)
+
 
     def test_08_ParserIncomplete(self):
         "Testing bad search parser strings"

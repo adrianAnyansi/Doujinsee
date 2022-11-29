@@ -93,7 +93,7 @@ class IndexTagColor(object):
                 index_hash_num = IndexTagColor.hash(hash_str)/2**IndexTagColor.HASH_WIDTH
                 index_darker_offset = (((index_hash_num * 120) // 30)*30) + 50
                 tagColor = tagColor.darker(index_darker_offset)
-                logging.getLogger("IndexTagColor").info(f"For term:{hash_str}, calc is {tagColor.name()}")
+                # logging.getLogger("IndexTagColor").info(f"For term:{hash_str}, calc is {tagColor.name()}")
         elif flag:
             tagColor = IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX)
         else: # return default

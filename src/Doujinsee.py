@@ -174,6 +174,11 @@ class MainWindow(QMainWindow):
         
         self.centerTabWidget.tabBar().setMovable(True)
         self.centerTabWidget.tabBar().setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectPreviousTab)
+        self.tabDropDownBtn = QPushButton('v')
+        # self.tabDropDownBtn.setFixedWidth(20)
+        self.tabDropDownBtn.setStyleSheet("color:white; font-weight: bold; background: pink")
+        self.centerTabWidget.setCornerWidget(self.tabDropDownBtn)
+        # self.centerTabWidget.setUsesScrollButtons(False)
 
 
         # TODO: Should be a option or something else

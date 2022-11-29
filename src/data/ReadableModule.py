@@ -3,14 +3,16 @@
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from datetime import datetime
-from typing import Dict, Set, List, Tuple
+from typing import Dict, Set, List, Tuple, Any, Sequence
 import logging
 from pathlib import Path
 
 from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
-from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser, pageFnBreakSort
+from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser, \
+                        pageFnBreakSort, SearchExp
+import yaml
 
 
 class Readable(object):
@@ -65,7 +67,7 @@ class Readable(object):
             "Helper func to get property (hopefully by ref)"
             return getattr(self, stringName)
 
-        def __init__(self, title, artistList=[], groupList=[], tagList=[], characters=[], parodySet=[],
+        def __init__(self, title, artistList=[], groupList=[], tagList=[], characters=[], parodyList=[],
             language=ComicLanguageEnum.ENGLISH, createDate=None, jpnTitle="", **kwargs) -> None:
             """
             Create a detail object. Note that all indexTerms must be defined or empty iterables
@@ -81,7 +83,7 @@ class Readable(object):
             
             # Ignore these indexes for now
             self.characters:IndexSet = characters 
-            self.parodies:IndexSet = parodySet
+            self.parodies:IndexSet = parodyList
             self.translators:IndexSet = None
 
             self.language:ComicLanguageEnum = language
@@ -139,6 +141,13 @@ class Readable(object):
 
         return json_obj
 
+    @property
+    def searchExpValues(self):
+        "List of valid attributes that can be searched"
+
+        return ['id', 'isVolume', 'isComic', 'pageMapping', 'pageCount'
+                'rating']
+
     def mapToComicFileAndFileIdx(self, page_idx:int) -> Tuple[ComicFile, int]:
         """
         Return the right comicFile and page_idx based on the page & volume mapping
@@ -182,6 +191,37 @@ class Readable(object):
         for comicFile in self.comicFileList:
             comicFile.unloadAllPages()
         
+    SHORTHAND_PROPS = {
+        'a':'artists',
+        't':'title',
+        'tg':'tags',
+    }
+
+    def getPropValue(self, attrName:str) -> Any:
+        "Return propValue from this readable if attribute exists"
+
+        if attrName in Readable.SHORTHAND_PROPS:
+            attrName = Readable.SHORTHAND_PROPS[attrName]
+        
+        if hasattr(self, attrName):
+            propValue = getattr(self, attrName, None)
+        elif hasattr(self.details, attrName):
+            propValue = self.details.__dict__.get(attrName, None)
+            if isinstance(propValue, IndexSet):
+                propValue = propValue.strList
+            # propValue = getattr(self.details, attrName, None)
+
+        return propValue
+
+    def matchSearchExp(self, searchExp:SearchExp) -> bool:
+        "Compare a detail/property of a Readable to a SearchExp"
+
+        propValue = self.getPropValue(searchExp.prop)
+        if propValue == None:
+            return False
+        
+        return SearchExp.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value)
+
 
 
 # ========================== COMIC =====================================================
