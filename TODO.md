@@ -1,34 +1,56 @@
 # Active thoughts
 
-More thinking occurred. I'm going to use my original SSD for save location, I'm rarely going to be looking at prawn on another computer. Phone also not important. Flashdrive could be transfer but I have SATA drive speeds, dunno why I bought it.
+Main focus right now
+- Root DB initial slow read. Check if thats flashdrive related.
+- GIF support and resize review
+- 7za.exe support, perf and replace RAR
+- SearchExp, test and fix bugs.
+- Shelves, UI and signal support*
 
-Did some thinking on how to impelement stuff which I will add to Implement Notes.
+## Root DB slow
+Test if I can load Root/Images faster. Aim is 5s for 1000 comics; this might be flashdrive related
+I have no idea how this happened though. The logs show nothing, dunno how to recreate it either.
 
-Mostly gonna be doing SearchExp stuff today, that way I can start on Shelving and doing some organization stuff.
+# Searching Notes
+SearchExp is mostly done, need to add more tests
+  I'm surprised it works so well, removing the YAML parser made it fast
+  - Should have a search property for the len of sequences, but I need another operator for that.
+    Also the only use-case is checking if artists has 0,1,2 artists
+    Also I'd likely want a numerical comparison so something like *> ??
+    Finally, dunno if my parser respects "" well
+  - Doing [] == [] with strings is case-senstive, and again, set
+  
+  - Need better structure for chained SearchExp instead of List? Thinking a double-linked list imo, or something better.
+  - Need to format the Term.Operator and other terms 
+  - The formatting needs to react better to data-types, generic search and invalid searchExps.
+  - Need an interrupt maybe?
+  - Gotta fix/work with SuggestionWidget for testing the names and such
 
-## MVP
-So current MVP should be stuff for the database, so I can use my full database and start importing tags and etc, but know that my efforts wont be squashed by a new version.
+# MVP
+So current MVP notes
 
-I also would like to read every comic comfortably.
+Database should be solid, so I can start using tags and new updates won't invalidate the old schema.
+  - Most stuff seems done here. I don't think there will major changes to the schema
+  - IndexEditor is helpful for tag colour, but only useful with ComicPanel QPainter
+
+I also would like to read every comic comfortably, that means fixing most of the page order/read bugs.
+  - Page order seems very stable, but since mistakes can only be found with real data, hard to verify.
+  - Fix the deflate64 issue. Might take a while to replace the old zipfile methods and do testing on it.
+  - GIF support required*
+
+Save location is going to be my old original HDD. Flashdrive will be a transfer device as handling write/read is not its job over a USB-A connection
 
 ### MVP Thoughts
 - GIF Support
   - Need to rewrite the resize page logic for this
-  - not hard but not necessary
+  - necessary for certain comics I'd like
   - also needs page re-order as gifs tend to not be sorted properly
+  - Also needs speed control if possible
 
 - Forgot about the deflate64 bug.
   - Prob switch backend to 7za flat
   - Also do some performance testing for individual zip vs single file
 - Config: Unload images when pre-fetch is on. It costs too much memory (Im regularly at 3GB for opening like 10 comics) and you rarely go backwards.
-
-- Page Sorting
-  - Need good UI sort, draw this out
-  - Handle hiding pages and moving selection of pages in order (zooming)
-  - Load thumbnails for all images
-
-- Index Editor
-  - Makes it easy to correct misspelled stuff
 
 - Search Parser
   - For organization, I want to say things like:
@@ -42,14 +64,24 @@ I also would like to read every comic comfortably.
   - When a readable is added, evaluate it by the shelving
   - When a readable is edited, remove it from its shelves and re-evaluate (I need ordered set*) as if it was a new readable*
 
-- Scripting
-  - For DB organization, I want to run check programs
 
+## Optional
+- Index Editor
+  - Makes it easy to correct misspelled stuff
+  - Need 2 for schema:
+    - Info: short description of the index. Mostly for tags
+    - Alias: Other names that count as this index. Still considering how this will work in general
+    - Color: If not default colour, what color is this tag
 
+- Page Sorting 
+  - Need good UI sort, draw this out
+  - Handle hiding pages and moving selection of pages in order (zooming)
+  - Load thumbnails for all images
+  - Changing cover image should be done here as well
 
-## optional
 - Library Sorting
   - Since I have direct layout access, sorting is kinda easy. just need icons for it.
+  - And a place to place the widget. Thinking it might be the 
 
 - DetailPane
   - styling
@@ -57,6 +89,7 @@ I also would like to read every comic comfortably.
 
 - ctrl+up/down switches between DetailPane fields for easier moving
   - Convience function
+  - If there's no suggest widget, emit a next signal?
 
 - Momentum scroll
   - Makes it look nice
@@ -66,11 +99,25 @@ I also would like to read every comic comfortably.
 
 - Torrent parsing
   - Now that the database is stable, loading torrents into it is pretty beneficial.
-  - Still haven't figured where to put the main database imo. Should put my HHD back into my laptop lol
+  - Now I'm better at programming, easy to parse the string and pick out stuff I want without huge regex parsing
+  - Do need the comicPanel view first though
 
 - Maybe a ComicFile Viewer to create new Comics from, though I can do that manually
 - Set some comics as hidden
+  - Allow deletion of comics + comicfile so they can be re-imported
+  - Monitor the actual folders so I can track changes
 - Options Tab to change stuff during usage
+
+- Scripting
+  I need to sketch this UI. Also the how to handle stuff that's not on the main thread?
+  - For DB organization, I want to run check programs. 
+  - Need a sort of Interface that reports the status of threads
+    - This will enhance feedback of the script. Will also help understanding startup
+    - This requires a high-level object to contain, order & schedule all threads. As there needs to be a single constant reference for this.
+    - Currently thinking it like this:
+      - Number of steps with names & percentage.
+      - A signal that updates the UI with the progress of a thread/step
+      - completetion signal
 
 ## Working bugs
 
@@ -91,6 +138,10 @@ I also would like to read every comic comfortably.
 
 - When pasting text into the index, it crashes
   - I haven't been able to reproduce this, might be 0-index related?
+
+- If the program is closed while AUTO_IMPORT Comics are being generated, this will cause the CF > Comics, and those CF files are never re-imported.
+
+# OTHER
 
 - Tag Color is now a simple string hash thats consistent
   - Sometimes suggestWidget color isnt accurate, dunno why
@@ -192,16 +243,6 @@ Gotta draw logo and some animations cause Im a little bored.
   - tab titles have x for closing, and x get hidden during run-off
   - Fix borders to make stuff flush with content
 
-## Comic Panel
-ComicPanel should have 3 modes
-1) the regular full panel mode
-  - Added coloured tags using QPainter, brings up tooltip with tag list
-    - I need to leave tags until I have IndexList + colors set so I can see them lol
-  - Im still iffy about the rating so lets ignore that
-
-2) Mini mode where a bit of the page is shown
-
-3) List mode where its a table basically showing all stats in a table
 
 ## Library
 Shelving will be nice, but searchExp needs to be expanded quite a bit.

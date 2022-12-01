@@ -1,6 +1,7 @@
 import unittest, re, yaml
 from dds_utils import *
 from ui.UIModules import *
+from data.ComicFileSystem import *
 from data.DatabaseModules import *
 from util.FuzzyMatchModule import *
 from random import randint, random, shuffle
@@ -10,6 +11,11 @@ ascii_chars = [chr(i) for i in range(65,94)]
 
 
 unittestLogger = logging.getLogger(__name__)
+
+
+def shuffleReturn(seq) -> List:
+    shuffle(seq)
+    return seq
 
 class UtilsMethodTest(unittest.TestCase):
     """
@@ -120,7 +126,7 @@ class UtilsMethodTest(unittest.TestCase):
     def test_06_fileParser(self):
         "Test file parsing stuff"
 
-        from dds_utils import parseDoujinshiFileName
+        # from dds_utils import parseDoujinshiFileName
         # test_dir = 'example_comics/'
 
         filename =  '(C69) [Takemure Sesshu (Chotto Dake Aru Yo.)] POSTGIRL San Wa Furumukanai  [English]'
@@ -164,7 +170,8 @@ class UtilsMethodTest(unittest.TestCase):
     def test_07_searchParser(self):
         "Test search parser"
 
-        # from dds_utils import parseSearchString
+        
+        parseSearchString = SearchExp.parseSearchString
         test_dict = {
             "obj" : 'lol',
             "prop" : 'maker',
@@ -213,6 +220,7 @@ class UtilsMethodTest(unittest.TestCase):
     def test_07_1_searchExpMatcher(self):
         "Compare Readables to search expression"
 
+        parseSearchString = SearchExp.parseSearchString
         searchString = 'comic.artists = []'
 
         searchExpList, typeHint = parseSearchString(searchString)
@@ -239,7 +247,7 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(readable.matchSearchExp(searchExp1), True)
         
         searchExp1.prop = 'artists'
-        searchExp1.compareOp = 'v'
+        searchExp1.compareOp = SearchExp.Term.Operator.Has
         searchExp1.value = 'talent artist 1'
         self.assertEqual(readable.matchSearchExp(searchExp1), True)
 
@@ -251,7 +259,7 @@ class UtilsMethodTest(unittest.TestCase):
         searchExp1.value = 'talent artist 1'
         self.assertEqual(readable.matchSearchExp(searchExp1), False)
 
-        searchExp1.compareOp = 'v'
+        searchExp1.compareOp = SearchExp.Term.Operator.Has
         searchExp1.value = 'bad artist'
         self.assertEqual(readable.matchSearchExp(searchExp1), False)
 
@@ -263,7 +271,6 @@ class UtilsMethodTest(unittest.TestCase):
         searchExp1.value = 'blah'
         self.assertEqual(readable.matchSearchExp(searchExp1), False)
 
-        # Test string comparisons
         self.assertEqual(readable.matchSearchExp(SearchExp('t:m')), False)
         self.assertEqual(readable.matchSearchExp(SearchExp('t:Test Title')), True)
 
@@ -277,9 +284,21 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~24')), False)
         self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~20.1')), True)
 
+    @unittest.skip("You guessed it, more performance")
+    def test_07_2_ParserPerformance(self):
+        "Testing performance of searchExp"
+
+        searchExp:SearchExp = SearchExp('t:hello')
+        propValue = 'hello'
+        
+        for i in range(100_000):
+            SearchExp.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value, skipYAMLParse=True)
+
 
     def test_08_ParserIncomplete(self):
         "Testing bad search parser strings"
+
+        parseSearchString = SearchExp.parseSearchString
 
         # Testing all the edge cases in the manual
         list_comp = list(SearchExp.Term.Operator.COMPARISON)
@@ -337,6 +356,8 @@ class UtilsMethodTest(unittest.TestCase):
     def test_09_typeHintTesting(self):
         "Validating type hint stuff"
 
+        parseSearchString = SearchExp.parseSearchString
+
         list_comp = list(SearchExp.Term.Operator.COMPARISON)
         list_log = list(SearchExp.Term.Operator.LOGICAL)
 
@@ -391,7 +412,7 @@ class UtilsMethodTest(unittest.TestCase):
         DB_Manager.clearDatabase()
 
         for comicpath in path.iterdir():
-            cf = GetComicObject(comicpath)
+            cf = ComicFile.Create(comicpath)
             if not DB_Manager.isComicFileValid(cf, logging.getLogger('_'), filepath=comicpath):
                 continue
             DB_Manager.addComicFile(cf)
@@ -676,15 +697,35 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertTrue(page_3 > page_22)
         self.assertTrue(pageNameParser(page_3) < pageNameParser(page_22))
 
+        testNumList = [page_22, page_3, '04.jpg', '001.jpg', '68.png']
+        sortedTestList = ['001.jpg', page_3, '04.jpg', page_22, '68.png']
+
+        for i in range(1):
+            caseList = pageFnBreakSort(shuffleReturn(testNumList), pageFnOnly=True)
+            caseListB = pageSuffixSort(shuffleReturn(testNumList), retPageFn=True)
+            self.assertEqual(caseList, sortedTestList)
+            self.assertEqual(caseListB, sortedTestList)
+
+        # case-sensitive check
+        page_z = 'Z.jpg'
+        page_a = 'a.jpg'
+        self.assertTrue(page_a > page_z)
+        self.assertTrue(pageNameParser(page_a) < pageNameParser(page_z))
+
+        testLtList = [page_a, 'xc.jpg', 'ja.png', 'Weiu.jpg', page_z, 'Asd.png', 'fd.jpg']
+        sortedTestLtList = [page_a, 'Asd.png', 'fd.jpg', 'ja.png', 'Weiu.jpg', 'xc.jpg', page_z]
+
+        for i in range(1):
+            caseList = pageFnBreakSort(shuffleReturn(testLtList), pageFnOnly=True)
+            caseListB = pageSuffixSort(shuffleReturn(testLtList), retPageFn=True)
+            self.assertEqual(caseList, sortedTestLtList)
+            self.assertEqual(caseListB, sortedTestLtList)
+
 
     @unittest.skip("More performance testing")
     def test_15_1_RoundUpFunctions(self):
         "More Natural Sort"
         # Begin testing parserRoundUp
-        
-        def shuffleReturn(seq) -> List:
-            shuffle(seq)
-            return seq
 
         manualTestPageList = [f'{num}.png' for num in range(25)]
         manualTestPageList += [f'a_{num}.png' for num in range(16)]
@@ -713,7 +754,7 @@ class UtilsMethodTest(unittest.TestCase):
                     "deception{0}.disgrace.{num}.{0}.test",
                     pageList]
 
-        numCases = 10000
+        numCases = 10_000
         numPages = 30
         
         # suffixTest = pageSuffixSort(['yager_83.png', '0yager_11.png', 'f0yager_7.png', 'f0yager_23.png', 'yager_29.png'])
@@ -776,7 +817,24 @@ class UtilsMethodTest(unittest.TestCase):
             # nt = pageSuffixSort(shuffleReturn(core))
 
             # self.assertSequenceEqual(nt,  t2R)
+
+
+    def test_16_ComicFileTesting(self):
+        "Test comicFile testing by building some from test directory"
+
+        folderPath = Path(r"C:\Users\Tobe\Videos\Doujinsee\test\Beyond Rubies")
+        cf = ComicFolderFile(folderPath, 0)
         
+        self.assertEqual(cf.getByteSize(), 23732826)
+        self.assertEqual(cf.filepath, folderPath)
+        self.assertEqual(len(cf.directoryList), 38)
+
+        zipPath = Path(r"C:\Users\Tobe\Videos\Doujinsee\test\[InCase] The Invitation (Ongoing - Chapter 2).zip")
+        cfz = ComicZipFile(zipPath, 0)
+
+        self.assertEqual(cfz.getByteSize(), 93403732)
+        self.assertEqual(cfz.filepath, zipPath)
+        self.assertEqual(len(cfz.directoryList), 63)
 
 
 class FakeComicFile(ComicFile):
@@ -797,6 +855,9 @@ class FakeComicFile(ComicFile):
         qimg = QImage(10, 10, QImage.Format.Format_RGB32)
         # Make some hash from page_name to img for checking
         return qimg
+
+    def calcByteSize(self) -> int:
+        return 20
 
 if __name__ == '__main__':
     unittest.main(module="testSuite")

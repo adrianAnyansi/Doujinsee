@@ -10,18 +10,16 @@ import logging, time
 from pathlib import Path
 from random import randint
 from PyQt6.QtWidgets import QLabel
-import yaml
-from datetime import datetime, timedelta
-from util.FuzzyMatchModule import FuzzyMatch
-from data.IndexModule import IndexTerm
+from PyQt6.QtCore import QMetaObject
+from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
-            
+
 
 class GLOBAL_REF_OBJECT(object):
 
-    ISW_WIDGET = None
-    widgetConn = None
+    ISW_WIDGET = None # TODO: Circular dependancy, might move this or ISW somewhere else
+    widgetConn:QMetaObject.Connection = None
     widgetLock:Lock = None
     status1:QLabel = None
     status2:QLabel = None
@@ -229,398 +227,43 @@ def skipSpaces(string:str, start_pointer:int):
     while start_pointer < last_idx and string[start_pointer] == SPACE:
         start_pointer += 1
     return start_pointer
-        
-
-class SearchExp(object):
-    """
-    Object to contain a search expression. Does not have to be complete/valid.
-    Search Term is an enum of keywords/values
-    """
-
-    # Illegal WIN filename chars, < > : " / \ | ? *
-
-    class Term(object):
-        "Enum like class"
-
-        def __init__(self, term:str, leftExp=None):
-            self.term:str = term 
-            self.leftExp:SearchExp = leftExp
-            self.rightExp:SearchExp = None
-
-        @property
-        def valid(self):
-            return self.leftExp and self.leftExp.valid and self.rightExp and self.rightExp.valid
-
-        class SearchObject(object):
-            "Case-insentive enum for "
-            Comic = 'comic'
-            Volume = 'volume'
-            Shelf = 'shelf'
-
-        class Operator(object):
-            "Operators to compare values"
-
-            # General comparisons
-            Equals = '='
-            EqualsShortcut = ':'
-            Approx = '~' # NOTE: I shortened these so its redundant now
-            NotEquals = '!='
-
-            # Numeric comparisons
-            GreaterThan = '>'
-            GreaterEquals = '>='
-            LessThan = '<'
-            LessEquals = '<='
-            
-            # Sequence 
-            Has = 'v'
-            NotHas = '^'
-            
-            # SearchExp comparisons
-            And = '&'
-            Or = '|'
-            
-            # Shortcut* stuff
-            # ApproxShortcut = '~'
-            
-            # All comparisons
-            COMPARISON = set([Equals, EqualsShortcut, Approx, GreaterEquals, GreaterThan, LessEquals, LessThan, Has, NotHas])
-            LOGICAL = set([And, Or])
-            
-            # Subsets 
-            SEQUENCE_COMPARISON = set([Has, NotHas])
-            EQUAL_ALL = set([Equals, EqualsShortcut])
-            GENERAL_COMPARISON = set([Equals, EqualsShortcut, Approx, NotEquals])
-            NUMERIC_COMPARISON = set([GreaterEquals, GreaterThan, LessEquals, LessThan])
-
-            # All the possible operators
-            ALL = set.union(COMPARISON, LOGICAL)
-
-    
-        DoubleQuote = '"'
-        Period = '.'
-        Space = ' '
-    
-    def __init__(self, search_str:str=None) -> None:
-        """
-        Init props
-        Needs to permit for an empty object creation
-        """
-
-        self.obj:str = None         # str of comic/volume/etc
-        self.prop:str = None        # Needs to be string for getattr
-        self.compareOp:str = None   # Could be 
-        self.value:str = None       # String representation of Python object
-
-        if search_str:
-            searchExps, typeHint = parseSearchString(search_str)
-            self.obj = searchExps[0].obj
-            self.prop = searchExps[0].prop
-            self.compareOp = searchExps[0].compareOp
-            self.value = searchExps[0].value
-
-    @property
-    def valid(self):
-        return bool(self.prop) and bool(self.compareOp) and bool(self.value)
-
-    # Class object    
-    attrStrings = ['obj', 'prop', 'compareOp', 'value']
-
-    @property
-    def attrOrder(self):
-        return [self.obj, self.prop, self.compareOp, self.value]
-
-    def __repr__(self) -> str:
-        if self.obj:
-            fullProp = f"{self.obj}.{self.prop}"
-        else:
-            fullProp = f".{self.prop}"
-        return f"{fullProp} {self.compareOp} {self.value}"
-
-    NUMERIC_TYPES = [datetime, float, int]
-    NUMERIC_APPROX = 0.1
-    NUMERIC_APPROX_LOW = 1-NUMERIC_APPROX
-    NUMERIC_APPROX_HIGH = 1+NUMERIC_APPROX
-
-    DT_APPROX = timedelta(weeks=1)
-
-    EMPTY_ITERABLE = "EMPTY_ITERABLE"
-
-    def DetermineVariableType(compValue:Any) -> Type:
-        "Helper function to find a type from arbitary compValue"
-
-        isSeq = isinstance(compValue, Sequence)
-        if isSeq:
-            if len(compValue) == 0:
-                return SearchExp.EMPTY_ITERABLE
-            else:
-                return type(compValue[0])
-        else:
-            return type(compValue)
-
-    def IsNonStrIterable(value:Any) -> Type:
-        return not isinstance(value, str) and isinstance(value, Iterable)
-
-
-    def EvalSearchExp(compValue:Any, searchCompOp:"SearchExp.Term.Operator", searchValue:str) -> bool:
-        "Compare values using valid operators"
-
-        compIsList:bool = SearchExp.IsNonStrIterable(compValue)
-        compType:Type = SearchExp.DetermineVariableType(compValue)
-
-        if searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
-            if compType == SearchExp.EMPTY_ITERABLE: # Cannot match numeric op, return false
-                return False
-            elif compType not in SearchExp.NUMERIC_TYPES:
-                raise ValueError(f"For type {compType}, a numeric comparison {searchCompOp} cannot be used.")
-
-        evalValue:Any = yaml.load(searchValue, yaml.SafeLoader)
-        evalIsList:bool = SearchExp.IsNonStrIterable(evalValue)
-        evalType:Type = SearchExp.DetermineVariableType(evalValue)
-
-        if searchCompOp in SearchExp.Term.Operator.SEQUENCE_COMPARISON and \
-            (not compIsList and not evalIsList):
-            raise ValueError(f"For the comparison {searchCompOp}, the either {evalValue} or {compValue} is not a sequence.")
-
-        if SearchExp.EMPTY_ITERABLE not in [evalType, compType] and \
-            evalType != compType and \
-            (compType not in [int, float] or evalType not in [int, float]):
-            return False
-
-        # NOTE: Types are the same, comparison operator is valid
-        # Depending on sequences, convert some operators to work better
-
-        if not compIsList and not evalIsList: # Both non-sequence
-            return SearchExp.CompareValue(searchCompOp, compValue, evalValue)
-
-        elif compIsList and not evalIsList:
-            if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.Has, compValue, evalValue)
-            elif searchCompOp == SearchExp.Term.Operator.NotEquals:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.NotHas, compValue, evalValue)
-            
-            elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
-                return SearchExp.SeqCompareValue(compValue, evalValue, searchCompOp)
-                
-            elif searchCompOp == SearchExp.Term.Operator.Has:
-                return SearchExp.SeqCompareValue(compValue, evalValue)
-            elif searchCompOp == SearchExp.Term.Operator.NotHas:
-                return not SearchExp.SeqCompareValue(compValue, evalValue)
-
-            raise NotImplemented("This operation is not handled by the eval")
-            
-        
-        elif evalIsList and not compIsList:
-            # Swap check of equals all
-            if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.Has, evalValue, compValue)
-            if searchCompOp in SearchExp.Term.Operator.NotEquals:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.Has, evalValue, compValue)
-
-            elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
-                raise ValueError(f"Cannot use numeric op {searchCompOp} on Type op Sequence")
-        
-        elif evalIsList and compIsList:
-            if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL or \
-                searchCompOp in SearchExp.Term.Operator.NotEquals:
-                return SearchExp.CompareValue(searchCompOp, evalValue, compValue)
-            else:
-                raise ValueError(f"Cannot make a comparison check for 2 sequences of the operator {searchCompOp}")
-
-    def SeqCompareValue(leftSeq:Any, rightVal:Any, compOp:Term.Operator=Term.Operator.Equals) -> bool:
-        "Check through sequence and determine if rightVal is within sequence"
-
-        for leftVal in leftSeq:
-            if SearchExp.CompareValue(compOp, leftVal, rightVal):
-                return True
-        return False
-
-    def CompareValue(searchCompOp:"SearchExp.Term.Operator", leftVal:Any, rightVal:Any) -> bool:
-        """Compare 2 values using an operator. 
-        Assumptions is values are type-checked and operating well
-        """
-
-
-        rightIsList:bool = isinstance(rightVal, list)
-        
-
-        if isinstance(leftVal, str):
-            leftVal = leftVal.lower()
-        
-        if isinstance(rightVal, str):
-            rightVal = rightVal.lower()
-
-        
-        if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
-            return leftVal == rightVal
-        elif searchCompOp == SearchExp.Term.Operator.NotEquals:
-            return leftVal != rightVal
-        
-        elif searchCompOp == SearchExp.Term.Operator.Approx:
-            if isinstance(leftVal, str):
-                fuzzyResult:FuzzyMatch.FuzzyResult = FuzzyMatch.fuzzyMatchWordSet(rightVal, leftVal)
-                return fuzzyResult.score > 100 # This needs to be tested*
-            elif type(leftVal) in [int, float]:
-                return leftVal > rightVal*SearchExp.NUMERIC_APPROX_LOW \
-                        and leftVal < rightVal*SearchExp.NUMERIC_APPROX_HIGH
-
-            elif type(leftVal) is datetime:
-                return leftVal > (rightVal-SearchExp.DT_APPROX) \
-                        and leftVal < (rightVal+SearchExp.DT_APPROX)
-            
-        elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
-            parseString:str = f"{leftVal} {searchCompOp} {rightVal}"
-            return eval(parseString, None) # NOTE: has no access to global variables
-
-        elif searchCompOp == SearchExp.Term.Operator.Has:
-            return rightVal in leftVal
-        elif searchCompOp == SearchExp.Term.Operator.NotHas:
-            return rightVal not in leftVal        
-
-
-# See implementation notes for full details
-
-def parseSearchString(search_string:str) -> Tuple[Tuple[SearchExp], List[List[Union[int,int]]]]:
-    """
-    Search String parser, returns a Tuple of SearchExpressions
-    Also returns a type-hint so the string can be styled
-    """
-    # Oh look, another parser
-    # TODO: Brackets, Double Quotes, edge cases are not supported
-    # Search string returns best match and will ignore failures
-
-    if len(search_string) == 0:
-        return [], []
-
-    class ReadMode(Enum):
-        # Unknown = 1
-        Comparison = 2
-        Prop = 3
-        Value = 4
-        Logical = 5
-        Pre_Prop = 6
-        Pre_Value = 7
-    
-    readMode = ReadMode.Pre_Prop # start looking for a prop
-    EOL = '\v' #vertical tab is EOL
-    search_string += EOL
-
-    track_pt = 0 # Start of word pointer
-    lt_pt = skipSpaces(search_string, 0) # End word pointer; Skip leading spaces
-    deferLetterMovement = False # switch to new readMode without advancing lt pointer
-
-    string_len = len(search_string)
-    spaceOffset = 0 # keep track of trailing spaces
-
-    retVal:List[SearchExp] = [] # NOTE: SearchExp include Op
-    typeHint:List[Tuple[int,int]] = [] # NOTE: Only parsed values
-
-    def changeMode(rm:ReadMode):
-        nonlocal readMode, deferLetterMovement, spaceOffset, track_pt, lt_pt
-        readMode = rm
-        deferLetterMovement = True
-        # spaceOffset = 0
-        track_pt = lt_pt
-
-    while (lt_pt < string_len):
-        s_lt = search_string[lt_pt] if lt_pt < string_len else EOL
-        # NOTE: Python treats 0 as falsy
-        # lastLetterBuffer = 1 if lt_pt == (string_len-1) else 0
-        
-        str_end = lt_pt  - spaceOffset
-        op_end = lt_pt
-        # op= lt_pt or lt_pt+buffer (lt is always excluded)
-        # non-char= lt_pt-space or lt_pt-space+buffer
-
-        if readMode in [ReadMode.Pre_Prop, ReadMode.Pre_Value]: # Looking for prop or value
-            
-            if s_lt in SearchExp.Term.Operator.COMPARISON:
-                if len(retVal) > 1 and isinstance(retVal[-2], SearchExp.Term):
-                    retVal[-2].rightExp = retVal[-1]
-                retVal.append(SearchExp())
-                changeMode(ReadMode.Comparison)
-            
-            elif s_lt in SearchExp.Term.Operator.LOGICAL:
-                changeMode(ReadMode.Logical)
-
-            elif s_lt != SearchExp.Term.Space: # word found
-                nextStringReadMode = ReadMode.Prop if readMode == ReadMode.Pre_Prop else ReadMode.Value
-                if readMode == ReadMode.Pre_Prop:
-                    if len(retVal) > 1 and isinstance(retVal[-2], SearchExp.Term):
-                        retVal[-2].rightExp = retVal[-1]
-                    retVal.append(SearchExp())
-                changeMode(nextStringReadMode)
-
-
-        elif readMode == ReadMode.Prop: # Object+Property
-            if s_lt == SearchExp.Term.Period: # Get obj
-                # TODO: Use searchObj enum
-                if lt_pt-track_pt > 0: # only add if object str > 0
-                    retVal[-1].obj = search_string[track_pt:str_end] # exclude period
-                    typeHint.append([track_pt, str_end])
-                track_pt = skipSpaces(search_string, lt_pt+1) # no defer flag and skip period char
-
-            elif s_lt==EOL or s_lt in SearchExp.Term.Operator.COMPARISON:
-                retVal[-1].prop = search_string[track_pt:str_end]
-                typeHint.append([track_pt, str_end])
-                changeMode(ReadMode.Comparison)
-        
-        elif readMode == ReadMode.Comparison: # Comparison operator
-            if s_lt==EOL or s_lt not in SearchExp.Term.Operator.COMPARISON:
-                searchComp = search_string[track_pt:op_end] # TODO: Use Enum or class?
-                retVal[-1].compareOp = searchComp
-                typeHint.append([track_pt, op_end])
-                lt_pt = skipSpaces(search_string, lt_pt)
-                changeMode(ReadMode.Pre_Value)
-
-        elif readMode == ReadMode.Value: # Value 
-            if s_lt==EOL or s_lt in SearchExp.Term.Operator.LOGICAL:
-                retVal[-1].value = search_string[track_pt:str_end]
-                typeHint.append([track_pt, str_end])
-                changeMode(ReadMode.Logical)
-
-        elif readMode == ReadMode.Logical: # Logical operator
-            if s_lt==EOL or s_lt not in SearchExp.Term.Operator.LOGICAL:
-                searchOp = search_string[track_pt:op_end]
-                
-                leftVal = retVal[-1] if len(retVal) > 0 and isinstance(retVal[-1], SearchExp) else None
-                retVal.append(SearchExp.Term(searchOp, leftVal))
-                typeHint.append([track_pt, op_end])
-
-                lt_pt = skipSpaces(search_string, lt_pt)
-                changeMode(ReadMode.Pre_Prop)
-
-        if s_lt == SearchExp.Term.Space:
-            spaceOffset += 1
-        else:
-            spaceOffset = 0
-
-        if s_lt==EOL:
-            break # defer logic will cause infinite loop otherwise
-                
-        if deferLetterMovement:
-            deferLetterMovement = False
-        else:
-            lt_pt += 1 # Advance
-
-    return retVal, typeHint
-
-
 
 
             
+class PerfTimer(object):
+    "Keeps track of perf timer for debugging functions"
 
+    def __init__(self, name:str=""):
+        self.name = name
+        self.time = time.perf_counter()
+
+    def read(self):
+        return (time.perf_counter() - self.time) * 1000
+
+    def readStr(self):
+        return f'{self.name}:{self.read():.3f}ms'
+
+    def addMsg(self, msg:str):
+        return f'{msg} {self.readStr()}'
+
+    @contextmanager
+    def timeCode(*args, **kwds):
+        p_timer:PerfTimer = PerfTimer(kwds.get('name', ''))
+        yield
+        return p_timer
 
 class AppTiming(object):
+    
     def __init__(self):
         "Do nothing"
         self.timers = {}
 
-    def startWatch(self, watchName):
+    def startWatch(self, watchName) -> str:
         "Save value of stopwatch at this time"
         if self.timers.get(watchName):
             raise KeyError(f"Watch {watchName} is already used")
         self.timers[watchName] = time.perf_counter()
+        return watchName
 
     def readWatch(self, watchName):
         "Read value of stopwatch to current time"
@@ -851,7 +494,7 @@ def getDataFile(filename, extra_path='ext_lib'):
 
 def pageNameParser(page_filename:str, keepExt=False, leadZeroBias=False) -> List[Any]:
     """
-    Assumptions: format is name.img_fmt and all parts exist.
+    Assumptions: format is name.ext and all parts exist.
     Returns a tuple with strs/ints
     Note keepExt has no performance benefit as backwards iteration is used by default
     """
@@ -859,10 +502,10 @@ def pageNameParser(page_filename:str, keepExt=False, leadZeroBias=False) -> List
     if not page_filename:
         return page_filename
 
-    pageDigitList:List[List[str]] = []
+    pageFnStrList:List[Any] = []
     digitMode:bool = None
     lastPeriodLoc:int = -1
-    leadingZeros:int = 0
+    leadingZeros:int = 0 # TODO: zero bias
     lastFlipIdx:int = 0
 
     for lt_idx in range(len(page_filename)):
@@ -874,7 +517,7 @@ def pageNameParser(page_filename:str, keepExt=False, leadZeroBias=False) -> List
         if digitMode == None or (digitMode and not LTIsDigit) or (digitMode==False and LTIsDigit):
             if digitMode != None:
                 substr = page_filename[lastFlipIdx:lt_idx]
-                pageDigitList.append(int(substr) if digitMode else substr)
+                pageFnStrList.append(int(substr) if digitMode else substr.lower())
                 lastFlipIdx = lt_idx
             digitMode = LTIsDigit
 
@@ -884,9 +527,9 @@ def pageNameParser(page_filename:str, keepExt=False, leadZeroBias=False) -> List
         finalIdx = lastPeriodLoc
     if lastFlipIdx != finalIdx: # Only possible when period is used
         substr = page_filename[lastFlipIdx:finalIdx]
-        pageDigitList.append(int(substr) if digitMode else substr)
+        pageFnStrList.append(int(substr) if digitMode else substr.lower())
 
-    return pageDigitList
+    return pageFnStrList
 
 def getDigitList(page_filename:str) -> Tuple[List[int], bool]:
     """
@@ -917,7 +560,8 @@ def getDigitList(page_filename:str) -> Tuple[List[int], bool]:
     return flipList, digitMode
 
 # NOTE: Fastnumbers could speed up number conversion
-# NOTE: Str update is irrelevant, list v. string comparison is similar and I need to transverse ths strings for parsing
+# NOTE: DEPRECATED 
+# Str update is irrelevant, list v. string comparison is similar and I need to transverse ths strings for parsing
 def pageParserStrUpdate(pageFilenames:List[str]) -> List[str]:
     """
     Given a list of page file_names, using the flipList update incorrect filenames
@@ -1015,6 +659,7 @@ def pageSuffixSort(pageFilenames:List[str], retPageFn=False) -> List[int]:
     pausedExecution:Dict[str, int] = {}
 
     def getDecentSuffix(pageFn:str):
+        "Tries to find a suffix that matches* the actual suffix"
         cand_suffixSet = [suffix for suffix in suffix_dict]
         
         cacheDigitEdge = {}
@@ -1085,6 +730,7 @@ def pageSuffixSort(pageFilenames:List[str], retPageFn=False) -> List[int]:
             lt:str = pageFilename[lt_idx]
             lt_is_digit = IS_DIGIT(lt)
             if lt_is_digit and checkZeros:
+                # TODO: Add zero bias function numbers
                 pass
                 # if lt == '0':
                 #     leadingZeros += 1
@@ -1093,7 +739,7 @@ def pageSuffixSort(pageFilenames:List[str], retPageFn=False) -> List[int]:
 
             if digitMode == None or (digitMode and not lt_is_digit) or (digitMode==False and lt_is_digit):
                 if digitMode: # exiting digit mode, add suffix
-                    suffix:str = pageFilename[0:digit_st_idx]
+                    suffix:str = pageFilename[0:digit_st_idx].lower()
                     pg_num:int = int(pageFilename[digit_st_idx:lt_idx])
                     pg_num += calcLeadZeroBias(leadingZeros, pg_num)
 
@@ -1106,11 +752,10 @@ def pageSuffixSort(pageFilenames:List[str], retPageFn=False) -> List[int]:
                 digitMode = lt_is_digit
             lt_idx += 1
         # TODO: assert this is never False
-        addSuffixPage(suffix=pageFilename, pg_num=-1, pageFn=pageFilename) 
+        addSuffixPage(suffix=pageFilename.lower(), pg_num=-1, pageFn=pageFilename) 
 
     for pageFn in pageFilenames:
-        # Attempt to determine a good start
-        suffix = getDecentSuffix(pageFn)
+        suffix:str = getDecentSuffix(pageFn) # Attempt to find a suffix match to start
         if suffix:
             parsePageFN(pageFn, len(suffix)-1, currDigitMode=False)
         else:

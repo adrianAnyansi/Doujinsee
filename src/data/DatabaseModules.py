@@ -9,7 +9,7 @@ from typing import Any, List, Tuple, Set, Dict, Iterable, Callable
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import pyqtSignal, QObject
 
-from data.ComicFileSystem import ComicFile, GetComicObject
+from data.ComicFileSystem import ComicFile
 from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz
 from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 from data.ReadableModule import Readable, Comic
@@ -168,7 +168,7 @@ class DB_Manager(object):
         Returns a dict verifying if file was found & doc was loaded
         """
         if not db_save_filename:
-            db_save_filename = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
+            db_save_filename:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
 
         logger = logging.getLogger('DBManager:RootDBLoad')
             
@@ -182,10 +182,11 @@ class DB_Manager(object):
                 json_text = root_db_file.read()
                 json_obj = json.loads(json_text)
 
+                logger.info(f"Reading Root Database at {db_save_filename}")
                 # Load ComicFiles
                 for cf_json in json_obj[AppSettings.COMIC_FILE_INT_DB]:
                     if DB_Manager.stopThread:
-                        logger.warn("Stop rootLoad thread early")
+                        logger.warn("Stopping rootLoad thread early")
                         return
                     try:
                         cf = ComicFile.BuildComicFile(cf_json)
@@ -193,6 +194,7 @@ class DB_Manager(object):
                     except Exception as e:
                         logger.warning(f"Failed to load ComicFile {cf_json} exception: {format_exc(e)}")
                 
+                logger.info(f"Pulled {len(DB_Manager.comicFileSet)} comicFiles from Root DB")
                 # Load Readables
                 for c_json in json_obj[AppSettings.READABLE_INT_DB]:
                     if DB_Manager.stopThread:
@@ -209,6 +211,7 @@ class DB_Manager(object):
                         logger.warning(f"Failed to load Comic {c_json} exception: {format_exc(e)}")
 
                 # FIXME: Implement everything else
+                logger.info(f"Built {len(DB_Manager.comicObjList)} readables from Root DB")
 
                 loadedDB['load'] = True
                 DB_Manager.comic_seed = highestComicId+1
@@ -223,7 +226,7 @@ class DB_Manager(object):
         """
         Write database to file. 
         Create a valid JSON UTF8 string and write to file.
-        NOTE: Write cannot be stopped.
+        NOTE: Write cannot be interrupted.
         """
         logger = logging.getLogger('DBManager:RootDBWrite')
         if not db_save_filename:
@@ -316,7 +319,7 @@ class DB_Manager(object):
                 indexRef.setdefault(ind_index, set()).add(comic) # add to index ref
         
         # NOTE: Resolve duplicate titles
-        DB_Manager.updateReadableTitle(comic, None, c_details.title)
+        DB_Manager.updateReadableTitle(comic, None, c_details.title) # Add to title index
 
     def removeComicFromIndex(comic:"Comic"):
         """
@@ -477,12 +480,9 @@ class DB_Manager(object):
                 logger.warn(f"Stop ingestDir {str(dir_path)}thread early")
                 return
             try:
-                comicFile:ComicFile = GetComicObject(comicFilePath)
+                comicFile:ComicFile = ComicFile.Create(comicFilePath)
                 if not DB_Manager.isComicFileValid(comicFile, logger, filepath=comicFilePath):
                     continue
-                # if not comicFile or comicFile.pageCount == 0:
-                #     logger.debug(f"File {comicFilePath} was unparsable or no valid pages")
-                #     continue
                 if comicFile in ignoreCFSet:
                     logger.debug(f"File is in ignore set {comicFilePath}")
                     continue
@@ -507,10 +507,7 @@ class DB_Manager(object):
                 comic_details = parseDoujinshiFileName(comicFile.filename, comicFile.filepath)
                 comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
                 DB_Manager.addComic(comic)
-                # comic.generateCoverThumbnail() # Generate thumbnail on creation
-                # delete cover image after use if thumbnail gen is here
-                # fuzz(2)
-                comicList.append(comic)    
+                comicList.append(comic)
             except Exception as e:
                 logger.warning(f"Could not ingest Comic/Readable {str(comicFilePath)} exception: {format_exc(e)}")
 

@@ -3,7 +3,7 @@
 from PyQt6.QtCore import *
 from PyQt6.QtWidgets import QLayout, QWidget, QLayoutItem, QStyle, QSizePolicy
 from PyQt6.QtGui import *
-from typing import Dict, Tuple, Set, List
+from typing import Dict, Tuple, Set, List, Callable
 import logging
 from random import shuffle
 
@@ -134,7 +134,8 @@ class FlowLayout(QLayout):
         for item in self.itemList:
             wid:QWidget = item.widget()
             if not wid.isEnabled():
-                wid.setGeometry(0, 0, 0, 0)
+                # wid.setGeometry(0, 0, 0, 0)
+                wid.move(-1000, -1000)
                 invisValues += 1
                 continue
 
@@ -182,3 +183,9 @@ class FlowLayout(QLayout):
         shuffle(self.itemList)
         self.update()
         # TODO: Do I need to emit a signal here?
+
+    def sortContents(self, sortLambda:Callable):
+        "Sort contents using callable as sort function"
+
+        self.itemList.sort(sortLambda)
+        self.update()

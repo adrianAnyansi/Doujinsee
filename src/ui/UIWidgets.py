@@ -12,9 +12,10 @@ from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
-from dds_utils import AppTiming, boolDipole, parseSearchString, \
-        SearchExp, getDataFile, GLOBAL_REF_OBJECT
+from dds_utils import AppTiming, boolDipole, \
+        getDataFile, GLOBAL_REF_OBJECT
 from util.FuzzyMatchModule import FuzzyMatch
+from util.SearchExpModule import SearchExp
 
 UIWidgetLogger = logging.getLogger('UIWidget')
 
@@ -29,30 +30,31 @@ class TransparentScrollBar(QScrollBar):
     # vertical/horizontal is the overall scrollbar at least
     
     scrollBarCSS = """
-    QScrollBar::add-line {
+    QScrollBar::add-line {{
         height: 0px;
         width: 0px;
-    }
-    QScrollBar::sub-line {
+    }}
+    QScrollBar::sub-line {{
         height: 0px;
         width: 0px;
-    }
-    QScrollBar::handle {
-        background: %2;
-    }
+    }}
+    QScrollBar::handle {{
+        background: {fg_color};
+    }}
     QScrollBar:vertical, QScrollBar:horizontal
-    {
-        background: %1;
+    {{
+        background: {bg_color};
         border: none;
         margin: 0px;
-        width: 10px;
-    }
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+        width: {width}px;
+    }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
         background: none;
-    }
+    }}
     """
 
-    def __init__(self, autoHide=True, parent=None, scrollBarLink=None, bg_color:str=None, fg_color:str=None):
+    def __init__(self, autoHide=True, parent=None, scrollBarLink=None, bg_color:str=None, 
+            fg_color:str=None, widthPx:int=10):
         super(TransparentScrollBar, self).__init__(parent=parent)
         
         # self.parent = parent
@@ -62,8 +64,9 @@ class TransparentScrollBar(QScrollBar):
         bg_color = bg_color or TransparentScrollBar.DEFAULT_BG
         fg_color = fg_color or TransparentScrollBar.DEFAULT_FG
 
-        stylesheet = TransparentScrollBar.scrollBarCSS.replace('%1', bg_color)
-        stylesheet = stylesheet.replace('%2', fg_color)
+        stylesheet = TransparentScrollBar.scrollBarCSS.format(bg_color=bg_color, 
+            fg_color=fg_color, width=widthPx)
+        # stylesheet = stylesheet.replace('%2', fg_color)
         self.setStyleSheet(stylesheet)
 
         self.opacityEFX:QGraphicsOpacityEffect = QGraphicsOpacityEffect()
@@ -588,7 +591,7 @@ class SearchWidget(QFrame):
     def highlightSearchExprs(self, search_string:str):
         "Highlight search string using TextChar to highlight text"
 
-        searchArr, textHintArr = parseSearchString(search_string)
+        searchArr, textHintArr = SearchExp.parseSearchString(search_string)
         hint_pt = 0
 
         cursorPos:int = self.searchTextEdit.textCursor().position()
@@ -644,7 +647,7 @@ class SearchWidget(QFrame):
             return
         
         # Else parse current text into searchString
-        searchArr, textHintArr = parseSearchString(text_str)
+        searchArr, textHintArr = SearchExp.parseSearchString(text_str)
         
         # TODO: Finish iterating
         if searchArr and not searchArr[0].compareOp: # If no compare operator
@@ -652,31 +655,20 @@ class SearchWidget(QFrame):
 
             # TODO: Need to review this completely, haven't tested in a while
             if self.searchTextEdit.suggestWidget and self.searchTextEdit.suggestWidget.optionList:
-                # if not GLOBAL_REF_OBJECT.ISW_WIDGET.hasSuggestWidget(self):
-                #     GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, self.addSuggestText)
+                
                 self.searchTextEdit.connectSuggestWidget(self.addSuggestText)
-            
-            # if self.suggestWidget != None:
-            #     if not self.suggestWidgetConnection:
-            #         self.suggestWidgetConnection = self.suggestWidget.listObjSelected.connect(
-            #             self.addSuggestText, type=Qt.ConnectionType.UniqueConnection)
 
-                # indexList = list(indexTerm.true_str for indexTerm in self.DB_ref.fullIndexDict.keys()) + list(self.DB_ref.bookByTitle.keys())
-                # self.suggestWidget.updateOptList(self.optionList) # update list
                 self.searchTextEdit.suggestWidget.filterOptionList(text_str) # filter list
                 self.searchTextEdit.suggestWidget.repaintSuggestWidget()
                 self.searchTextEdit.showSuggestBelowCursor()
                 
-                # self.suggestWidget.scrollToTop()
-                # self.suggestWidget.setCurrentRow(0)
-                # self.suggestWidget.showAt(cursorPos)
 
-            self.searchTextChangedSgl.emit(text_str)
         else:
             # Handle highlighting Search Exp
             self.highlightSearchExprs(text_str)
 
         # TODO: Emit search signal
+        self.searchTextChangedSgl.emit(text_str)
         # self.cursorChangedBool = False # reset
 
     # def handleSearchKeyPress(self, keyEvent:QKeyEvent):

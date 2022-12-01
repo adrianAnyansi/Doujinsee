@@ -10,10 +10,11 @@ from pathlib import Path
 from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
-from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, pageNameParser, \
-                        pageFnBreakSort, SearchExp
+from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, \
+                        pageFnBreakSort
 import yaml
-
+from util.SearchExpModule import SearchExp
+from threading import Lock
 
 class Readable(object):
     "Superclass for Comic / Volume"
@@ -112,6 +113,7 @@ class Readable(object):
     class Signals(QObject):
         "Instance to emit signals"
         detailChangedSgl = pyqtSignal()
+        madeNewCoverImgSgl = pyqtSignal(QImage)
 
     def __init__(self, id):
         self.id:str = id
@@ -124,7 +126,8 @@ class Readable(object):
 
         self.rating:int = -1
 
-        self.coverImage:QImage = None
+        # self.coverImage:QImage = None
+        # self.coverImageLock = Lock()
         self.coverImageFileName:str = None
 
         self.details:Readable.Details = None
@@ -203,6 +206,7 @@ class Readable(object):
         if attrName in Readable.SHORTHAND_PROPS:
             attrName = Readable.SHORTHAND_PROPS[attrName]
         
+        propValue = None
         if hasattr(self, attrName):
             propValue = getattr(self, attrName, None)
         elif hasattr(self.details, attrName):
@@ -213,14 +217,19 @@ class Readable(object):
 
         return propValue
 
-    def matchSearchExp(self, searchExp:SearchExp) -> bool:
+    def matchSearchExp(self, searchExp:SearchExp, preCalcValue:Any=None, preCalcd:bool=False) -> bool:
         "Compare a detail/property of a Readable to a SearchExp"
 
-        propValue = self.getPropValue(searchExp.prop)
+        propValue:Any = self.getPropValue(searchExp.prop)
         if propValue == None:
             return False
+
+        if preCalcd:
+            return SearchExp.EvalSearchExp(propValue, searchExp.compareOp, preCalcValue, True)
+        else:
+            return SearchExp.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value)
         
-        return SearchExp.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value)
+        # return SearchExp.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value)
 
 
 
@@ -241,6 +250,8 @@ class Comic(Readable):
         """
 
         super().__init__(comic_id)
+
+        self.logger = logging.getLogger('Comic')
 
         # Comic & volume link
         self.comic_id:str = comic_id # unique id 
@@ -270,7 +281,7 @@ class Comic(Readable):
         self.coverPageTrueIdx:int = None
         if self.pageRange:
             self.coverPageTrueIdx = self.pageRange.startIdx
-        self.coverImage:QImage = None
+        # self.coverImage:QImage = None
         self.coverImageFileName:str = None
 
         self.readHistory:List[datetime] = []
@@ -352,37 +363,52 @@ class Comic(Readable):
         "Not intended to recreate the Comic object, only print for debug"
         return f"Comic({self.comic_id}:{self.details.title})"
 
-    def generateCoverThumbnail(self, page_idx:int=None, readableOpened=False) -> QImage:
+    def setCoverThumbnail(self, page_idx:int=None, img_filename:Path=None) -> QImage:
+        pass
+
+    def generateCoverThumbnail(self, page_idx:int=None, readableOpened:bool=False,
+            img_filename:Path=False) -> QImage:
         """
         Generates a thumbnail image, writes it to file, updates variable and returns
         If the coverImg exists or filename exists, load that and return
         """
-        # TODO: Move set thumbnail away from this function
-        if (self.coverImage):
-            return self.coverImage
         
-        if (self.coverImageFileName) and Path(self.coverImageFileName).exists():
-            self.coverImage = QImage(self.coverImageFileName).convertToFormat(QImage.Format.Format_RGB32)
-            return self.coverImage
+        # TODO: Need to allow random filename as an argument
+        # Break apart the GET from the SET
 
-        if page_idx:
-            self.coverPageTrueIdx = page_idx
+        if page_idx or img_filename:
+            if page_idx:
+                self.coverPageTrueIdx = page_idx
+                coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
+            else:
+                coverImgFull:QImage = QImage(str(img_filename.absolute()))
+            
+            if self.coverImageFileName:
+                old_coverImgFn:Path = Path(self.coverImageFileName)
+                old_coverImgFn.unlink(True) # Delete the old filename 
+                self.coverImageFileName = None
+
+        elif (self.coverImageFileName) and Path(self.coverImageFileName).exists():
+            coverImg = QImage(self.coverImageFileName).convertToFormat(QImage.Format.Format_RGB32)
+            self._antenna.madeNewCoverImgSgl.emit(coverImg)
+            return coverImg
         
-        # Generate image and set variables
-        # KEYWORD 
-        # NOTE: Cover page should be defineable outside the comic file, by filename string or smth
-        #       Actually better to do that in another func and break this apart
-        coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
-        coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation)
-        
-        # HACK: If you have a comic open, do not unload the image, think about this
+        else: # Use default coverPageTrueIdx
+            coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
+
+        # HACK: If you have a comic open, do not unload the image, but think about this*
         if not readableOpened:
             self.comicFile.unloadPage(self.coverPageTrueIdx)
         
+        # coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
+        coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation)
+        self._antenna.madeNewCoverImgSgl.emit(coverImg) # Throw signal that new coverImage is available
+        
+        # Write the image to file
         thumbnail_loc:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)
         if not thumbnail_loc.exists(): # Make sure thumbnail exists
             thumbnail_loc.mkdir(exist_ok=False)
-        
+            
         attempts = 0
         while attempts < 100: # NOTE: Need lock for getting this random-str
             self.coverImageFileName = thumbnail_loc.joinpath(f"{genRandomStr(10)}.{AppSettings.IMG_SAVE_FORMAT}")
@@ -392,9 +418,15 @@ class Comic(Readable):
             raise Exception("Couldnt generate unqiue thumbnail name")
         else:
             logging.getLogger("Comic").info(f"Generated new thumbnail for {self} in ({attempts}) attempts")
-        
-        self.coverImage = coverImg
+            
+        # self.coverImage = coverImg
         coverImg.save(str(self.coverImageFileName), AppSettings.IMG_SAVE_FORMAT, quality=100)
+
+        return coverImg
+
+        # Wait for lock to be released
+        # self.coverImageLock.acquire(True)
+        # del coverImg
 
     class JSONName(object):
         id = 'id'

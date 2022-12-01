@@ -1,7 +1,7 @@
 # NOTE: Need to explicitly set since I'm bundling the file
 import logging
-from os.path import join as path_join
-from os import scandir
+# from os.path import join as path_join
+from os import stat as os_stat
 from typing import Tuple, List, Dict, Any
 from zipfile import ZipFile
 from pathlib import Path
@@ -13,27 +13,6 @@ from dds_utils import File_Formats, getFileExtension, getDataFile, pageFnBreakSo
 import ext_lib.rarfile as rarfile
 # from rarfile import RarFile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
-
-# def pageDigitTuple(page_filename:str):
-#     """
-#     This breaks a filename to a number tuple for comparison
-#     """
-
-#     pageDigitList:List[List[str]] = []
-#     separate:bool = True
-
-#     for lt in page_filename:
-#         if lt.isdigit():
-#             if separate:
-#                 pageDigitList.append([])
-#                 separate = False
-#             pageDigitList[-1].append(lt)
-#         else:
-#             separate = True
-    
-#     for idx, wordList in enumerate(pageDigitList):
-#         pageDigitList[idx] = int(''.join(wordList))
-#     return pageDigitList
 
 
 class ComicFile(object):
@@ -59,18 +38,17 @@ class ComicFile(object):
 
     classLogger = logging.getLogger(__name__)
 
+    class JSONName(object):
+        BYTE_SIZE = 'byteSize'
+        FILEPATH = 'filepath'
+
     # Static helper function
-    def _getComicObject(filepath:Any, prefetch=PREFETCH_DEFAULT) -> "ComicFile":
+    def Create(filepath:Any, prefetch=PREFETCH_DEFAULT) -> "ComicFile":
         """
         Return the correct object based on type
         """
         if isinstance(filepath, str):
             filepath:Path = Path(filepath)
-            # file_ext:str = '' if filepath.is_dir() else filepath.suffix
-            # file_ext = getFileExtension(filepath, throwError=False)
-        # elif isinstance(filepath, Path):
-            # file_ext = filepath.suffix[1:] # suffix includes .
-            # filepath = str(filepath)
 
         file_ext:str = '' if filepath.is_dir() else filepath.suffix.lower()[1:] # suffix includes .
 
@@ -93,46 +71,67 @@ class ComicFile(object):
         except Exception as e:
             ComicFile.classLogger.error(f"An unknown error occurred while parsing the file: {filepath}. {e}")
             return None
-            # NOTE: Skip
-            # raise e
 
         raise Exception(f"File_ext was {file_ext} but nothing was returned")
-        # return None
 
-    def BuildComicFile(comicFileJSON):
+    def BuildComicFile(comicFileJSON:Dict):
         "Build a comicFile from a JSON* object"
-        cf:ComicFile = ComicFile._getComicObject(comicFileJSON["filepath"])
+        # NOTE: Only what's used here should be 
+        cf:ComicFile = ComicFile.Create(comicFileJSON[ComicFile.JSONName.FILEPATH])
+        if comicFileJSON.get(ComicFile.JSONName.BYTE_SIZE):
+            cf.setByteSize(int(comicFileJSON.get(ComicFile.JSONName.BYTE_SIZE)))
         # NOTE: I shouldn't keep the hash UNLESS the modifiedDate has not been changed
         return cf
 
     def __init__(self, filepath:Path, prefetch:int=0):
         super().__init__()
+
         self.type = ComicFile.ABSTRACT
         self.filepath:Path = filepath
         self.filename:Path = filepath.stem #filepath.split("\\")[-1]
-        self.md5_hash = None 
+        # self.md5_hash = None 
         
         # Open file
-        self.source = getattr(self, 'source', None)  # File or directory to reference from
-        self.prefetch = prefetch # How many images to pre-fetch when asked for number N
+        # TODO: self.source is useless, formalize this
+        if not hasattr(self, 'source'):
+            self.source:Any = filepath
+            # self.source = getattr(self, 'source', None)  # File or directory to reference from
+        self.prefetch:int = prefetch # How many images to pre-fetch when asked for number N
+        self.byteSize:int = None
 
-        # NOTE: By definition, directory & page order must be alphabetically sorted.
-        # Zip can provide arbitary order.
-        #NOTE: If no images exist, return an empty file
-        self.directoryList = self.getDirectoryList()
-        self.pageCount = len(self.directoryList)
+        self.directoryList:List[str] = self.getDirectoryList()
+        self.pageCount:int = len(self.directoryList)
 
-        self.loadedPages = [None] * self.pageCount # Ref to qimage file
-        self.loadedIdxs = [] # Queue of loaded indexes
+        self.loadedPages:List[QImage] = [None] * self.pageCount # Ref to qimage file
+        self.loadedIdxs:List[int] = [] # Queue of loaded indexes
 
     def setPrefetch(self, prefetch):
         self.prefetch = prefetch
 
     def getDirectoryList(self) -> List[str]:
-        """Return list of files in this directory 
+        """
+        Return list of files in this directory
+        Must be alphabetically sorted (not natural sort)
         If not directory/zip, return the singular file in an array
         """
         raise NotImplementedError("Abstract class doesn't contain a file to source")
+
+    def calcByteSize(self) -> int:
+        """
+        Calculate the byte size for the source.
+        To be implemented by the subclass
+        """
+        raise NotImplementedError("Abstract class doesn't have a file size")
+
+    def setByteSize(self, byteSize:int):
+        "Set the byte size"
+        self.byteSize = byteSize
+
+    def getByteSize(self):
+        "Get byte size"
+        if self.byteSize == None:
+            self.byteSize = self.calcByteSize()
+        return self.byteSize
 
     def hasPage(self, page_idx) -> bool:
         """
@@ -198,18 +197,18 @@ class ComicFile(object):
                 self.classLogger.debug(f"Unloaded qimg from cache {page_idx}, limit {self.prefetch}")
         # NOTE: Maybe manage the image directly as that ref needs to be deleted?
 
-    def generateMD5Hash(self) -> str:
-        """
-        Based on contents, return MD5 hash
-        """
-        raise NotImplementedError("Function not implemented")
+
 
     def toJSON(self) -> object:
         "Return json object to represent a comicFile"
-        return {'filename':self.filename,
-                'filepath': str(self.filepath),
-                'md5_hash': self.md5_hash,
-                'type': self.type}
+
+
+        return {
+                # 'filename': self.filename,
+                'filepath': str(self.filepath.absolute()),
+                'byteSize': self.getByteSize(),
+                # 'type': self.type
+                }
 
     def __eq__(self, __o:"ComicFile") -> bool:
         if not isinstance(__o, ComicFile):
@@ -217,12 +216,12 @@ class ComicFile(object):
         return self.filepath == __o.filepath
 
     def __hash__(self):
-        return hash(self.filepath) # File path is unique cause directory is unique
+        return hash(str(self.filepath.absolute())) # File path is unique cause directory is unique
 
 # NOTE: This gets baked into the function, use variable if you want to set prefetch
-def GetComicObject(filepath:Path, prefetch=ComicFile.PREFETCH_DEFAULT) -> ComicFile:
-    "Alias for ComicFile._getComicObject"
-    return ComicFile._getComicObject(filepath, prefetch)
+# def GetComicObject(filepath:Path, prefetch=ComicFile.PREFETCH_DEFAULT) -> ComicFile:
+#     "Alias for ComicFile._getComicObject"
+#     return ComicFile.Create(filepath, prefetch)
 
 
 class ComicZipFile(ComicFile):
@@ -233,7 +232,7 @@ class ComicZipFile(ComicFile):
     
     def __init__(self, filepath:Path, prefetch:int, rar=False):
         # Source is set first because directory list & etc rely on it
-        self.source = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
+        self.source:Any = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
         super().__init__(filepath, prefetch)
 
         self.zipInfo = self.source.infolist() # NOTE: Might not need this
@@ -248,6 +247,10 @@ class ComicZipFile(ComicFile):
             if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_SET]
         namelist.sort()
         return namelist
+
+    def calcByteSize(self) -> int:
+        "Return the size of the zip file on disk"
+        return self.filepath.stat().st_size
 
     def loadPage(self, page_idx:int) -> QImage:
         "Loads and returns page as QImage from zip archive"
@@ -265,12 +268,14 @@ class ComicZipFile(ComicFile):
         if getattr(self, 'source') and self.source:
             self.source.close()
 
+
+
 class ComicFolderFile(ComicFile):
     """
     This reads a folder and provides qimage objects based on that
     """
 
-    def __init__(self, folder, prefetch:int):
+    def __init__(self, folder:Path, prefetch:int):
         self.source = folder
         super().__init__(folder, prefetch)
 
@@ -302,6 +307,21 @@ class ComicFolderFile(ComicFile):
         file_list:List[str] = [str(path) for path in nested_file_list]
         file_list.sort() # alphabetical order
         return file_list
+
+    def calcByteSize(self) -> int:
+        "Return the sum of all files within the folder"
+        
+        def sumDir(filepath:Path):
+            dir_size:int = 0
+            for file in filepath.iterdir():
+                if file.is_dir():
+                    dir_size += sumDir(file)
+                else:
+                    dir_size += file.stat().st_size
+            return dir_size
+
+        return sumDir(self.filepath)
+        
 
     def loadPage(self, page_idx) -> QImage:
         "Loads and returns page as qimage from folder"

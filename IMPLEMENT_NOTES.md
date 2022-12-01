@@ -1,95 +1,121 @@
 # Implementation/Schema Notes
 
-Putting assumptions/schema here so TODO/Features/Readme is not cluttered.  
-Contains code stuff and class explanations, will remove most of these as I write and implement the classes and write comments there instead.
+Putting assumptions/schema here so TODO/Features/Readme is not cluttered.
+Contains code stuff and class explanations and implmentation details, might remove some as I clean/reorder stuff
 
-# Descriptions
+I really need to break up this file, its actually huge.
 
 
-## Terms
+# Terms
+Explaining some Terms that I'm going to use a lot
 
-### Comic Reading
-Page:  Single image/gif. (Pamphlet? page is a bad name)  
-Readable: Comprising of comic/volume, a collection of readable objects.
-          Usually has a details object with user defined info
-ComicFile: File on disk where pages are stored
-Comic: list of pictures that make up a single comic  
-Volume: list of comics that make up a volume  (collection?)
+## Comic Reading
+| | |
+| - | - |
+| Page: | Single image/gif. (Pamphlet? page is a bad name) 
+|Readable:| Comprising of comic/volume, a collection of readable objects. <sup>Usually has a details object with user defined info<sup>
+|ComicFile:| File on disk where pages are stored
+|Comic:| list of pictures that make up a single comic  
+|Volume:| list of comics that make up a volume  (collection?)
 
-### Organization
-Library:  List of comics in the whole database
-Shelf:    List of comics defined either by the user or a search function.
-ComicPanel:    Viewable Tile with comic/volume details within a shelf/library
+## Organization
+| | |
+| - | - |
+|Library:|  List of comics in the whole database
+|Shelf:|    List of comics defined either by the user or a search function.
+|ComicPanel:|    Viewable Tile with comic/volume details within a shelf/library
 
-### Databasing
-Index:  Searchable & indexed property on a readable object. See ##Index
-IndexFlag: A unique flag that identifies an IndexTerm as part of an Index
-IndexTerm: A Single term within a index.
-IndexSet: This wraps a set-like property around IndexTerms
+## Databasing
+| | |
+| - | - |
+Index: | Searchable & indexed property on a readable object. See ##Index
+IndexFlag:| A unique flag that identifies an IndexTerm as part of an Index
+IndexTerm:| A Single term within a index.
+IndexSet:| This wraps a set-like property around IndexTerms
 
-### File-System
-
-ComicFile: File on disk where pages are stored
-RootDatabase: The 1st source of truth for Doujinsee. See #File/Comic/Database structure 
-DirDatabase: 2nd source of truth.
-ReadableDir: Directories to search for new comicFiles
+## File-System
+| | |
+| - | - |
+ComicFile:| File on disk where pages are stored
+RootDatabase:| The 1st source of truth for Doujinsee. See #File/Comic/Database structure 
+DirDatabase:| 2nd source of truth. Applies only to that directory
+MonitoredDir:| Directories to search for new comicFiles
 
 
 
 # Search
 
-Generic Search
+So the big advantages I plan is easy tagging, and flexible searching. So there's a lot of time spent on making search GOOD, and that's this block.
+
+This is used for filtering library/shelves or creating smart shelves. 
+
+Because there are only 2 valid search cases:
+  - Case 1: I type something specific like a title or tag without the prop name. If its specific enough, searching everything doesn't matter. If it isn't then if there are enough results that I need a specific prop name then I should take the time to do that.
+
+  - Case 2: I want to type a title/tag/artist but I don't want to pick a specific one. There I should use the compressed search syntax case or the full syntax.
+
+So searchWidget will handle both situations by checking for the searchExp.operator
+
+### Generic Search
 -----
-If no comparison operator is found, this is treated as a generic search. The search function will check if the searchStr is a substring of the title, artist, group or tag of the current Shelf.
+If no comparison operator is found, this is treated as a generic search. The search function will check if the searchStr is a substring of the title, artist, group or tag of all valid readables in the shelf/library.
 
-Because there are 2 valid search edge cases:
-  - Case 1: I type something in a title which is also a tag: like boob. Honestly this case is so small I can't even find another option.
+It does not allow for fuzzy matching as that takes too long to perform.
 
-  - Case 2: I want to type a title/tag/artist but I don't want to double click and pick which one. In that case, without the title:<query> format, it should just search everything. 
-  Here's the thing: writing that search is basically the generic search lol. I deliberately made a compressed search syntax for the quick prop search case.
+# SearchExp
+SearchExp is an expression that filters a bunch of Readables.
+Think of it as a logical if statement for them. Not only can this string be dynamically parsed, it can be chained multiple times.
 
-## SearchExpression Description
-A realtime search is available for any library/list by searching all values of the comic/volume in the current library/shelf.
-By typing a string that is dynamically parsed, the visible comics in the list will be reduced. The same syntax for searching is also used for creating Auto-Shelves.
-A use of the search syntax is called a SearchExp
-
-Here's the syntax for search. Note evaluation is left to right.
+If you try and filter a property that is not available on that Readable, it is treated as False.
 
 ## Syntax
-This is a single searchExpression
-`<obj>.<prop> <comparison> <value>` 
-- <obj>         type of object (readable, comic, etc)
-- <prop>        is some property of a comic/volume/page. (title, tags, etc)
-- <comparison>  is a typical comparison operator (>, <, ==, etc)
-- <value>       is a value when valid, keeps the comic in the search bar. 
+This is a single searchExpression.  Note evaluation is left to right.
+> `<obj>.<prop> <comparison> <value>` 
+
+| | |
+|-|-|
+`<obj>`|         type of object (readable, comic, etc) (optional)
+`<prop>`|        is some property of a comic/volume/page. (title, tags, etc)
+`<comparison>`|  is a typical comparison operator (>, <, ==, etc)
+`<value>`|       is a value when valid, keeps the comic in the search bar. 
 
 ### Operator
-`<searchExp> <operator> <searchExp>`
-- <operator>    an logical operator that combines expressions
+>`<searchExp> <operator> <searchExp>`
+
+| | |
+|-|-|
+`<operator>`|    an logical operator that combines expressions
 
 ### SearchExp Cases
-> `<prop> <comparison> <value>` or `.<prop> <comparison> <value>`
+> `<prop> <comparison> <value>` or `.<prop> <comparison> <value>`  
 Valid, the default object becomes all objects in library/shelf matching the query
 
-> `<prop> <operator> ...` or `<prop> <comparison> <operator> ...`
+> `<prop> <operator> ...` or `<prop> <comparison> <operator> ...`  
 Invalid, but all text before the operator is considered a prop if a comparison cannot be found.
 
-> `<searchExp> <operator>` or `<operator> <searchExp>`
+> `<searchExp> <operator>` or `<operator> <searchExp>`  
 Invalid cause operator is not between 2 valid expressions. SearchExp 1 is validated by itself
 
-> `<searchExp> <searchExp>`
+> `<searchExp> <searchExp>`  
 Invalid, without a logical operator, searchExp2 becomes searchExp1.value+searchExp2
 If searchExp1.value is enclosed in quotes, treat as searchExp1 OR searchExp2
 
-> `<searchExp> <comparison> <searchExp>`
+> `<searchExp> <comparison> <searchExp>`  
 Invalid, but both searchExp are valid and are treated as searchExp1 OR searchExp2
 
-> `<operator> <operator>`
+> `<operator> <operator>`  
 Invalid but the operator is treated as operator TRUE operator
 
+### Parser Notes
+---
+Should return SearchExp, Operator, SearchExp...  
+Each SearchExp can be checked for validness or not
+
+Parser also returns a type hint for colouring/marking searchExp locations.  
+It only stores valid attributes/properties, so a searchExp with only a prop will have 1 type-hint and not 1+3 empty ones. Do not colour based on this typeHint
 
 ### Properties
-- `.<prop>`: This means the property is 
+- `.<prop>`: This means the property is comic by default
 - `title`|`t`: Title of the comic (includes both eng & original)
 - `title_eng`: English title of the comic
 - `title_org`: Original language title of comic
@@ -99,7 +125,7 @@ Invalid but the operator is treated as operator TRUE operator
 ### Comparisons
 - `=`/`!=`: exactly equals (case-insentisive) or doesn't equal
 - `~`: approximately equals (string). For integers this is +- (10%+5) 
-- `>`/`<`/`>=`/`<=`: typical int comparisons (date/int) only
+- `>`/`<`/`>=`/`<=`: typical int comparisons (date/int/float) only
 - `v` / `^`: Find/Exclude an object within a sequence
 
 ### Logical statements (operators)
@@ -108,77 +134,81 @@ NOTE: Not doing unary NOT, cause its annoying and I'm tired of expanding my clas
 
 
 ## Value resolving and comparisons
-When a value is being compared to a Readable, here's how that works.
-Value is converted into a python object using YAML which handles int, float, strings & sequences. If not able to be converted, throw an error.
+-------
+When comparing the searchExp value (str) to a Readable python data type, here's how that works.
 
-Defining the DB object as `read.val` and the comparison as `comp.val`
-If a numeric comparison like `>` is used on a non-numeric type, throw error.
-If a sequence comparison `v` is used on a non-sequence, throw error
+Value is converted into a python object using YAML which handles int, float, strings & sequences. Since string is the default of anything not matching the primitive data types, this shouldn't error.
 
-If the types do not match and the `read.val` is not a sequence of that type, return False.
-If types match (non-sequence), eval the two ordered `read.val op comp.val`
+> <sub>Defining the DB object as `read.val` and the comparison as `comp.val`<sub>
 
-NOTE in Python, a sequence might be converted into a set so equality can be done.
+- If a numeric comparison like `>` is used on a non-numeric type, throw error.  
+- If a sequence comparison `v` is used on a non-sequence, throw error
+- If the types do not match and the `read.val` is not a sequence of that type, return False.  
+- If types match (non-sequence), eval the two ordered `read.val op comp.val`  
+
+> In Python, a sequence might be converted into a set so equality can be done.
 However with primitive types, this may not be necessary
 
-- If `read.val` is a sequence, the following apply
-  For [S,...] op S where S are strings:
-    Convert = to v and != to ^
+- If `read.val` is a sequence, the following apply  
+  - For [S,...] op S where S are strings:  
+    Convert = to v and != to ^  
     Ignore ~ right now
   
-  For [N,...] op M where N & M are numeric,
-    treat < as does [N,...] contain 1 element < M
+  - For [N,...] op M where N & M are numeric,   
+    treat < as does [N,...] contain 1 element < M  
     etc for other numeric comparisons
 
-- If `comp.val` is a sequence and `read.val` is not, following apply
-  For A = [A,...] (and !=) where A is Any type
-    convert to [A,...] v A or [A,...] ^ A by swapping values
+- If `comp.val` is a sequence and `read.val` is not, following apply  
+  - For A = [A,...] (and !=) where A is Any type  
+    convert to [A,...] v A or [A,...] ^ A by swapping values  
   
-  For N op [M,...] where N,M is a numeric type and op is numeric comparison
-    Throw error
+  - For N op [M,...] where N,M is a numeric type and op is numeric comparison  
+    Throw error  
 
-  For A ^ [A,...], throw error
+  - For A ^ [A,...], throw error  
     
-- If `comp.val` and `read.val` are sequences
-    Treat [] == [] as normal
-    [] ^ [] split into multiple [] ^ S
-    Ignore ~
-    Ignore [] nop [] where nop is a numeric operation
+- If `comp.val` and `read.val` are sequences  
+    - Treat [] == [] as normal  
+    - [] ^ [] split into multiple [] ^ S  
+    - Ignore ~  
+    - Ignore [] nop [] where nop is a numeric operation  
 
-  TODO: Think about others when they come up
+> TODO: Think about others when they come up
 
 
 Also becoming quite obvious I need an additional flag for the approx operator
 something like ~/23 or ~/5% to control the bounds instead of hardcoding it
 
-## SearchParser Notes
-Letter by letter parser makes string -> searchExpressions.
-Except the format of a tuple with `(<searchExp>, <searchTerm>, <searchExp>...)`
-Each is tagged valid if the filter should use or ignore it.
-
-Parser also returns a type hint for colouring/marking searchExp locations.
-It only stores valid attributes/properties, so a searchExp with only a prop will have 1 type-hint and not 1+3 empty ones.
 
 
 
-## Fuzzy Match
+# Fuzzy Match
 
+The biggie.  
+So another big thing is being able to approximately search indexed items with simple strings.  
 Current fuzzy match attempts to find the best match per query word without overlapping. Inspired by forrestthewoods implementation but with several tweaks.
 
-Some flaws:
-Because it starts to search from the beginning of the word as an anchor, it does not best match a case like: `wordbreak` = `break word`. It will only match word, and maybe break if its close enough to the anchor.
 
-It will sometimes prioritize small words over larger ones: i.e matching and/was/or over other matches. Might swap the word match bonus to account of this.
 
-Scoring:
-Matched Letter      +3
-Matched Leading Letter +6
-Unmatched Letter    -1
-<!-- Unmatched Leading Letter -3 -->
-Adjacency letter bonus +4
-Word match bonus +10
+### Some General Non-Performance Improvements
+---
+- Because it starts to search from the beginning of the word as an anchor, it does not best match a case like: `wordbreak` = `break word`. It will only match word, and maybe break if its close enough to the anchor.
+Thought is check per letter while ruling out letters that have been visited.
 
-Some hard implementation notes
+- It will sometimes prioritize small words over larger ones: i.e matching and/was/or over other matches. Might increase the adjacency match bonus to account of this, already did but gotta monitor
+
+|Scoring:| |
+-- | -
+Matched Letter|      +3
+Matched Leading Letter| +6
+Unmatched Letter|    -1
+Adjacency letter bonus| +4
+Word match bonus| +10
+<!-- Unmatched Leading Letter| -3 -->
+
+> Im keeping my notes while I was working on this cause this took like 3 weeks jfc
+
+### Some hard implementation notes
 ----
 System breaks query_str into list/array of words of letters
 Breaks target/search into letter -> idx map.
@@ -204,49 +234,52 @@ Optimizations thoughts
 
 Optimization Notes
 ----
-02/10/22
-Notes: Gains can be made from 
-from 0.222 fuzzyWordRestricted
-0.0566 mergeMatchTuples, binary will make this 1 operation, would eliminate this but changing tuple to int is very complicated, might make an object
-0.0517 generate2Combinations making a generator will make this much much faster and less memory, I would guess perhaps x2 or x3
-0.0517 scoring the fuzzyString with a retrictive positive format will make this faster by x2
 
-10/10/22
-Added the comb generator, small time improvements but mostly made the worst case scenario runnable thanks to early-outs
-overlap is only 5% of the runtime now
-gen2comb is 10%
+#### 02/10/22
+---
+Notes: Gains can be made from  
+from 0.222 fuzzyWordRestricted  
+0.0566 mergeMatchTuples, binary will make this 1 operation, would eliminate this but changing tuple to int is very complicated, might make an object  
+0.0517 generate2Combinations making a generator will make this much much faster and less memory, I would guess perhaps x2 or x3  
+0.0517 scoring the fuzzyString with a retrictive positive format will make this faster by x2  
+
+#### 10/10/22  
+---
+Added the comb generator, small time improvements but mostly made the worst case scenario runnable thanks to early-outs  
+overlap is only 5% of the runtime now  
+gen2comb is 10%  
 most time is in subWordScore, scoring (even the early-outs)
 
-*I thought of a new optimization during overlap code
-Apparently this is a set-packing problem but a subset problem.
-If Im combining 5 words, I do (N-1)! combinations of 2, or merge everything in (N-1)
+*I thought of a new optimization during overlap code  
+Apparently this is a set-packing problem but a subset problem.  
+If Im combining 5 words, I do (N-1)! combinations of 2, or merge everything in (N-1)  
 But I can backtrack and detect which elements overlapped ONLY CAUSE my data is discrete.
 
-Say 1,2,3,4 get merged but when adding 4, I detect overlap. I know 4 & N is an overlap. I also know by stopping early which index triggered the overlap. So I can search the other matchLists @ index I, which detects the overlap and returns which indexes caused it.
+Say 1,2,3,4 get merged but when adding 4, I detect overlap. I know 4 & N is an overlap. I also know by stopping early which index triggered the overlap. So I can search the other matchLists @ index I, which detects the overlap and returns which indexes caused it.  
 However Im not gonna chase more optimizations as I have other work to do.
 
-11/10/22
+#### 11/10/22
 *Implemented a clamped score function, but cause score is already in the ns, it had no benefit.
 
-*From the worst case "n n n n n n", the number of overlaps tested ballons to ~100K due to so many overlaps needing testing. Alot of these failures are just perfect matches which can be pruned from the system premptively. 
+*From the worst case "n n n n n n", the number of overlaps tested ballons to ~100K due to so many overlaps needing testing. Alot of these failures are just perfect matches which can be pruned from the system premptively.  
 But a match can show in 2 words without the words being equal, so I cant remove it
 
-12/10/22
-With a prelim linearMerge and the frozenset handling the perfect overlap situation, this actually handles the worst case scenario excellently. There are more improvements but I want to finish SuggestionWidget first before drowning time into that.
-1) Comb gen should return smaller combinations natively to remove the need for the worstCase. Because it cant overlap, (A, NULL) = (A) and it makes everything faster.
-2) Create a second cache with generated fzsets. Instead of creating every subset comb, search the 2ndCache to get the largest value. This prevents empty iteration for overlapValues.
-3) On true float up, do the same combination stuff as remainderset
+#### 12/10/22
+With a prelim linearMerge and the frozenset handling the perfect overlap situation, this actually handles the worst case scenario excellently. There are more improvements but I want to finish SuggestionWidget first before drowning time into that.  
+1) Comb gen should return smaller combinations natively to remove the need for the worstCase. Because it cant overlap, (A, NULL) = (A) and it makes everything faster.  
+2) Create a second cache with generated fzsets. Instead of creating every subset comb, search the 2ndCache to get the largest value. This prevents empty iteration for overlapValues.  
+3) On true float up, do the same combination stuff as remainderset  
 
-15/10/22
-I think linearMerge works pretty well as far as I can tell. Its gotten to complex to simply keep in my head anymore. The alphabet case is very fast (mostly cause of no overlap and an early out). But using a high comb & 1 overlap can cause a huge number of combinations and cache checks. This can be negated by only comparing words that have similar letters. HOWEVER I'm chasing this way too much. Going back to the index stuff.
+#### 15/10/22
+I think linearMerge works pretty well as far as I can tell. Its gotten to complex to simply keep in my head anymore. The alphabet case is very fast (mostly cause of no overlap and an early out). But using a high comb & 1 overlap can cause a huge number of combinations and cache checks. This can be negated by only comparing words that have similar letters. HOWEVER I'm chasing this way too much. Going back to the index stuff.  
 
-06/11/22
+#### 06/11/22
 Just a thought while brainstorming stuff. Python sets are actually hash tables, so insert/delete is O(1) optimally. So I can create sparse array's in this way by just adding indexes to a single set. This might be faster since overlap is no longer based on the full word overlap.
 
-07/11/22
+#### 07/11/22
 Did some testing and then some more testing after I made the dumb error of doing set unions to find sparse is actually comparable to binOverlap which is nuts. Thats an easy win although I'd need to make a lot of internal changes.
 
-Another thought I had was the word overlap pre-check, but expanded to a letter pre-check. I can just take the smaller sparseSet and check.
+Another thought I had was the word overlap pre-check, but expanded to a letter pre-check. I can just take the smaller sparseSet and check.  
 So it requires a data-type where letter:set notation exists.
 
 I don't think the word isolation check is helpful since vowels exist, it works best in a scenario where there are multiple non overlap words with some overlap words. Since I only write 1-5 words at a time and vowels exist, I dont think its worth.
@@ -267,12 +300,16 @@ small letter counts have higher scores than better matches in long matches cause
 
 
 # Index/IndexTerm
-An index is basically a unique case-insensitive string that describes a comic/volume in some way. Its intent to make it easy to add descriptive strings to Readables, and easy to search them when required.
+An index is basically a unique case-insensitive string that describes a comic/volume in some way. Its intent to make it easy to add descriptive strings to Readables, and easy to search them when required. It should also be easy to get a list of Readables matching an Index. Unsurprisingly this requires a lot of logic to work this way.
 
 Currently only artist/tag/groups are indexed. Each has a corresponding flag to identify it.
 
 ## Create/Validate Index
-Index == Index when `indexFlag+str.lower()` equal, meaning that the case_sensitive string can desync from each other. This means an index must be validated by confirming its either 1) not in the fullIndexDict 2) the same as the fullIndexDict. Only validated indexes should be used.
+Index == Index when `indexFlag+str.lower()` equal, meaning that the case_sensitive string can desync from each other. This means an index must be validated by confirming its either 
+1) not in the fullIndexDict 
+2) the same as the fullIndexDict.  
+
+Only validated indexes should be used placed in the database.
 
 ## Add Readable to DB
 Once the index has been validated, a Readable can be added to the central database. 
@@ -347,32 +384,44 @@ Also supports a filter that sorts/filters the string contents based on FuzzyMatc
 
 
 
-# Features 
+# Features & UI
 
 Ok this is where I describe HOW I want things to work/perform/do rather than pages upon pages for technical notes
 
-## Image sizes
 
-Comic books tend to be A4-ish aspect ratios around 1:1.4, but this differs a lot per book and per page. A consistent way to handle this is necessary.
-Pages are catergorized as such: 
-Ultra-vertial: (unclear) but manga thats very tall/long
-Vertical : 1:1.4 size, manga pages
-Square : 1:1 or 1.3:1 size. Most square-ish
-Horizontal : 1.8:1 or more. Usually for spreads or banners or just different stylized content
+## ComicPanel
 
-## Panel
-By default most pages are in "vertical" format. Panels are formatted for vertical by default, the default height is based on this. 
+With flow layout, image widths are no longer a problem. The FlowLayout will dynamically resize to make an image best-fit into a horizontal box.
 
-Vertical: Match height with aspect ratio  
-Square: In flow layout, match height w/ aspect  
-Horizontal: In flow, keep layout until 1:2.8 width. Then cutoff  
-Ultra-vertical: Draw with 1:0.5 aspect ratio. Fade out lower part
+The aim is to have multiple ways of displaying stuff. All contains the page count.
+1. Full Panel mode, show the whole image with dynamic resize. Has a bunch of widgets for displaying side stuff.
+2. Mini mode (see reference image). The Image is cropped into a smaller size and is displayed without extra detail info.
+3. List mode with only an icon & table mode.
 
-- Thumbnails - Thumbnails should be generated in the background; So it makes sense to generate that thumbnail as the comic is created or when its needed.
-  If I do it on comic creation/details edited, then it should always be ready for use.
-  HOWEVER loading all thumbnails into memory when library isnt open (also lazy-loading) means that I preload a LOT into memory, so Library should load it. WHICH MEANS threading time...
 
-Ok side note: thumbnails should get loaded by the library/shelf using it. So once stuff gets loaded, I open the Library Tab and then it can load thumbnails. On a thread. Based on whats viewable probably.
+## ReadableLibrary
+
+Its much better is to load as many ComicPanel's as possible (loading & parsing comicFile/Comic) from disk is super super fast. I think the amount of slots being spawned at once overloaded the app and crashed it.
+I do have code to queue the additions but its kind of unnecessary, though Im keeping it as a fail-safe/for weaker CPUs
+
+Contains a SearchWidget to filter comics
+Contains a sort function that re-sorts comics
+
+Might do a thing that groups panels? I don't like it so I'm not pressed
+
+
+### Side Bar
+
+In Full Panel, the side contains useful widgets to be hovered.
+1. Rating - Show an icon that shows the rating of the Readable.
+2. Tags - A bunch of coloured iamges showing the common tags. Might do a function that prioritizes certain tags + colours.
+3. Type - Type of readable: Volume, Comic, etc
+
+### Thumbnails
+Making thumbnails for the panels needs to be done at some point and currently it's performed when ComicPanel asks to display the image for the first time. This seems performant right now but might change later. 
+
+Its also the best time to ditch the QImage since I don't have a better place to do that
+
 
 ## ComicReader
 The overall comics might be vertical, but an individual comic can have different formats, if not various formats. Priority is to display the page horizontally centered without exceeding certain width limits.
@@ -407,6 +456,17 @@ Left/right of img: next/prev page
 top 100px: return to 0
 
 
+### Image sizes
+
+Comic books tend to be A4-ish aspect ratios around 1:1.4, but this differs a lot per book and per page. A consistent way to handle this is necessary.
+Pages are catergorized as such: 
+Ultra-vertial: (unclear) but manga thats very tall/long
+Vertical : 1:1.4 size, manga pages
+Square : 1:1 or 1.3:1 size. Most square-ish
+Horizontal : 1.8:1 or more. Usually for spreads or banners or just different stylized content
+
+
+
 
 # File/Comic/Database structure
 
@@ -415,12 +475,33 @@ This data is stored separately, so a ComicFile can be edited independently to it
 
 ## ComicFile
 
-Represents file/folder on disk. Since this represents the content, its important to track this link to the Comic. Also this should be recoverable if the directory is moved or renamed. All the object is responsible for is getting data.
+Represents file/folder on disk. Since this represents the content, its important to track this link to the Comic. Also this should be recoverable if the directory is moved or renamed. All the object is responsible for is retrieving pages/content for a high-level object.
 
-So the unique id for the ComicFile is filename > md5_hash > filepath+(approx filename). 
-  - Because Folders cannot be hashed, the folder is zipped and then hashed
+The unique id for a ComicFile is the filename.
+This means if the underlying content is changed in any way, the link is not broken to Comics/Volumes.
+NOTE: But if the ComicFile is changed, do a reflow for all connected objects. Comics/Volumes need to recalc the pageCount/order? Or just leave it?
 
-Its rare for filenames/contents to be edited, so when the file is not found, all libraries are searched for matches in filename, hash, approx filename. If not found, then the comicFile is considered missing and the user should either update Comics pointing to it or create a new file to match it.
+For the unique hash, I'm using the byte size of that content instead of a md5_hash. This is cause
+1) Summing / reading sizes on disk is faster than md5
+2) Torrent comparison is easy
+3) This is only used when searching for an orphaned files. Will talk about this in-
+
+### Orphaned ComicFiles
+
+When a ComicFile cannot be found and there's an Readable connecting to it, it's considered orphaned. After importing the comicFiles from other monitored folders, Doujinsee will try and replace the ComicFile reference (via a Scripting thread/function). 
+
+The criteria for a match is:
+1. Is there a ComicFile with the same EXACT filename (`moved files`)
+    S.E
+2. Is there a ComicFile with the same BYTE_SIZE (`renamed&|moved files`)
+    This is an easy way to match a file/folder. Now there's a possible collision, but it's so rare that I'm going to use it. It's a massive outlier.
+3. Is there a ComicFile with a similar name via FuzzyMatch (`replaced files`)
+    This is a best-match check assuming the file is placed by something with a similar title.
+    There will be many edge-cases for this so might make this notice.
+
+- Finally, should there be 2+ ComicFiles in a criteria match this, it is not changed and a notice is made for the user to resolve.
+
+## Comic
 
 ### Natural Sort/Pages
 
@@ -504,9 +585,6 @@ Also the edge case- you can open multiple files, close them and comicFile will n
 Take a look at libjpeg-turbo for faster JPEG decompression
 
 
-## ComicPanel
-Its much better is to load as many ComicPanel's as possible (loading & parsing comicFile/Comic) from disk is super super fast. I think the amount of slots being spawned at once overloaded the app and crashed it.
-I do have code to queue the additions but its kind of unnecessary, though Im keeping it as a fail-safe/for weaker CPUs
 
 
 # Schema

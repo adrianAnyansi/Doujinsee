@@ -201,7 +201,7 @@ class MainWindow(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
         self.statusBarLabel = QLabel("Status Bar")
         self.statusBarLabel2nd = QLabel("Status Bar 2")
-        self.autoSaveLabel = QLabel("Backup: Xmins")
+        self.autoSaveLabel = QLabel("🖫: #s")
         self.statusBar().addPermanentWidget(self.statusBarLabel, 0)
         self.statusBar().addPermanentWidget(self.autoSaveLabel, 0)
         self.statusBar().addPermanentWidget(QWidget(), 1) # Take up middle space NOTE: Cant use spacer
@@ -265,8 +265,8 @@ class MainWindow(QMainWindow):
             self.startRootDatabaseThread()
             
         else:
-            self.logger.info(f"Skipping root database load")
-            self.statusBarLabel.setText(f"Skipped root database load")
+            self.logger.info(f"Skipping Root Database load")
+            self.statusBarLabel.setText(f"Skipped Root Database load")
             self.rootDatabaseLoadedSlot()
 
         if AppSettings.WRITE_DB_ON_EXIT:
@@ -281,14 +281,14 @@ class MainWindow(QMainWindow):
             self.autoSaveTimer.start()
             self.autoSaveUITimer.start()
             self.logger.info("Started auto-save logic & timers")
+        else:
+            self.autoSaveLabel = QLabel("🖫:X")
         
-
     def autoSaveRootDB(self):
         """
         Auto save root DB to a backup based on a timer.
         NOTE: This file should be deleted after the final root is saved.
         """
-        
         self.logger.debug("Writing root DB backup")
         DB_Manager.writeRootDatabase(AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk'))
         self.lastAutosaveDt = datetime.now()
@@ -296,7 +296,7 @@ class MainWindow(QMainWindow):
     def updateAutoSaveUI(self):
         "Updates the AutoSave UI"
         diff_mins:float = (datetime.now() - self.lastAutosaveDt).total_seconds()
-        self.autoSaveLabel.setText(f"Backup: {diff_mins:.0f}s ago")
+        self.autoSaveLabel.setText(f"🖫 {diff_mins:.0f}s ago")
 
     def startRootDatabaseThread(self):
         """
@@ -325,6 +325,7 @@ class MainWindow(QMainWindow):
         # If library is open, load root database comics into it
         self.libraryWidget.startComicQueueTimer()
         self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
+        self.logger.info("Set comicPanels")
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
         DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.libraryWidget.queueComic)
@@ -437,7 +438,7 @@ class MainWindow(QMainWindow):
     def openReadable(self, comicReadable:Readable, switchTab=False):
         "Open this comic in a new tab"
         # self.logger.info(f"open comic with switchTab={switchTab}")
-        self.timing.startWatch(f"comic_tab_open {comicReadable.id}") # FIXME: Need unique stuff here 
+        watchTime = self.timing.startWatch(f"comic_tab_open {comicReadable.id}_{randint(1,99)} ") # FIXME: Need unique stuff here 
         newComicTabComicReader = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=AppSettings.PREFETCH)
         newComicTabComicReader.closeReaderSgl.connect(self.closeTabHandler)
         
@@ -450,7 +451,7 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.addTab(newComicTabComicReader, tabTitle)
         if switchTab:
             self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
-        self.statusBarLabel.setText(f'{self.timing.stopWatchMsStr(f"comic_tab_open {comicReadable.id}")}')
+        self.statusBarLabel.setText(f'{self.timing.stopWatchMsStr(watchTime)}')
 
         # self.timing.startWatch(f"comic_tab_tooltip {comicReadable.id}") 
         if not is_release():
@@ -460,6 +461,9 @@ class MainWindow(QMainWindow):
     def closeTabHandler(self):
         self.logger.debug("Close tab triggered")
         tabWidget = self.centerTabWidget.currentWidget()
+
+        if not tabWidget:
+            return
 
         if isinstance(tabWidget, ComicReader):
             comicReadable = tabWidget.readable
@@ -552,6 +556,7 @@ if __name__ == "__main__":
     parser:ArgumentParser = ArgumentParser()
     parser.add_argument('--root', '-r', action='store', help='Change the root setting location')
     parser.add_argument('--no-log', action='store_true', help='Do not log to file at all')
+    parser.add_argument('--low-log', action='store_true', help='Log NOTSET to file')
     sys_args = parser.parse_args()
 
     # NOTE: Change root location & import config 
@@ -590,8 +595,10 @@ if __name__ == "__main__":
     if sys_args.no_log in sys.argv:
         print("All logging disabled")
         logLevel = 1000
-    else:
+    elif sys_args.low_log in sys.argv:
         logLevel = logging.NOTSET
+    else:
+        logLevel = logging.DEBUG
 
     rootLogger = logging.getLogger()
     logging.setLogRecordFactory(CustomLogRecord)
@@ -609,7 +616,7 @@ if __name__ == "__main__":
 
     # https://stackoverflow.com/questions/71458968/pyqt6-how-to-set-allocation-limit-in-qimagereader
     # workaround for QImageReader limit
-    os.environ['QT_IMAGEIO_MAXALLOC'] = "250" if is_release() else "175"
+    os.environ['QT_IMAGEIO_MAXALLOC'] = "275" if is_release() else "220"
     # QImageReader.setAllocationLimit(0)
     
 

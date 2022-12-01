@@ -7,13 +7,11 @@ from concurrent.futures import ThreadPoolExecutor
 from os import scandir
 from os.path import exists
 from pathlib import Path
-from json import loads as json_loads
 from functools import partial
 
 from PyQt6.QtCore import QRunnable, pyqtSignal, QObject, QThreadPool
 
-from data.DatabaseModules import ComicFile, DB_Manager, Readable, Comic, GetComicObject
-from dds_utils import parseDoujinshiFileName
+from data.DatabaseModules import ComicFile, DB_Manager, Readable, Comic
 
 # NOTE: To use signals, QRunnable is neccessary, but I need a generic thread thats 
 # used for changing readable objects. That might be a python func and not a runnable
@@ -84,7 +82,7 @@ class QR_LoadRootDatabase(QRunnable):
     def run(self):
         "Why is this a thread again"
         loadDBRet = DB_Manager.loadRootDatabase(self.db_path)
-        if not loadDBRet['load']:
+        if loadDBRet and not loadDBRet['load']:
             self.logger.info("Root database failed to load")
             pass
 
@@ -135,7 +133,7 @@ class ComicDirectoryIngestor(QRunnable):
 
         comicFileSet = set()
         for comicFileEntry in scandir(directory):
-            comicFile:ComicFile = GetComicObject(comicFileEntry.path, 0)
+            comicFile:ComicFile = ComicFile.Create(comicFileEntry.path, 0)
             if not comicFile:
                 self.logger.debug(f"Filename {comicFileEntry.path} was unparsable")
                 continue
@@ -178,7 +176,7 @@ class ComicFileCreator(QRunnable):
         self.logger.debug(f"Running worker to gather comicFiles from {directory}")
 
         for comicFileEntry in scandir(directory):
-            comicObj = GetComicObject(comicFileEntry.path, 0)
+            comicObj = ComicFile.Create(comicFileEntry.path, 0)
             if not comicObj:
                 self.logger.debug(f"Filename {comicFileEntry.path} was unparsable")
                 continue
