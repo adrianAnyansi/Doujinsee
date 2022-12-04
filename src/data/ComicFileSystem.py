@@ -3,16 +3,17 @@ import logging
 # from os.path import join as path_join
 from os import stat as os_stat
 from typing import Tuple, List, Dict, Any
-from zipfile import ZipFile
 from pathlib import Path
-from PyQt6.QtGui import QImage, QPixmap
 
-
+from data.Read7ZipModule import Read7ZipFile
 from dds_utils import File_Formats, getFileExtension, getDataFile, pageFnBreakSort
 
+from zipfile import ZipFile
 import ext_lib.rarfile as rarfile
 # from rarfile import RarFile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
+
+from PyQt6.QtGui import QImage, QPixmap, QMovie
 
 
 class ComicFile(object):
@@ -57,7 +58,7 @@ class ComicFile(object):
                 return ComicFolderFile(filepath, prefetch)
             elif file_ext == File_Formats.RAR:
                 return ComicZipFile(filepath, prefetch, rar=True) # Using the unrar & rarfile
-            elif file_ext == File_Formats.ZIP:
+            elif file_ext == File_Formats.ZIP or file_ext == File_Formats.CBZ:
                 return ComicZipFile(filepath, prefetch, rar=False) # zip file
             elif file_ext in File_Formats.IMAGE_SET:
                 pass # TODO: Create class for this, individual image
@@ -78,9 +79,11 @@ class ComicFile(object):
         "Build a comicFile from a JSON* object"
         # NOTE: Only what's used here should be 
         cf:ComicFile = ComicFile.Create(comicFileJSON[ComicFile.JSONName.FILEPATH])
-        if comicFileJSON.get(ComicFile.JSONName.BYTE_SIZE):
+        
+        # TODO: Should only store the bytesize if the modifiedDate hasn't been changed
+        if cf and comicFileJSON.get(ComicFile.JSONName.BYTE_SIZE):
             cf.setByteSize(int(comicFileJSON.get(ComicFile.JSONName.BYTE_SIZE)))
-        # NOTE: I shouldn't keep the hash UNLESS the modifiedDate has not been changed
+        
         return cf
 
     def __init__(self, filepath:Path, prefetch:int=0):
@@ -218,11 +221,6 @@ class ComicFile(object):
     def __hash__(self):
         return hash(str(self.filepath.absolute())) # File path is unique cause directory is unique
 
-# NOTE: This gets baked into the function, use variable if you want to set prefetch
-# def GetComicObject(filepath:Path, prefetch=ComicFile.PREFETCH_DEFAULT) -> ComicFile:
-#     "Alias for ComicFile._getComicObject"
-#     return ComicFile.Create(filepath, prefetch)
-
 
 class ComicZipFile(ComicFile):
     """
@@ -232,10 +230,11 @@ class ComicZipFile(ComicFile):
     
     def __init__(self, filepath:Path, prefetch:int, rar=False):
         # Source is set first because directory list & etc rely on it
-        self.source:Any = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
+        self.zip:ZipFile = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
+        # self.zip:Read7ZipFile = Read7ZipFile(filepath)
         super().__init__(filepath, prefetch)
 
-        self.zipInfo = self.source.infolist() # NOTE: Might not need this
+        # self.zipInfo = self.source.infolist() # NOTE: Might not need this
         self.type = ComicFile.ZIP_FILE if not rar else ComicFile.RAR_FILE
 
     def getDirectoryList(self) -> List[str]:
@@ -243,7 +242,7 @@ class ComicZipFile(ComicFile):
         Returns list of image files with the archive
         NOTE: ZIP files do not require nesting as namelist is flattened
         """
-        namelist = [file_name for file_name in self.source.namelist() 
+        namelist = [file_name for file_name in self.zip.namelist() 
             if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_SET]
         namelist.sort()
         return namelist
@@ -256,17 +255,22 @@ class ComicZipFile(ComicFile):
         "Loads and returns page as QImage from zip archive"
         self.classLogger.debug(f"Load {page_idx} from {self.type} file")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
-        img_bytes = self.source.read(self.directoryList[page_idx])
+        try:
+            img_bytes = self.zip.read(self.directoryList[page_idx])
+        except NotImplementedError as nie: # Error is thrown with deflate64 decompression
+            self.classLogger.info(f"Unsupported compress_type: {self.zip.infolist()[page_idx].compress_type}. Fallback to 7z decompressor")
+            img_bytes = Read7ZipFile(self.filepath).read(self.directoryList[page_idx])
+        
         qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
         if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
             self.classLogger.warning("Invalid image parsed")
             qimg = QImage.fromData(img_bytes)
         return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
 
-    def __del__(self):
-        "Close Zip file just in case as a destructor"
-        if getattr(self, 'source') and self.source:
-            self.source.close()
+    # def __del__(self):
+    #     "Close Zip file just in case as a destructor"
+    #     if getattr(self, 'source') and self.zip:
+    #         self.zip.close()
 
 
 
@@ -283,23 +287,13 @@ class ComicFolderFile(ComicFile):
         
     def getDirectoryList(self) -> List[str]:
         "Returns list of image files in the folder"
-
-        # def nested_scan(source):
-        #     n_filelist = []
-        #     for file_entry in scandir(source):
-        #         file_ext = getFileExtension(file_entry.name, throwError=False)
-        #         if file_ext == None:
-        #             n_filelist.extend([path_join(source, filename) for filename in nested_scan(path_join(source, file_entry.name))])
-        #         elif file_ext in File_Formats.IMAGE_SET:
-        #             n_filelist.append(file_entry.name)
-        #     return n_filelist
         
         def nested_path_scan(path:Path): # TODO: Put this into a test case somehow
             n_filelist:List[Path] = []
             for file_iter in path.iterdir():
                 if file_iter.is_dir():
                     n_filelist.extend(nested_path_scan(file_iter))
-                elif file_iter.suffix.lower()[1:] in File_Formats.IMAGE_SET:
+                elif file_iter.suffix.lower()[1:] in File_Formats.IMAGE_LIKE_SET:
                     n_filelist.append(file_iter.relative_to(self.source))
             return n_filelist
 
@@ -328,6 +322,11 @@ class ComicFolderFile(ComicFile):
         self.classLogger.debug(f"Load page {page_idx} from folder")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
         img_bytes = open(rf"{self.source}\{self.directoryList[page_idx]}", mode="rb", buffering=0).read()
+
+        if img_file_ext.lower() == File_Formats.GIF:
+            qmovie:QMovie = QMovie(str(self.filepath / self.directoryList[page_idx]))
+            return qmovie
+            
         qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
         if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
             self.classLogger.warning("Invalid image parsed")

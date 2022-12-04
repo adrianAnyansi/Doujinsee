@@ -46,6 +46,7 @@ class IndexTerm(object):
     def validate(self):
         self.valid = True
 
+    HALF_WHITESPACE = ' '
     # Static function
     def convertToDisplayStr(string:str):
         return f"「{string}」"

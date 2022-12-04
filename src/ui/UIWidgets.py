@@ -719,14 +719,16 @@ class QCustomTextEdit(QTextEdit):
         self.singleLine = singleLine
         if singleLine:
             fontMetrics = self.fontMetrics()
-            height = fontMetrics.height()
+            height:int = fontMetrics.height()
+            self.minHeight = height+self.document().documentMargin()*2
             self.setMaximumHeight(height+self.document().documentMargin()*2)
             self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             # Disable enter/return
         else:
             fontMetrics = self.fontMetrics()
-            height = fontMetrics.height()
+            height:int = fontMetrics.height()
             # NOTE: Set 2 lines as default, should be expandable
+            self.minHeight = height*2+self.document().documentMargin()*2
             self.setMaximumHeight(height*2+self.document().documentMargin()*2)
 
         self.readOnlyList:List[List[int, str]] = [] # in start_idx, string format
@@ -913,9 +915,18 @@ class QCustomTextEdit(QTextEdit):
         deleteList.sort(reverse=True)
         for idx in deleteList:
             del_ro_obj = self.readOnlyList[idx]
-            self.logger.info(f"Deleted RO_string @ {self.readOnlyList[idx]}")
+            self.logger.debug(f"Deleted RO_string @ {self.readOnlyList[idx]}")
             del self.readOnlyList[idx]
             self.readOnlyChangeSgl.emit(del_ro_obj[1], False)
+
+        # NOTE: Finally, ensure textbox fits text
+        # self.document().documentLayout()
+        
+        # lineCount = self.document().lineCount()
+        # self.logger.info(f"Block count {self.document().blockCount()} lineCount {lineCount}")
+        textHeight:int = max(self.document().size().height(), self.minHeight)
+        # self.document().blockCount()
+        self.setMinimumHeight(textHeight)
             
     def handleCursorChange(self):
         "Pass over read-only indexes if intersecting"
@@ -1325,12 +1336,17 @@ class SettingsProperty(QWidget):
 
     def addPaddedIndexStr(self, ro_text:str, bg_color:QColor=None):
         "Helper func to add read-only text"
-        # padIndexStr = f' {ro_text} '
         padIndexStr = IndexTerm.convertToDisplayStr(ro_text)
+        # padIndexStrExr = IndexTerm.HALF_WHITESPACE+padIndexStr+IndexTerm.HALF_WHITESPACE
         # with QSignalBlocker(self.textBox):
         self.textBox.textChanged.disconnect(self.manageIndexTextChangeEvent)
         self.textBox.insertPlainText(padIndexStr)
+        # self.textBox.insertPlainText(padIndexStrExr)
         self.textBox.setReadOnlyText(text_str=padIndexStr, BG_color=bg_color)
+        # self.textBox.setReadOnlyText(text_str=padIndexStr)
+        # st_idx = self.textBox.toPlainText().find(padIndexStr)
+        # self.textBox.highlightText(st_idx+1, st_idx+len(padIndexStr)-1, back=bg_color)
+
         self.textBox.textChanged.connect(self.manageIndexTextChangeEvent)
         # self.textBox.moveCursor(QTextCursor.MoveOperation.NoMove) # Simulate move so 
         # self.handleDirtyFlagChange(self.isIndexValueDiff())

@@ -7,7 +7,7 @@ block_cipher = None
 a = Analysis(
     ['src\\Doujinsee.py'],
     pathex=['.\\src\\'],
-    binaries=[('.\\src\\ext_lib\\UnRAR.exe', 'ext_lib')],
+    binaries=[('.\\src\\ext_lib\\UnRAR.exe', 'ext_lib'), ('.\\src\\ext_lib\\7z.exe', 'ext_lib')],
     datas=[('.\\src\\icons\\black-flag-icon.webp', 'icons')],
     hiddenimports=[],
     hookspath=[],

@@ -4,6 +4,7 @@ from ui.UIModules import *
 from data.ComicFileSystem import *
 from data.DatabaseModules import *
 from util.FuzzyMatchModule import *
+from data.Read7ZipModule import *
 from random import randint, random, shuffle
 from random import choice as randchoice
 
@@ -21,7 +22,6 @@ class UtilsMethodTest(unittest.TestCase):
     """
     Test stuff so I have piece of mind
     """
-
     
     class FakePath(object):
         def __init__(self, dir:bool):
@@ -836,6 +836,36 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(cfz.filepath, zipPath)
         self.assertEqual(len(cfz.directoryList), 63)
 
+    @unittest.skip("Testing Read7Zip")
+    def test_17_ZipFileTest(self):
+        "Testing 7z.exe transition"
+
+        testPaths = [
+            Path(r"test\[InCase] The Invitation (Ongoing - Chapter 2).zip"),
+            Path(r"test\[Pinvise] Medical Drunkard (Space Battleship Yamato 2199) [Eng] {doujin-moe.us}.zip"),
+            Path(r"test\[Tsukino Jyogi] A Certain Brewery's Secret Service (COMIC HOTMilK 2012-03).rar"),
+            Path(r"test\[Sago-Jou]  Ayafuya Rocket [English] (Hidamari Sketch) [Decensored].cbz"),
+            Path(r"test\(同人CG集) [GFF (栗林クリス)] TRUE END (スマイルプリキュア!).zip"),
+            Path(r"test\(C94) [North70 (Nanao Yukiji)] A Loving and Lewd Ox [English] [Aoitenshi].zip"),
+            Path(r"test\(COMIC1☆9) [dam labo (dam)] Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan  (Kantai Collection -KanColle-) [English] [Easy Baby].rar")
+        ]
+
+        for zipFilePath in testPaths:
+            if zipFilePath.suffix in ['.zip', '.cbz']:
+                zipFile = ZipFile(zipFilePath, mode='r')
+            else:
+                zipFile = rarfile.RarFile(zipFilePath, mode='r')
+            zip7File = Read7ZipFile(zipFilePath)
+
+            namelist = zipFile.namelist()
+            namelist.sort()
+            namelist2 = zip7File.namelist(posixPaths=True)
+            namelist2.sort()
+            
+            # self.assertSequenceEqual(namelist, namelist2)
+
+            filename = namelist[-1]
+            self.assertEqual(zipFile.read(filename), zip7File.read(filename))
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"

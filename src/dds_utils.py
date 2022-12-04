@@ -71,12 +71,15 @@ class File_Formats(object):
 
     GIF = 'gif'
     MP4 = 'mp4'
+    
+    IMAGE_LIKE_SET = set([WEBP, PNG, JPG, JPEG, GIF])
 
     MOVIE_SET = set([GIF, MP4])
 
     ZIP = 'zip'
     RAR = 'rar'
     _7ZIP = '7z'
+    CBZ = 'cbz'
 
     ARCHIVE_SET = set([ZIP, RAR, _7ZIP])
 

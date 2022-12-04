@@ -1,15 +1,23 @@
 # Active thoughts
 
+Spent like 4 hours trying out item delegation/MVC models. So bad in terms of examples/quick startup for code.
+Eventually I gave up cause 1) Its too fucking hard 2) I don't really care about clean UI if I have to give up tooltips for different things.
+MVC IS smoother on adding/generating thumbnails, so I might go back and try it if I hack around the tooltip stuff by getting the item -> mouse position later
+
 Main focus right now
 - Root DB initial slow read. Check if thats flashdrive related.
-- GIF support and resize review
-- 7za.exe support, perf and replace RAR
-- SearchExp, test and fix bugs.
-- Shelves, UI and signal support*
+  (This seems to be cause CF parsing takes longer sometimes, but now that there's feedback, I no longer worry about it.)
+- GIF support and resize review (still working on this)
+- 7za.exe support, perf and replace RAR (done this, its slower than both Zip & RAR so its a fallback on errors now)
+- SearchExp, test and fix bugs. (Stable but don't have support for adding multiple searchexp)
+- Shelves, UI and signal support* (Not yet, making a practical list first)
 
-## Root DB slow
-Test if I can load Root/Images faster. Aim is 5s for 1000 comics; this might be flashdrive related
-I have no idea how this happened though. The logs show nothing, dunno how to recreate it either.
+
+- 7Z should use the 7ZFile extension
+
+- Folder to zip should load a zip file (within the folder/)
+- Make the StackedWidgets only keep the Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
+
 
 # Searching Notes
 SearchExp is mostly done, need to add more tests

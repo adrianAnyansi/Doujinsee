@@ -1,6 +1,6 @@
 #Readable Module
 
-from PyQt6.QtGui import QImage
+from PyQt6.QtGui import QImage, QMovie
 from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from datetime import datetime
 from typing import Dict, Set, List, Tuple, Any, Sequence
@@ -400,7 +400,10 @@ class Comic(Readable):
         if not readableOpened:
             self.comicFile.unloadPage(self.coverPageTrueIdx)
         
-        # coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
+        if isinstance(coverImgFull, QMovie):
+            coverImgFull.jumpToFrame(0)
+            coverImgFull:QImage = coverImgFull.currentImage()
+
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation)
         self._antenna.madeNewCoverImgSgl.emit(coverImg) # Throw signal that new coverImage is available
         
@@ -423,10 +426,6 @@ class Comic(Readable):
         coverImg.save(str(self.coverImageFileName), AppSettings.IMG_SAVE_FORMAT, quality=100)
 
         return coverImg
-
-        # Wait for lock to be released
-        # self.coverImageLock.acquire(True)
-        # del coverImg
 
     class JSONName(object):
         id = 'id'

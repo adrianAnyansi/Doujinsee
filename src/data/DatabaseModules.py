@@ -10,7 +10,7 @@ from PyQt6.QtGui import QImage
 from PyQt6.QtCore import pyqtSignal, QObject
 
 from data.ComicFileSystem import ComicFile
-from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz
+from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz, GLOBAL_REF_OBJECT
 from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 from data.ReadableModule import Readable, Comic
 from data.AppSettings import AppSettings
@@ -127,145 +127,6 @@ class DB_Manager(object):
         "Solely here to throw warning if you dare init"
         raise Exception()
 
-    def clearDatabase():
-        "Only use for testing. Removes all data from database as if new"
-        DB_Manager.save_version:int = 0
-
-        # DB_Manager.monitoredFolders:Set[Path] = set()
-
-        # TODO: Add lock for comic_id/volume_id
-        DB_Manager.comic_seed:int = 1
-        DB_Manager.volume_seed:int = 1
-
-        # NOTE: List of objects/files in no order
-        DB_Manager.comicFileSet:Set[ComicFile] = set() # All comic-files
-        DB_Manager.comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
-        DB_Manager.comicObjList:List["Comic"] = [] # All comics
-        # volumeObjList:List["Volume"] = [] # All volumes
-        # shelfObjList:List["Shelf"] = [] # All shelf objects
-
-        # NOTE: Index Sets (for indexes in/not-use)
-        DB_Manager.artistMasterIndexSet: Set[str] = set()
-        DB_Manager.groupMasterIndexSet: Set[str] = set()
-        DB_Manager.tagMasterIndexSet: Set[str] = set()
-
-        # Indexing by book
-        DB_Manager.bookByArtist: Dict[IndexTerm, Set] = {}
-        DB_Manager.bookByGroup: Dict[IndexTerm, Set] = {}
-        DB_Manager.bookByTitle: Dict[str, Set] = {}
-        DB_Manager.bookByTag: Dict[IndexTerm, Set] = {}
-
-        # Super list of all index terms
-        DB_Manager.indexValidatorSingleton.clear()
-        # DB_Manager.fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
-        DB_Manager.cls_logger.warning("Internal database was cleared.")
-
-
-    def loadRootDatabase(db_save_filename=None) -> Dict:
-        """
-        Load root database from file
-        This will overwrite all current values so only use on startup
-        Returns a dict verifying if file was found & doc was loaded
-        """
-        if not db_save_filename:
-            db_save_filename:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
-
-        logger = logging.getLogger('DBManager:RootDBLoad')
-            
-        # TODO: Formalize errors, do try-catch, throw fileNotFound error?
-        loadedDB = {'load':False, 'file':False}
-        highestComicId = 0 # NOTE: Still track used ids and update DB
-        highestVolumeId = 0
-        try:
-            with open(db_save_filename, mode='r', encoding='utf8') as root_db_file: # read-only
-                loadedDB['file'] = True
-                json_text = root_db_file.read()
-                json_obj = json.loads(json_text)
-
-                logger.info(f"Reading Root Database at {db_save_filename}")
-                # Load ComicFiles
-                for cf_json in json_obj[AppSettings.COMIC_FILE_INT_DB]:
-                    if DB_Manager.stopThread:
-                        logger.warn("Stopping rootLoad thread early")
-                        return
-                    try:
-                        cf = ComicFile.BuildComicFile(cf_json)
-                        DB_Manager.addComicFile(cf)
-                    except Exception as e:
-                        logger.warning(f"Failed to load ComicFile {cf_json} exception: {format_exc(e)}")
-                
-                logger.info(f"Pulled {len(DB_Manager.comicFileSet)} comicFiles from Root DB")
-                # Load Readables
-                for c_json in json_obj[AppSettings.READABLE_INT_DB]:
-                    if DB_Manager.stopThread:
-                        logger.warn("Stop rootLoad thread early")
-                        return
-                    # NOTE: Comic id is trusted for ROOT DB
-                    try:
-                        cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
-                        # NOTE: if cf is None, comic is None. Rather it should be orphaned
-                        c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
-                        highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
-                        DB_Manager.addComic(c_comic)
-                    except Exception as e:
-                        logger.warning(f"Failed to load Comic {c_json} exception: {format_exc(e)}")
-
-                # FIXME: Implement everything else
-                logger.info(f"Built {len(DB_Manager.comicObjList)} readables from Root DB")
-
-                loadedDB['load'] = True
-                DB_Manager.comic_seed = highestComicId+1
-        except FileNotFoundError as fne:
-            logger.warning(f"Root database. File not found {fne}")
-        except Exception as e:
-            logger.warning(f"Generic exception {db_save_filename} as {e}")
-
-        return loadedDB
-
-    def writeRootDatabase(db_save_filename=None) -> bool:
-        """
-        Write database to file. 
-        Create a valid JSON UTF8 string and write to file.
-        NOTE: Write cannot be interrupted.
-        """
-        logger = logging.getLogger('DBManager:RootDBWrite')
-        if not db_save_filename:
-            db_save_filename = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
-        logger.debug(f"Writing down the root database to {db_save_filename}")
-
-        namespace = genRandomStr(26) # TODO: Change to based on time
-
-        root_obj = {AppSettings.COMIC_FILE_INT_DB:[],
-                    AppSettings.READABLE_INT_DB: [],
-                    "namespace":namespace,
-                    "authority":"MAIN"}
-        
-        # Write all comicFiles
-        comicRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
-        for comicFile in DB_Manager.comicFileSet:
-            comicRef.append(comicFile)
-        
-        # TODO: Write all readables
-        readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
-        for comic in DB_Manager.comicObjList:
-            readableRef.append(comic)
-
-        # TODO: Write to temp file before overwriting
-
-        # TODO: Make the write individual folder stuff
-
-        try:
-            json_str = json.dumps(root_obj, ensure_ascii=False, cls=ComicJSONEncoder)
-            root_db_file:BufferedWriter = open(db_save_filename, mode='w', encoding='utf8')
-            root_db_file.write(json_str)
-            root_db_file.close()
-        except Exception as e:
-            logger.warning(f"Error occurred writing root db {e}")    
-            return False
-
-        logger.debug(f"Finished the root db to {db_save_filename}")
-        return True
-        
     # ==========================================================================================
 
     def getComicId():
@@ -408,9 +269,152 @@ class DB_Manager(object):
                 indexRef.setdefault(indexTerm, set()).add(readable) # add to index ref
                 dtlIndexSet.add(indexTerm)
 
+    # ======================================================================================================
+    # Root database cleaing & ingestion
+    # ======================================================================================================
+
+    def clearDatabase():
+        "Only use for testing. Removes all data from database as if new"
+        DB_Manager.save_version:int = 0
+
+        # DB_Manager.monitoredFolders:Set[Path] = set()
+
+        # TODO: Add lock for comic_id/volume_id
+        DB_Manager.comic_seed:int = 1
+        DB_Manager.volume_seed:int = 1
+
+        # NOTE: List of objects/files in no order
+        DB_Manager.comicFileSet:Set[ComicFile] = set() # All comic-files
+        DB_Manager.comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
+        DB_Manager.comicObjList:List["Comic"] = [] # All comics
+        # volumeObjList:List["Volume"] = [] # All volumes
+        # shelfObjList:List["Shelf"] = [] # All shelf objects
+
+        # NOTE: Index Sets (for indexes in/not-use)
+        DB_Manager.artistMasterIndexSet: Set[str] = set()
+        DB_Manager.groupMasterIndexSet: Set[str] = set()
+        DB_Manager.tagMasterIndexSet: Set[str] = set()
+
+        # Indexing by book
+        DB_Manager.bookByArtist: Dict[IndexTerm, Set] = {}
+        DB_Manager.bookByGroup: Dict[IndexTerm, Set] = {}
+        DB_Manager.bookByTitle: Dict[str, Set] = {}
+        DB_Manager.bookByTag: Dict[IndexTerm, Set] = {}
+
+        # Super list of all index terms
+        DB_Manager.indexValidatorSingleton.clear()
+        # DB_Manager.fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
+        DB_Manager.cls_logger.warning("Internal database was cleared.")
 
 
+    def loadRootDatabase(db_save_filename=None) -> Dict:
+        """
+        Load root database from file
+        This will overwrite all current values so only use on startup
+        Returns a dict verifying if file was found & doc was loaded
+        """
+        if not db_save_filename:
+            db_save_filename:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
 
+        logger = logging.getLogger('DBManager:RootDBLoad')
+            
+        # TODO: Formalize errors, do try-catch, throw fileNotFound error?
+        loadedDB = {'load':False, 'file':False}
+        highestComicId = 0 # NOTE: Still track used ids and update DB
+        highestVolumeId = 0
+        try:
+            with open(db_save_filename, mode='r', encoding='utf8') as root_db_file: # read-only
+                loadedDB['file'] = True
+                json_text = root_db_file.read()
+                json_obj = json.loads(json_text)
+
+                logger.info(f"Reading Root Database at {db_save_filename}")
+                # Load ComicFiles
+                for cf_json in json_obj[AppSettings.COMIC_FILE_INT_DB]:
+                    if DB_Manager.stopThread:
+                        logger.warn("Stopping rootLoad thread early")
+                        return
+                    try:
+                        cf = ComicFile.BuildComicFile(cf_json)
+                        DB_Manager.addComicFile(cf)
+                        DB_Manager.updateStatusText(len(DB_Manager.comicFileSet), "Ingested {length} CFs")
+                    except Exception as e:
+                        logger.warning(f"Failed to load ComicFile {cf_json} exception: {str(e)}")
+                
+                logger.info(f"Pulled {len(DB_Manager.comicFileSet)} comicFiles from Root DB")
+                # Load Readables
+                for c_json in json_obj[AppSettings.READABLE_INT_DB]:
+                    if DB_Manager.stopThread:
+                        logger.warn("Stop rootLoad thread early")
+                        return
+                    # NOTE: Comic id is trusted for ROOT DB
+                    try:
+                        cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                        # NOTE: if cf is None, comic is None. Rather it should be orphaned
+                        c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
+                        highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
+                        DB_Manager.addComic(c_comic)
+                        DB_Manager.updateStatusText(len(DB_Manager.comicObjList), "Ingested {length} Comics")
+                    except Exception as e:
+                        logger.warning(f"Failed to load Comic {c_json} exception: {str(e)}")
+
+                # FIXME: Implement everything else
+
+                logger.info(f"Built {len(DB_Manager.comicObjList)} readables from Root DB")
+
+                loadedDB['load'] = True
+                DB_Manager.comic_seed = highestComicId+1
+        except FileNotFoundError as fne:
+            logger.warning(f"Root database. File not found {fne}")
+        except Exception as e:
+            logger.warning(f"Generic exception {db_save_filename} as {e}")
+
+        return loadedDB
+
+    def writeRootDatabase(db_save_filename=None) -> bool:
+        """
+        Write database to file. 
+        Create a valid JSON UTF8 string and write to file.
+        NOTE: Write cannot be interrupted.
+        """
+        logger = logging.getLogger('DBManager:RootDBWrite')
+        if not db_save_filename:
+            db_save_filename = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
+        logger.debug(f"Writing down the root database to {db_save_filename}")
+
+        namespace = genRandomStr(26) # TODO: Change to based on time
+
+        root_obj = {AppSettings.COMIC_FILE_INT_DB:[],
+                    AppSettings.READABLE_INT_DB: [],
+                    "namespace":namespace,
+                    "authority":"MAIN"}
+        
+        # Write all comicFiles
+        comicRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
+        for comicFile in DB_Manager.comicFileSet:
+            comicRef.append(comicFile)
+        
+        # TODO: Write all readables
+        readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
+        for comic in DB_Manager.comicObjList:
+            readableRef.append(comic)
+
+        # TODO: Write to temp file before overwriting
+
+        # TODO: Make the write individual folder stuff
+
+        try:
+            json_str = json.dumps(root_obj, ensure_ascii=False, cls=ComicJSONEncoder)
+            root_db_file:BufferedWriter = open(db_save_filename, mode='w', encoding='utf8')
+            root_db_file.write(json_str)
+            root_db_file.close()
+        except Exception as e:
+            logger.warning(f"Error occurred writing root db {e}")    
+            return False
+
+        logger.debug(f"Finished the root db to {db_save_filename}")
+        return True
+        
 
 
     # ======================================================================================================
@@ -472,7 +476,10 @@ class DB_Manager(object):
         """
         comicFileSet = set()
         logger = logger or logging.getLogger('DBManager:DirFile')
-        logger.debug(f"Ingesting directory {dir_path} for comicFiles, ignoring DB cfs {len(ignoreCFSet)}")
+        if dir_path.exists():
+            logger.debug(f"Ingesting directory {dir_path} for comicFiles, ignoring DB cfs {len(ignoreCFSet)}")
+        else:
+            logger.warning(f"Directory {dir_path} does not exist for ingestion")
 
         # Read in comicFiles based on files
         for comicFilePath in dir_path.iterdir():
@@ -487,6 +494,7 @@ class DB_Manager(object):
                     logger.debug(f"File is in ignore set {comicFilePath}")
                     continue
                 addedCF = DB_Manager.addComicFile(comicFile)
+                DB_Manager.updateStatusText(len(DB_Manager.comicFileSet), "Ingested {length} CFs")
                 if addedCF:
                     comicFileSet.add(comicFile)
             except Exception as e:
@@ -508,6 +516,7 @@ class DB_Manager(object):
                 comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
                 DB_Manager.addComic(comic)
                 comicList.append(comic)
+                DB_Manager.updateStatusText(len(DB_Manager.comicObjList), "Ingested {length} Comics")
             except Exception as e:
                 logger.warning(f"Could not ingest Comic/Readable {str(comicFilePath)} exception: {format_exc(e)}")
 
@@ -527,3 +536,9 @@ class DB_Manager(object):
             logger.debug(f"Filename {comicFile.filepath} has no valid pages")
             return False
         return True
+
+    def updateStatusText(length:int, msg:str):
+        "Helper func to update status text during database stuff"
+
+        if length % 13 == 0:
+            GLOBAL_REF_OBJECT.status2.setText(msg.format(length=length))

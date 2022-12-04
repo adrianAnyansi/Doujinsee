@@ -4,6 +4,7 @@ from PyQt6.QtCore import *
 from PyQt6.QtWidgets import QLayout, QWidget, QLayoutItem, QStyle, QSizePolicy
 from PyQt6.QtGui import *
 from typing import Dict, Tuple, Set, List, Callable
+from dds_utils import PerfTimer
 import logging
 from random import shuffle
 
@@ -121,6 +122,7 @@ class FlowLayout(QLayout):
         "Sets the spacing and geometry of each item based available space"
 
         # self.logger.info(f"Do Layout ran {rect}")
+        layoutT = PerfTimer('layout')
         
         left, top, right, bottom = self.getContentsMargins()
         effectiveRect:QRect = rect.adjusted(+left, +top, -right, -bottom)
@@ -163,6 +165,7 @@ class FlowLayout(QLayout):
 
         # self.logger.info(f'Invis is {invisValues}')
         self.layoutResized.emit((y + lineHeight - rect.y() + bottom))
+        self.logger.debug(f"Layout took {layoutT.readStr()}")
         
         return y + lineHeight - rect.y() + bottom
 
@@ -187,5 +190,5 @@ class FlowLayout(QLayout):
     def sortContents(self, sortLambda:Callable):
         "Sort contents using callable as sort function"
 
-        self.itemList.sort(sortLambda)
+        self.itemList.sort(key=sortLambda)
         self.update()

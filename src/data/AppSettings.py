@@ -55,7 +55,7 @@ class AppSettings(object):
     WRITE_DB_ON_EXIT = True
     READ_DB_ON_LOAD = True
     
-    PREFETCH = 9
+    PREFETCH = 5
     IMG_SAVE_FORMAT = 'png' # Used for thumbnails
 
     def writeConfigFile():

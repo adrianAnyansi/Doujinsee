@@ -261,6 +261,10 @@ class MainWindow(QMainWindow):
         TODO: Evaluate when library should be created
         """
 
+        # For library, start waiting for the queue
+        self.libraryWidget.startComicQueueTimer()
+        DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.libraryWidget.queueComic)
+
         if AppSettings.READ_DB_ON_LOAD:
             self.startRootDatabaseThread()
             
@@ -323,12 +327,11 @@ class MainWindow(QMainWindow):
             self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from Root DB")
         
         # If library is open, load root database comics into it
-        self.libraryWidget.startComicQueueTimer()
-        self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
+        # self.libraryWidget.startComicQueueTimer()
+        # self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
         self.logger.info("Set comicPanels")
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
-        DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.libraryWidget.queueComic)
 
         # Start up multiple threads to load dir items
         if AppSettings.MONITORED_FOLDER:
@@ -351,7 +354,7 @@ class MainWindow(QMainWindow):
         self.shuffleBtn.setDisabled(False)
         self.openRandomBtn.setDisabled(False)
 
-        self.libraryWidget.stopComicQueueTimer()
+        self.libraryWidget.stopComicQueueTimer() # NOTE: Maybe increase timer check interval
         # self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
         # NOTE: Testing stuff
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
@@ -454,8 +457,8 @@ class MainWindow(QMainWindow):
         self.statusBarLabel.setText(f'{self.timing.stopWatchMsStr(watchTime)}')
 
         # self.timing.startWatch(f"comic_tab_tooltip {comicReadable.id}") 
-        if not is_release():
-            newComicTabComicReader.setTabToolTip(self.centerTabWidget.tabBar(), self.centerTabWidget.count()-1)
+        # if not is_release():
+        #     newComicTabComicReader.setTabToolTip(self.centerTabWidget.tabBar(), self.centerTabWidget.count()-1)
         
 
     def closeTabHandler(self):
