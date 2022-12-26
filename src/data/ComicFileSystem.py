@@ -70,7 +70,7 @@ class ComicFile(object):
                 ComicFile.classLogger.warning(f"An invalid filetype was passed {filepath}, ignoring")
                 return None
         except Exception as e:
-            ComicFile.classLogger.error(f"An unknown error occurred while parsing the file: {filepath}. {e}")
+            ComicFile.classLogger.warning(f"An unknown error occurred while parsing the file: {filepath}. {e}")
             return None
 
         raise Exception(f"File_ext was {file_ext} but nothing was returned")

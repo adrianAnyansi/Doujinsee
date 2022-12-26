@@ -306,8 +306,8 @@ class DB_Manager(object):
         # DB_Manager.fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
         DB_Manager.cls_logger.warning("Internal database was cleared.")
 
-
-    def loadRootDatabase(db_save_filename=None) -> Dict:
+    @staticmethod
+    def loadRootDatabase(db_save_filename:Path=None) -> Dict:
         """
         Load root database from file
         This will overwrite all current values so only use on startup
@@ -349,7 +349,8 @@ class DB_Manager(object):
                         return
                     # NOTE: Comic id is trusted for ROOT DB
                     try:
-                        cf = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                        cf:ComicFile = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                        # cf = None
                         # NOTE: if cf is None, comic is None. Rather it should be orphaned
                         c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
                         highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
@@ -371,7 +372,8 @@ class DB_Manager(object):
 
         return loadedDB
 
-    def writeRootDatabase(db_save_filename=None) -> bool:
+    @staticmethod   
+    def writeRootDatabase(db_save_filename:Path=None) -> bool:
         """
         Write database to file. 
         Create a valid JSON UTF8 string and write to file.
@@ -379,7 +381,7 @@ class DB_Manager(object):
         """
         logger = logging.getLogger('DBManager:RootDBWrite')
         if not db_save_filename:
-            db_save_filename = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
+            db_save_filename:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB)
         logger.debug(f"Writing down the root database to {db_save_filename}")
 
         namespace = genRandomStr(26) # TODO: Change to based on time
@@ -444,6 +446,8 @@ class DB_Manager(object):
                 logger.info(f"File {comicDBPath} does not exist")
                 return retSet
             
+            # TODO: Fix function
+            return
             comicJson = json.loads(comicDBPath)
             comicFileJson = comicJson[AppSettings.COMIC_FILE_INT_DB]
             readableJson = comicJson[AppSettings.READABLE_INT_DB]
@@ -498,7 +502,7 @@ class DB_Manager(object):
                 if addedCF:
                     comicFileSet.add(comicFile)
             except Exception as e:
-                logger.warning(f"Could not ingest comicFile {str(comicFilePath)} exception: {format_exc(e)}")
+                logger.warning(f"Could not ingest comicFile {str(comicFilePath)} exception: {format_exc()}")
         
         logger.info(f"Loaded {len(comicFileSet)} comicFiles from {dir_path}")
 
@@ -518,7 +522,7 @@ class DB_Manager(object):
                 comicList.append(comic)
                 DB_Manager.updateStatusText(len(DB_Manager.comicObjList), "Ingested {length} Comics")
             except Exception as e:
-                logger.warning(f"Could not ingest Comic/Readable {str(comicFilePath)} exception: {format_exc(e)}")
+                logger.warning(f"Could not ingest Comic/Readable {str(comicFilePath)} exception: {format_exc()}")
 
         logger.debug(f"Created {len(comicList)} comics and generated thumbnail images")
         

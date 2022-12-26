@@ -19,6 +19,7 @@ from functools import reduce, partial
 from queue import Queue
 from random import randint
 from pathlib import Path
+from math import ceil
 
 from data.DatabaseModules import Readable, DB_Manager, AppSettings
 from data.IndexModule import IndexTerm
@@ -46,17 +47,17 @@ class ComicPanel (QFrame):
     Can be clicked to reveal more details
     Can be double-clicked to open the comic as a new tab.
     """
-    PAGE_ICON_RADIUS = 32
+    PAGE_ICON_RADIUS:int = 32
     # TODO: Perform certain tranformations on super tall/wide pictures*
-    COVER_PAGE_V_WIDTH = 149 #159
-    COVER_PAGE_H_HEIGHT = 284 # Center image within this box
+    COVER_PAGE_V_WIDTH:int = 149 #159
+    COVER_PAGE_H_HEIGHT:int = 284 # Center image within this box
     # TODO: formalize right column width
-    RIGHT_SIDE_WIDTH = 35
-    COVER_PAGE_H_WIDTH = COVER_PAGE_V_WIDTH * 2 + RIGHT_SIDE_WIDTH # cover + right_icons + spacing + cover. So gotta pass that info
+    RIGHT_SIDE_WIDTH:int = 35
+    COVER_PAGE_H_WIDTH:int = COVER_PAGE_V_WIDTH * 2 + RIGHT_SIDE_WIDTH # cover + right_icons + spacing + cover. So gotta pass that info
 
-    BOTTOM_HEIGHT = 25
+    BOTTOM_HEIGHT:int = 25
 
-    classLogger = logging.getLogger("ComicPanel")
+    classLogger:logging.Logger = logging.getLogger("ComicPanel")
 
     # Signals are declared as class variables but used as instances
     
@@ -82,7 +83,7 @@ class ComicPanel (QFrame):
         self.gridLayout = QGridLayout()
         self.gridLayout.setVerticalSpacing(0)
         self.gridLayout.setHorizontalSpacing(2)
-        horizontalOffset = self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH
+        horizontalOffset:int = int(self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH)
 
         self.imageLabel = QLabel()
         # set up imageLabel later, for now set to default vertical size
@@ -178,20 +179,20 @@ class ComicPanel (QFrame):
 
         GLOBAL_REF_OBJECT.status1.setText(f"Cover {'New' if not self.readable.coverImageFileName else ''} Img: {self.readable.id}")
         self.imageLabel.update()
-        img_width:int = self.imageLabel.pixmap().width()
+        img_width:int = int(self.imageLabel.pixmap().width())
         # TODO: Link title & artist width to this value
         self.titleLabel.setMaximumWidth(img_width-2)
 
-    def resizeImgAndTitle(self, ratio:int):
+    def resizeImgAndTitle(self, ratio:float):
         "Resize image and corresponding title bit"
         # Add super vertical* to if-else
         if ratio < Image_Framing.VERTICAL:
             self.imageLabel.setFixedSize(ComicPanel.COVER_PAGE_V_WIDTH, ComicPanel.COVER_PAGE_H_HEIGHT)
-            self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH)
+            self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + int(self.gridLayout.horizontalSpacing()) + ComicPanel.RIGHT_SIDE_WIDTH)
         else:
-            img_width = ratio * ComicPanel.COVER_PAGE_H_HEIGHT
+            img_width = int(ratio * ComicPanel.COVER_PAGE_H_HEIGHT)
             self.imageLabel.setFixedSize(img_width, ComicPanel.COVER_PAGE_H_HEIGHT)
-            self.titleLabel.setMaximumWidth(img_width + self.gridLayout.horizontalSpacing() )
+            self.titleLabel.setMaximumWidth(img_width + int(self.gridLayout.horizontalSpacing()) )
 
     def enterEvent(self, event:QMouseEvent) -> None:
         self.setStyleSheet("QFrame {background-color: #9f22a3}")
@@ -383,7 +384,8 @@ class ComicReader(QScrollArea):
         self.prevPageAction.triggered.connect(partial(self.changePage, forwards=False))
 
         def scrollAmount(dist):
-            self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dist*0.8)
+            self.verticalScrollBar().setValue(int(self.verticalScrollBar().value() - dist*0.8))
+
         upAction, downAction = QAction(self), QAction(self)
         upAction.setShortcuts([Qt.Key.Key_Up])
         downAction.setShortcuts([Qt.Key.Key_Down])
@@ -495,7 +497,7 @@ class ComicReader(QScrollArea):
         
         dist = scrEvent.angleDelta().y() # -negative is downwards
         # but scrollbar uses computer graphics formats
-        self.verticalScrollBar().setValue(self.verticalScrollBar().value() - dist*0.8)
+        self.verticalScrollBar().setValue(int(self.verticalScrollBar().value() - dist*0.8))
             
     def contextMenuEvent(self, ctxMenuEvent:QContextMenuEvent):
         "Show context Menu with options"
@@ -537,12 +539,12 @@ class ComicReader(QScrollArea):
 
         # Resize the scrollbar
         self.VscrollBar.move(re.size().width()-self.VscrollBar.sizeHint().width(), 0) # TODO: Vscroll resizes for some reason
-        self.VscrollBar.setFixedHeight(re.size().height())
+        self.VscrollBar.setFixedHeight(int(re.size().height()))
 
         # Resize mouse controls
         for mouseControl in [self.mouseRightControl, self.mouseLeftControl]:
-            mouseControl.setFixedSize(re.size().width() * ComicReader.MOUSE_CONTROL_PCT, re.size().height())
-        self.mouseRightControl.move(re.size().width() * (1-ComicReader.MOUSE_CONTROL_PCT), 0)
+            mouseControl.setFixedSize(ceil(re.size().width() * ComicReader.MOUSE_CONTROL_PCT), re.size().height())
+        self.mouseRightControl.move(ceil(re.size().width() * (1-ComicReader.MOUSE_CONTROL_PCT)), 0)
 
         self.resizeTimer.stop() # Stop and restart timer
 
@@ -638,7 +640,7 @@ class ComicReader(QScrollArea):
         self.logger.log(logging.NOTSET, f"ComicReader Page resize: {img_ratio}, container:{stackedPageWidget.size()}, SA size:{scrollAreaSize}")
 
         if img_ratio < Image_Framing.SQUARE:
-            width = scrollAreaSize.width() # Remove scrollbar width
+            width:int = int(scrollAreaSize.width()) # Remove scrollbar width
             width = min(ComicReader.PAGE_V_MAX_WIDTH, width) # Max width but doesn't center
             qlabel.setFixedWidth(width)
             
@@ -646,7 +648,7 @@ class ComicReader(QScrollArea):
             qlabel.setPixmap(QPixmap.fromImage(qimg.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)))
             self.logger.log(logging.NOTSET, f"Set pixmap took {self.timing.stopWatchMs('setpixmap')}ms")
 
-            height = width / img_ratio
+            height = int(width / img_ratio) # Rounds down
             qlabel.setFixedHeight(height)
         else:
 
@@ -661,7 +663,7 @@ class ComicReader(QScrollArea):
                 qlabel.setPixmap(QPixmap.fromImage(qimg.scaledToWidth(width, Qt.TransformationMode.SmoothTransformation)))
                 self.logger.log(logging.NOTSET, f"Set pixmap took {self.timing.stopWatchMs('setpixmap')}ms")
 
-                height = width / img_ratio
+                height = int(width / img_ratio) # Rounds down
                 qlabel.setFixedHeight(height)
 
             else: # DISABLED This is a spread, use the same height as other vertical pages
@@ -707,10 +709,10 @@ class ComicReader(QScrollArea):
         
         if True or img_ratio < Image_Framing.SQUARE:
             width = scrollAreaSize.width() # Remove scrollbar width
-            width = min(ComicReader.PAGE_V_MAX_WIDTH, width) # Max width but doesn't center
+            width:int = min(ComicReader.PAGE_V_MAX_WIDTH, width) # Max width but doesn't center
             qlabel.setStyleSheet("background:yellow")
             qlabel.setFixedWidth(width)
-            height = width / img_ratio
+            height = int(width / img_ratio)
             qlabel.setFixedHeight(height)
             
             pt = PerfTimer('setpixmap')
@@ -834,8 +836,8 @@ class ReadableLibrary(QScrollArea):
 
     QUEUE_NOCOVER_TIME = 10
     QUEUE_COVER_TIME = 1
-    PANEL_PER_ITER = 2000
-    QUEUE_CHECK_INTERVAL = 10
+    PANEL_TIME_PER_ITER = 20
+    QUEUE_CHECK_INTERVAL = 100
     
     def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, readableList:List[Readable]=None):
         """
@@ -892,7 +894,7 @@ class ReadableLibrary(QScrollArea):
 
         self.containerWidget.setFixedHeight(10000) # TODO: Bad default
         parentWidgetSize:QSize = self.size()
-        self.containerWidget.setMinimumWidth(parentWidgetSize.width())
+        self.containerWidget.setMinimumWidth(int(parentWidgetSize.width()))
         self.containerWidget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
 
         # Detail pane
@@ -943,7 +945,7 @@ class ReadableLibrary(QScrollArea):
         "Resize handler"
         self.logger.log(logging.NOTSET, f"Resize event for the Readable libContainerWidget {resizeEvent.size()}<-{resizeEvent.oldSize()}")
         # self.containerWidget.setMinimumWidth(resizeEvent.size().width())
-        self.containerWidget.setFixedHeight(self.fLayout.heightForWidth(resizeEvent.size().width()))
+        self.containerWidget.setFixedHeight(int(self.fLayout.heightForWidth(resizeEvent.size().width())))
 
     def setReadableList(self, comicList:List[Readable], format=None):
         """
@@ -1022,7 +1024,7 @@ class ReadableLibrary(QScrollArea):
     def evalComicQueue(self):
         "Pops off queue to add to library"
         # self.logger.info("Evaluating timer queue")
-        amount = ReadableLibrary.PANEL_PER_ITER
+        amount = ReadableLibrary.PANEL_TIME_PER_ITER
         
         # self.containerWidget.setUpdatesEnabled(False)
         while amount > 0 and len(self.comicLoadQueue) > 0:

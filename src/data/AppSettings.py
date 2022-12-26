@@ -39,24 +39,24 @@ class AppSettings(object):
 
     ROOT_LOC = Path(r"./settings/").absolute() # TODO: Rename to setting location?
     CONFIG_FILE = Path(r"config.yml")
-    THUMBNAIL_FOLDER = Path(r"thumbnails/")
-    MONITORED_FOLDER = set()
+    THUMBNAIL_FOLDER:Path = Path(r"thumbnails/")
+    MONITORED_FOLDER:Set[Path] = set()
 
-    ROOT_DB = "doujinsee.dds"
-    ROOT_LOG = "doujinsee.log"
+    ROOT_DB:str = "doujinsee.dds"
+    ROOT_LOG:str = "doujinsee.log"
 
-    DB_FOLDER = ".dd_db"
-    LIBRARY_DB = "library.json"
+    DB_FOLDER:str = ".dd_db"
+    LIBRARY_DB:str = "library.json"
     
-    COMIC_FILE_INT_DB = "comicFile"
-    READABLE_INT_DB = "readable"
+    COMIC_FILE_INT_DB:str = "comicFile"
+    READABLE_INT_DB:str = "readable"
 
-    AUTO_IMPORT = True
-    WRITE_DB_ON_EXIT = True
-    READ_DB_ON_LOAD = True
+    AUTO_IMPORT:bool = True
+    WRITE_DB_ON_EXIT:bool = True
+    READ_DB_ON_LOAD:bool = True
     
-    PREFETCH = 5
-    IMG_SAVE_FORMAT = 'png' # Used for thumbnails
+    PREFETCH:int = 5
+    IMG_SAVE_FORMAT:str = 'png' # Used for thumbnails
 
     def writeConfigFile():
         "Write config file"

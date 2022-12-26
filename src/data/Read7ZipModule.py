@@ -22,9 +22,9 @@ class Read7ZipFile(object):
 
     TABLE_START = '--'
     
-    TEST_ARGS = ('t', '--')
-    READ_FILE_ARGS = ('e', '-so', '--', )
-    READ_ARGS = ('e', '-so', '--')
+    TEST_ARGS:List[str] = ('t', '--')
+    READ_FILE_ARGS:List[str] = ('e', '-so', '--', )
+    READ_ARGS:List[str] = ('e', '-so', '--')
 
     classLogger = logging.getLogger('Read7ZipFile')
 
@@ -75,13 +75,13 @@ class Read7ZipFile(object):
 
     def testArchive(self):
         "Test an archive & the return code"
-        args:Tuple[str] = Read7ZipFile.TEST_ARGS + (str(self.filepath.absolute()), )
+        args:List[str] = Read7ZipFile.TEST_ARGS + (str(self.filepath.absolute()), )
         return Read7ZipFile.runCommand(args, encoding='utf-8')
     
     def namelist(self, posixPaths=False) -> List[str]:
         "Return the list of files in this archive"
 
-        args:Tuple[str] = Read7ZipFile.LIST_ARGS + (str(self.filepath.absolute()), )
+        args:List[str] = Read7ZipFile.LIST_ARGS + (str(self.filepath.absolute()), )
         cmdOutput = Read7ZipFile.runCommand(args)
         
         try:
@@ -107,7 +107,7 @@ class Read7ZipFile(object):
             filename:str = line[filename_st:].strip()
             
             if posixPaths:
-                filename:str = Path(line[filename_st:].strip()).as_posix()
+                filename = Path(line[filename_st:].strip()).as_posix()
             
             if Read7ZipFile.isDirAttr(attr):
                 filename += '/'
@@ -118,14 +118,14 @@ class Read7ZipFile(object):
     def read(self, filename:str) -> bytes:
         "Read/Extract a single file to stdout"
         
-        args:Tuple[str] = Read7ZipFile.READ_FILE_ARGS + (str(self.filepath.absolute()), filename )
+        args:List[str] = Read7ZipFile.READ_FILE_ARGS + [str(self.filepath.absolute()), filename ]
         cmdOutput = Read7ZipFile.runCommand(args)
         return cmdOutput # return bytes
 
     def readAll(self) -> List[bytes]:
         "Read/Extract all files to stdout"
 
-        args:Tuple[str] = Read7ZipFile.READ_ARGS (str(self.filepath.absolute()), )
+        args:List[str] = Read7ZipFile.READ_ARGS + [str(self.filepath.absolute())]
 
         cmdOutput = Read7ZipFile.runCommand(args)
         return cmdOutput # return bytes

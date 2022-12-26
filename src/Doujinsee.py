@@ -109,7 +109,7 @@ class MainWindow(QMainWindow):
         #     logger.info("Manually saved database")
         
         self.shuffleBtn.setDisabled(True)
-        self.shuffleBtn.clicked.connect(lambda: self.libraryWidget.shuffle())
+        self.shuffleBtn.clicked.connect(lambda: self.libraryWidget.shuffle()) # lambda to be replaced to check for lib widget existance
 
         self.openRandomBtn = QPushButton("Open Random")
         self.openRandomBtn.setDisabled(True)
@@ -485,8 +485,8 @@ class MainWindow(QMainWindow):
 
     def cycleTabs(self, forwards=True):
         self.logger.debug(f"Cycle tab forwards{forwards}")
-        dir = 1 if forwards else -1
-        next_idx = (self.centerTabWidget.currentIndex() + dir) % self.centerTabWidget.count()
+        tab_move_dir = 1 if forwards else -1
+        next_idx = (self.centerTabWidget.currentIndex() + tab_move_dir) % self.centerTabWidget.count()
         # TODO: Make new toolbar, allow icon to show for closeable
         self.centerTabWidget.setTabVisible(next_idx, True)
 
@@ -536,26 +536,31 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
         logLevel = logging.CRITICAL
 
     # TODO: Create a special logger that can handle QT params
-    extra_dict = {
-        'level':logLevel,
-        'lineno':context.line,
-        'func': context.function,
-        'msg': message
-    }
+    # extra_dict = {
+    #     'level':logLevel,
+    #     'lineno':context.line,
+    #     'func': context.function,
+    #     'msg': message
+    # }
 
-    # Override this "warning"
+    # NOTE: Override this "warning"
     if message == 'libpng warning: iCCP: known incorrect sRGB profile':
         logLevel = logging.DEBUG
 
     logging.getLogger(f'{context.category}').log(logLevel, message)
 
+
 # ==============================================================================
 
 VERSION = '0.0.4'
+window = None
+app = None
 
 if __name__ == "__main__":
 # ==============================================================================
     
+    # multiprocessing is handled by Pyinstaller >= 3.3
+
     parser:ArgumentParser = ArgumentParser()
     parser.add_argument('--root', '-r', action='store', help='Change the root setting location')
     parser.add_argument('--no-log', action='store_true', help='Do not log to file at all')
@@ -630,12 +635,40 @@ if __name__ == "__main__":
     window.setUnifiedTitleAndToolBarOnMac(True) # Dont think this does anything on Win?? Also no toolbar
     app.aboutToQuit.connect(window.quitApplicationHandler)
 
+    def pyqt_global_excepthook(exc_type, exc_value, exc_tb):
+        "Python System Wide Exception Handler"
+
+        global window, app
+        tracebackStr = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+
+        logger = logging.getLogger(__name__)
+        logger.critical("You done fucked up now")
+        logger.critical(tracebackStr)
+        
+        # TODO: Output program encountered a fatal error and has to close
+
+        QThreadPool.globalInstance().clear()
+        if window != None:
+            window.pageLoadThread.stopThread = True
+            app.aboutToQuit.disconnect(window.quitApplicationHandler)
+            DB_Manager.stopThread = True
+            window = None
+        
+        QApplication.exit(1)
+        # sys.exit(1)
+        # app.quit(1)
+        
+    # Only enable on release
+    if is_release():
+        sys.excepthook = pyqt_global_excepthook # Catch errors that crash the app and log them
+
     window.show()
     logger.info(f'{"Release" if is_release() else "Debug"} build {VERSION} is running')
     logger.info("Application show")
 
-    try:
-        app.exec()
-    except Exception as e:
-        logger.critical("You done fucked up now")
-        logger.critical(traceback.format_exc(e))
+    # try:
+    sys.exit(app.exec())
+    # except Exception as e:
+    #     logger.critical("You done fucked up now")
+    #     logger.critical(traceback.format_exception(e))
+    #     time.sleep(10)

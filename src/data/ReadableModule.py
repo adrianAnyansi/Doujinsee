@@ -264,7 +264,7 @@ class Comic(Readable):
         if not pageRange and self.comicFile:
             self.pageRange = Readable.PageRange(self.comicFile.pageCount)
 
-        self.hiddenPages = []
+        self.hiddenPages:List[int] = []
         self.pageMapping:List[int] = []
         self.pageCount:int = 0
 
@@ -273,8 +273,8 @@ class Comic(Readable):
             #         self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
 
             naturalSortIdxes = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
-            self.pageMapping:List[int] = naturalSortIdxes
-            self.pageCount:int = self.comicFile.pageCount
+            self.pageMapping = naturalSortIdxes
+            self.pageCount = self.comicFile.pageCount
 
         # Set cover pages & etc
         self.skipCover:bool = False
@@ -282,7 +282,7 @@ class Comic(Readable):
         if self.pageRange:
             self.coverPageTrueIdx = self.pageRange.startIdx
         # self.coverImage:QImage = None
-        self.coverImageFileName:str = None
+        self.coverImageFileName:Path = None
 
         self.readHistory:List[datetime] = []
         self.downloadDate:datetime = None # TODO: Implement this; self.comicFile.source.modifiedDate
@@ -317,6 +317,7 @@ class Comic(Readable):
         n_page_idx = self.mapToPageCFIdx(page_idx)
         return self.comicFile.loadPageToCache(n_page_idx, noPrefetch=True)
 
+    @staticmethod
     def Build(comic_id:str, comicFile:ComicFile, comicJSON:Dict) -> "Comic":
         """
         Build a Comic object from a written database (dict). Core values are expected to exist
@@ -381,7 +382,7 @@ class Comic(Readable):
                 self.coverPageTrueIdx = page_idx
                 coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
             else:
-                coverImgFull:QImage = QImage(str(img_filename.absolute()))
+                coverImgFull = QImage(str(img_filename.absolute()))
             
             if self.coverImageFileName:
                 old_coverImgFn:Path = Path(self.coverImageFileName)
@@ -394,7 +395,7 @@ class Comic(Readable):
             return coverImg
         
         else: # Use default coverPageTrueIdx
-            coverImgFull:QImage = self.comicFile.getPage(self.coverPageTrueIdx)
+            coverImgFull = self.comicFile.getPage(self.coverPageTrueIdx)
 
         # HACK: If you have a comic open, do not unload the image, but think about this*
         if not readableOpened:
@@ -402,7 +403,7 @@ class Comic(Readable):
         
         if isinstance(coverImgFull, QMovie):
             coverImgFull.jumpToFrame(0)
-            coverImgFull:QImage = coverImgFull.currentImage()
+            coverImgFull = coverImgFull.currentImage()
 
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation)
         self._antenna.madeNewCoverImgSgl.emit(coverImg) # Throw signal that new coverImage is available

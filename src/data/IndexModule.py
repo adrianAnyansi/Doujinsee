@@ -19,6 +19,8 @@ class IndexTerm(object):
         GROUP = "G:"
         TAG = "TG:"
 
+        # NOTE: Maybe explicit str concat operation
+
     def __init__(self, string:str, flag:"IndexTerm.Flag") -> None:
         self.true_str = string
         self.flag = flag
@@ -36,7 +38,9 @@ class IndexTerm(object):
         return self.hash_val 
 
     # Required for dict hash to work as intended
-    def __eq__(self, other:"IndexTerm") -> bool:
+    def __eq__(self, other:object) -> bool:
+        if not isinstance(other, IndexTerm):
+            return NotImplemented
         return self.hash_val == other.hash_val
 
     @property
@@ -48,6 +52,7 @@ class IndexTerm(object):
 
     HALF_WHITESPACE = ' '
     # Static function
+    @staticmethod
     def convertToDisplayStr(string:str):
         return f"「{string}」"
 
@@ -74,6 +79,7 @@ class IndexTagColor(object):
     COLOR_BAND = 15
     COLOR_RANGE = 70
 
+    @staticmethod
     def hash(hash_str:str, lowerNow=False) -> int:
         if not lowerNow:
             hash_str = hash_str.lower()
@@ -85,6 +91,7 @@ class IndexTagColor(object):
         
         return hash & (2**IndexTagColor.HASH_WIDTH-1)
 
+    @staticmethod
     def calcColor(indexTerm:IndexTerm=None, flag:IndexTerm.Flag=None) -> QColor:
         if indexTerm and isinstance(indexTerm, IndexTerm):
             tagColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
@@ -92,8 +99,8 @@ class IndexTagColor(object):
             if indexTerm.flag != IndexTerm.Flag.TAG:
                 hash_str = indexTerm.hash_str
                 index_hash_num = IndexTagColor.hash(hash_str)/2**IndexTagColor.HASH_WIDTH
-                index_darker_offset = (((index_hash_num * 120) // 30)*30) + 50
-                tagColor = tagColor.darker(index_darker_offset)
+                index_darker_offset:int = (((index_hash_num * 120) // 30)*30) + 50
+                tagColor = tagColor.darker(int(index_darker_offset))
                 # logging.getLogger("IndexTagColor").info(f"For term:{hash_str}, calc is {tagColor.name()}")
         elif flag:
             tagColor = IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX)

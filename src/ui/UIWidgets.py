@@ -6,6 +6,7 @@ from pathlib import Path
 from random import randint
 from typing import Optional, List, Dict, Tuple, Any, Iterable, Union, Callable
 from threading import Lock
+from math import ceil
 
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
@@ -227,6 +228,7 @@ class SuggestionWidget(QListWidget):
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, parent=self))
         
         self.optionList:List[str] = None # Internal optionlist used for sorting
+        self.colorList:List[Iterable[str]] = None
         self.logger = logging.getLogger("SuggestWidget")
         self.timing = AppTiming()
 
@@ -256,8 +258,8 @@ class SuggestionWidget(QListWidget):
         if optionList == self.optionList:
             return # dont refresh
         
-        self.optionList:List[str] = optionList
-        self.colorList:List[str] = colorList
+        self.optionList = optionList
+        self.colorList = colorList
         idx = 0
 
         while self.count() < len(optionList):
@@ -480,11 +482,11 @@ class SearchWidget(QFrame):
 
         logger.debug("Set char formats for syntax")
 
-    def __init__(self, parent:Optional[QWidget]=None, suggestWidget:SuggestionWidget=None, 
+    def __init__(self, parent:Optional[QWidget]=None, suggestWidget:Optional[SuggestionWidget]=None, 
             optionList:List[Any]=[]):
         # Create and set search bar
         super().__init__(parent=parent)
-        self.logger = logging.getLogger('SearchWidget')
+        self.logger:logging.Logger = logging.getLogger('SearchWidget')
         if not SearchWidget.propFmt:
             SearchWidget.setCharFormats(self.logger)
         
@@ -499,7 +501,7 @@ class SearchWidget(QFrame):
             ''')
         self.layout().setContentsMargins(0,0,0,0)
 
-        self.searchTextEdit = QCustomTextEdit(singleLine=True)
+        self.searchTextEdit:QCustomTextEdit = QCustomTextEdit(singleLine=True)
         
         # TODO: Add X button and other options
         self.closeBtn = QPushButton('X')
@@ -540,7 +542,7 @@ class SearchWidget(QFrame):
         # self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
 
         self.type = None
-        self.optObjList = optionList
+        self.optObjList:List[Any] = optionList
         self.searchTextEdit.setSuggestWidget(suggestWidget, optionList)
 
 
@@ -720,16 +722,17 @@ class QCustomTextEdit(QTextEdit):
         if singleLine:
             fontMetrics = self.fontMetrics()
             height:int = fontMetrics.height()
-            self.minHeight = height+self.document().documentMargin()*2
-            self.setMaximumHeight(height+self.document().documentMargin()*2)
+            self.minHeight:int = ceil(height+self.document().documentMargin()*2)
+            # self.setMaximumHeight(self.minHeight)
             self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             # Disable enter/return
         else:
             fontMetrics = self.fontMetrics()
             height:int = fontMetrics.height()
             # NOTE: Set 2 lines as default, should be expandable
-            self.minHeight = height*2+self.document().documentMargin()*2
-            self.setMaximumHeight(height*2+self.document().documentMargin()*2)
+            self.minHeight = ceil(height*2+self.document().documentMargin()*2)
+        
+        self.setMaximumHeight(self.minHeight)
 
         self.readOnlyList:List[List[int, str]] = [] # in start_idx, string format
         self.lastCursorIdx:int = 0 # tracking cursor location
@@ -737,7 +740,7 @@ class QCustomTextEdit(QTextEdit):
         self.cursorTimer:QTimer = None
         self.cursorOn:bool = False
         self.cursorFlipTime:datetime = None
-        self.cursorFlipIntervalMs:int = QApplication.cursorFlashTime()/2
+        self.cursorFlipIntervalMs:float = QApplication.cursorFlashTime()/2
         self.setCursorWidth(0) # Reject this cursor, and substitute it with my own!!
 
         self.lastText:str = ""
@@ -831,7 +834,7 @@ class QCustomTextEdit(QTextEdit):
         QTextEdit.paintEvent(self, event) # use paintEvent() of base class to do the main work
         
         if self.hasFocus(): # draw cursor (if widget has focus)
-            rect = self.cursorRect(self.textCursor())
+            rect:QRect = self.cursorRect(self.textCursor())
             rect.setWidth(2)
             painter = QPainter(self.viewport())
             # painter.fillRect(rect, self.textColor())
@@ -924,7 +927,7 @@ class QCustomTextEdit(QTextEdit):
         
         # lineCount = self.document().lineCount()
         # self.logger.info(f"Block count {self.document().blockCount()} lineCount {lineCount}")
-        textHeight:int = max(self.document().size().height(), self.minHeight)
+        textHeight:int = max(int(self.document().size().height()), self.minHeight)
         # self.document().blockCount()
         self.setMinimumHeight(textHeight)
             
@@ -934,7 +937,7 @@ class QCustomTextEdit(QTextEdit):
         # Determine edited string
         # self.logger.info("Cursor Change")
 
-        currCursor = self.textCursor()
+        currCursor:QTextCursor = self.textCursor()
         cursorIdx:int = self.textCursor().position()
         cursorDir:int = boolDipole((cursorIdx - self.lastCursorIdx) > 0)
         
@@ -1100,8 +1103,8 @@ class QCustomTextEdit(QTextEdit):
 
         if self.cursorTimer:
             self.killTimer(self.cursorTimer)
-        self.cursorTimer = self.startTimer(QApplication.cursorFlashTime()/10)
-        self.cursorFlipIntervalMs:int = QApplication.cursorFlashTime()/2
+        self.cursorTimer = self.startTimer(QApplication.cursorFlashTime()//10) # TODO: Use human detection interval
+        self.cursorFlipIntervalMs:float = QApplication.cursorFlashTime()/2
         self.cursorOn = True
         self.cursorFlipTime = datetime.now()
         self.timerEvent = lambda te: self.update()
@@ -1236,7 +1239,7 @@ class SettingsProperty(QWidget):
         self.textBox.setText('')
         
         for indexTerm in self.indexList:
-            tagColor = IndexTagColor.calcColor(indexTerm)
+            tagColor:QColor = IndexTagColor.calcColor(indexTerm)
             self.addPaddedIndexStr(indexTerm.true_str, bg_color=tagColor)
         
         if self.textBox.suggestWidget:

@@ -6,6 +6,18 @@ Contains code stuff and class explanations and implmentation details, might remo
 I really need to break up this file, its actually huge.
 
 
+# abroad thoughts
+- Error needs to be thrown for certain warnings during PyInstaller for missing modules. Had a build without PyQT I needed to track down.
+- Auto-save should not occur during the read phase of comics as it messes up the parsing of that folder*
+- On old PC, all QT functions need to be type-checked for non-float values
+- Maybe preload the thumbnail folder to get images into memory faster?
+- Put VS build/run/debug into the git so I don't need to remake it per PC
+- Rebuild clean testing/debug folder?
+- Instead of doing Files then Readables, build fake files (dont open) then load thumbnail from file or from CF so loading files doesn't cost read-time. 
+- Add byte-size to details
+- Add option to open page from details
+
+
 # Terms
 Explaining some Terms that I'm going to use a lot
 
