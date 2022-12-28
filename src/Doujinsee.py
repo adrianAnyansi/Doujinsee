@@ -23,7 +23,7 @@ from pathlib import Path
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
 
-from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT
+from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from data.DatabaseModules import DB_Manager, AppSettings
@@ -42,6 +42,7 @@ class MainWindow(QMainWindow):
 
         self.timing:AppTiming = AppTiming()
         self.timing.startWatch('startup')
+        self.startupTimer = PerfTimer("Startup")
 
         self.setWindowTitle(f"Doujinsee {VERSION}{'-debug' if not is_release() else ''}")
         self.setMinimumSize(1280, 800)
@@ -51,6 +52,7 @@ class MainWindow(QMainWindow):
         self.DB_Manager = DB_Manager
         self.openedReadables = {}
         # Going to do tab management in MainWindow*
+        self.WAIT_FOR_INGEST = True # Do not update database while directories are being read
         
         self.buildUI()
         # self.optionTab()
@@ -61,6 +63,11 @@ class MainWindow(QMainWindow):
         """
         Build widgets/layout for the main window
         """
+
+        # cursor:QCursor = QCursor(Qt.CursorShape.BlankCursor)
+        # QApplication.setOverrideCursor(cursor)
+        # QApplication.changeOverrideCursor(cursor)
+
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
         self.leftSideBar = QWidget()
@@ -286,13 +293,16 @@ class MainWindow(QMainWindow):
             self.autoSaveUITimer.start()
             self.logger.info("Started auto-save logic & timers")
         else:
-            self.autoSaveLabel = QLabel("🖫:X")
+            self.autoSaveLabel = QLabel("🖫:Disabled")
         
     def autoSaveRootDB(self):
         """
         Auto save root DB to a backup based on a timer.
         NOTE: This file should be deleted after the final root is saved.
         """
+        # NOTE: Writing temp info is ok but the newer file should be used
+        # if self.WAIT_FOR_INGEST:
+        #     return
         self.logger.debug("Writing root DB backup")
         DB_Manager.writeRootDatabase(AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk'))
         self.lastAutosaveDt = datetime.now()
@@ -323,7 +333,7 @@ class MainWindow(QMainWindow):
         Queue up checking and monitoring of folders
         """
         if AppSettings.READ_DB_ON_LOAD:
-            self.logger.info(f"Root database ({len(DB_Manager.comicObjList)}) comics loaded in {self.timing.readWatchMsStr('startup')}")
+            self.logger.info(f"Root database ({len(DB_Manager.comicObjList)}) comics loaded in {self.startupTimer.readHStr()}")
             self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from Root DB")
         
         # If library is open, load root database comics into it
@@ -344,25 +354,27 @@ class MainWindow(QMainWindow):
         "Show all the comics in the library"
 
         self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from DIRS")
-        self.logger.info(f"Finished loading Comics in {self.timing.readWatchMsStr('startup')}, displaying {len(self.DB_Manager.comicObjList)} comics")
+        self.logger.info(f"Finished loading Comics in {self.startupTimer.readHStr()}, displaying {len(self.DB_Manager.comicObjList)} comics")
 
         # NOTE: Tell library to load comics from db
-        self.timing.startWatch("comic_thumbnail_scheduler")
+        # self.timing.startWatch("comic_thumbnail_scheduler")
         self.libraryWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
         
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
         self.shuffleBtn.setDisabled(False)
         self.openRandomBtn.setDisabled(False)
+        self.WAIT_FOR_INGEST = False
+        
+        self.logger.debug("Released database write lock")
 
-        self.libraryWidget.stopComicQueueTimer() # NOTE: Maybe increase timer check interval
-        # self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
+        self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
+        
         # NOTE: Testing stuff
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
         # self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
 
-        self.logger.info(f'Comic scheduler timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
-        # self.logger.info(f"Finished adding all comicPanels and resizing {self.timing.readWatchMs('startup')}")
+        # self.logger.info(f'Comic ingest timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
     
     # ==========================================================================================
     #       Page load specific stuff
@@ -418,7 +430,7 @@ class MainWindow(QMainWindow):
         
     def mainLibraryLoadedSlot(self):
         "This get called when main library loads all panels"
-        self.logger.info(f"Finished adding all comicPanels and thumbnails {self.timing.readWatchMsStr('startup')}") 
+        self.logger.info(f"Finished adding all comicPanels and thumbnails {self.startupTimer.readHStr()}") 
         # self.logger.info(f"available fonts are: {QFontDatabase.families()}")
 
 
@@ -454,11 +466,13 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.addTab(newComicTabComicReader, tabTitle)
         if switchTab:
             self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
+        comicReadable.readHistory.append(datetime.now())
+        
         self.statusBarLabel.setText(f'{self.timing.stopWatchMsStr(watchTime)}')
 
         # self.timing.startWatch(f"comic_tab_tooltip {comicReadable.id}") 
-        # if not is_release():
-        #     newComicTabComicReader.setTabToolTip(self.centerTabWidget.tabBar(), self.centerTabWidget.count()-1)
+        if AppSettings.ENABLE_TAB_PREVIEW:
+            newComicTabComicReader.setTabToolTip(self.centerTabWidget.tabBar(), self.centerTabWidget.count()-1)
         
 
     def closeTabHandler(self):
@@ -499,13 +513,12 @@ class MainWindow(QMainWindow):
     def quitApplicationHandler(self):
         "Main Window is closing, save database and other cleanup"
         # NOTE: set debug flag to stop all threads and other stuff
-        # TODO: Terminate other threads like ingest
         self.pageLoadThread.stopThread = True
         DB_Manager.stopThread = True
         QThreadPool.globalInstance().clear() # FIXME: How do you kill all threads instantly?
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
-        if AppSettings.WRITE_DB_ON_EXIT:
+        if AppSettings.WRITE_DB_ON_EXIT and not self.WAIT_FOR_INGEST:
             AppSettings.writeConfigFile()
             DB_Manager.writeRootDatabase()
             self.logger.info("Wrote database to file")

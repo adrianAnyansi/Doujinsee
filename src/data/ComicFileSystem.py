@@ -4,6 +4,7 @@ import logging
 from os import stat as os_stat
 from typing import Tuple, List, Dict, Any
 from pathlib import Path
+from datetime import datetime
 
 from data.Read7ZipModule import Read7ZipFile
 from dds_utils import File_Formats, getFileExtension, getDataFile, pageFnBreakSort
@@ -14,7 +15,6 @@ import ext_lib.rarfile as rarfile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
 
 from PyQt6.QtGui import QImage, QPixmap, QMovie
-
 
 class ComicFile(object):
     """
@@ -35,16 +35,18 @@ class ComicFile(object):
 
     # FIXME: Remove prefetch unless Im able to load multiple pages at once.
     # Comic Reader and other modules can easily loop to load everything without hogging the main thread
-    PREFETCH_DEFAULT = 1
+    # PREFETCH_DEFAULT = 1
 
     classLogger = logging.getLogger(__name__)
 
-    class JSONName(object):
-        BYTE_SIZE = 'byteSize'
-        FILEPATH = 'filepath'
+    class UninitException(Exception):
+        """
+        Error thrown when a file-like is accessed without being opened*
+        Or a property that requires opening is being accessed
+        """
 
     # Static helper function
-    def Create(filepath:Any, prefetch=PREFETCH_DEFAULT) -> "ComicFile":
+    def Create(filepath:Any, skipDirectoryList=True) -> "ComicFile":
         """
         Return the correct object based on type
         """
@@ -55,11 +57,11 @@ class ComicFile(object):
 
         try:
             if filepath.is_dir():
-                return ComicFolderFile(filepath, prefetch)
+                return ComicFolderFile(filepath, skipDirectoryList)
             elif file_ext == File_Formats.RAR:
-                return ComicZipFile(filepath, prefetch, rar=True) # Using the unrar & rarfile
+                return ComicZipFile(filepath, rar=True, skipDirectoryList=skipDirectoryList) # Using the unrar & rarfile
             elif file_ext == File_Formats.ZIP or file_ext == File_Formats.CBZ:
-                return ComicZipFile(filepath, prefetch, rar=False) # zip file
+                return ComicZipFile(filepath, rar=False, skipDirectoryList=skipDirectoryList) # zip file
             elif file_ext in File_Formats.IMAGE_SET:
                 pass # TODO: Create class for this, individual image
             
@@ -75,10 +77,10 @@ class ComicFile(object):
 
         raise Exception(f"File_ext was {file_ext} but nothing was returned")
 
-    def BuildComicFile(comicFileJSON:Dict):
+    def Build(comicFileJSON:Dict, skipDirList=True):
         "Build a comicFile from a JSON* object"
-        # NOTE: Only what's used here should be 
-        cf:ComicFile = ComicFile.Create(comicFileJSON[ComicFile.JSONName.FILEPATH])
+        # NOTE: Only what's used here should be
+        cf:ComicFile = ComicFile.Create(comicFileJSON[ComicFile.JSONName.FILEPATH], skipDirectoryList=skipDirList)
         
         # TODO: Should only store the bytesize if the modifiedDate hasn't been changed
         if cf and comicFileJSON.get(ComicFile.JSONName.BYTE_SIZE):
@@ -86,30 +88,50 @@ class ComicFile(object):
         
         return cf
 
-    def __init__(self, filepath:Path, prefetch:int=0):
+    def __init__(self, filepath:Path, skipDirectoryList=False):
+        "Should be init from a superclass"
         super().__init__()
 
-        self.type = ComicFile.ABSTRACT
+        if not hasattr(self, 'type'): # NOTE: This should never be created by user*
+            self.type = ComicFile.ABSTRACT 
         self.filepath:Path = filepath
         self.filename:Path = filepath.stem #filepath.split("\\")[-1]
-        # self.md5_hash = None 
+        self.missing:bool = not filepath.exists() # file reference exists
         
-        # Open file
-        # TODO: self.source is useless, formalize this
-        if not hasattr(self, 'source'):
-            self.source:Any = filepath
-            # self.source = getattr(self, 'source', None)  # File or directory to reference from
-        self.prefetch:int = prefetch # How many images to pre-fetch when asked for number N
+        # self.prefetch:int = prefetch # How many images to pre-fetch when asked for number N
         self.byteSize:int = None
+        self.directoryList:List[str] = None
+        self.pageCount:int = None
+        
+        self.loadedPages:List[QImage] = None
+        # self.loadedIdxs:List[int] = [] # Queue of loaded indexes
 
-        self.directoryList:List[str] = self.getDirectoryList()
-        self.pageCount:int = len(self.directoryList)
+        if not skipDirectoryList: # Generate directory list if required
+            self.calcDirectoryList()
 
-        self.loadedPages:List[QImage] = [None] * self.pageCount # Ref to qimage file
-        self.loadedIdxs:List[int] = [] # Queue of loaded indexes
 
-    def setPrefetch(self, prefetch):
-        self.prefetch = prefetch
+    # def setPrefetch(self, prefetch):
+    #     self.prefetch = prefetch
+
+    def calcDirectoryList(self, force=False) -> None:
+        """
+        Calc directory list and page count
+        Will not run more than once unless the force param is used.
+        """
+        if force or not self.directoryList:
+            self.directoryList = self.getDirectoryList()
+            self.pageCount = len(self.directoryList)
+            self.loadedPages = [None] * self.pageCount # Ref to qimage file
+
+    def prepFileAccess(self) -> bool:
+        """
+        Prepare the underlying file-like for file access
+        calc remaining folders and open resources
+        Will return False if fileAccess is not possible
+        """
+
+        self.calcDirectoryList()
+        return True
 
     def getDirectoryList(self) -> List[str]:
         """
@@ -136,11 +158,20 @@ class ComicFile(object):
             self.byteSize = self.calcByteSize()
         return self.byteSize
 
+    def getModifiedDate(self) -> datetime:
+        "Get modified date of file-like object"
+        return datetime.fromtimestamp(self.filepath.stat().st_mtime)
+
+    def getCreationDate(self) -> datetime:
+        "Get datetime of when the zip was created"
+        # NOTE: On linux, use st_birthtime
+        return datetime.fromtimestamp(self.filepath.stat().st_ctime)
+
     def hasPage(self, page_idx) -> bool:
         """
         Return True if page is loaded in the cache
         """
-        return self.loadedPages[page_idx] != None
+        return self.loadedPages and (len(self.loadedPages) < page_idx) and (self.loadedPages[page_idx] != None)
 
     def getPage(self, page_idx:int, noPrefetch=True, cacheOnly=False) -> QImage:
         """
@@ -149,6 +180,9 @@ class ComicFile(object):
         noPrefetch flag prevents look-ahead
         cacheOnly prevents load from file
         """
+        
+        if self.directoryList == None:
+            self.prepFileAccess()
 
         if page_idx >= self.pageCount:
             raise IndexError("Page out of bounds")
@@ -167,14 +201,22 @@ class ComicFile(object):
 
     def unloadPage(self, page_idx) -> None:
         "Free memory used by QImage"
-        self.classLogger.debug(f"Unloaded qimg from cache {page_idx}")
+        
+        if page_idx >= self.pageCount:
+            raise IndexError("Page out of bounds")
+            
+        obj_ref =  self.loadedPages[page_idx]
         self.loadedPages[page_idx] = None
+        del obj_ref
+        self.classLogger.debug(f"Unloaded qimg from cache {page_idx}")
 
     def unloadAllPages(self) -> None:
         "Free memory by freeing all resources"
         self.classLogger.debug(f"Unload all {len(self.loadedPages)} from cache")
         for page_idx in range(len(self.loadedPages)):
+            obj_ref = self.loadedPages[page_idx]
             self.loadedPages[page_idx] = None
+            del obj_ref
 
     def loadAllPages(self) -> QImage:
         "Load all content from the source at once into cache"
@@ -192,24 +234,28 @@ class ComicFile(object):
         """
         self.loadedPages[page_idx] = self.loadPage(page_idx) # load single page
 
-        if self.prefetch > 1:      # trim cache func
-            self.loadedIdxs.append(page_idx)
-            while len(self.loadedIdxs) > self.prefetch:
-                self.loadedPages[self.loadedIdxs[0]] = None # Remove from cache
-                page_idx = self.loadedIdxs.pop(0)
-                self.classLogger.debug(f"Unloaded qimg from cache {page_idx}, limit {self.prefetch}")
-        # NOTE: Maybe manage the image directly as that ref needs to be deleted?
+        # NOTE: Removing prefetch logic
+        # if self.prefetch > 1:      # trim cache func
+        #     self.loadedIdxs.append(page_idx)
+        #     while len(self.loadedIdxs) > self.prefetch:
+        #         self.loadedPages[self.loadedIdxs[0]] = None # Remove from cache
+        #         page_idx = self.loadedIdxs.pop(0)
+        #         self.classLogger.debug(f"Unloaded qimg from cache {page_idx}, limit {self.prefetch}")
 
+    class JSONName(object):
+        BYTE_SIZE = 'byteSize'
+        FILEPATH = 'filepath'
+        M_DATE = 'm_date'
 
 
     def toJSON(self) -> object:
         "Return json object to represent a comicFile"
 
-
         return {
                 # 'filename': self.filename,
-                'filepath': str(self.filepath.absolute()),
-                'byteSize': self.getByteSize(),
+                ComicFile.JSONName.FILEPATH: str(self.filepath.absolute()),
+                ComicFile.JSONName.BYTE_SIZE: self.getByteSize(),
+                ComicFile.JSONName.M_DATE : self.getModifiedDate()
                 # 'type': self.type
                 }
 
@@ -228,20 +274,50 @@ class ComicZipFile(ComicFile):
     Handles rar files using the rarfile library
     """
     
-    def __init__(self, filepath:Path, prefetch:int, rar=False):
-        # Source is set first because directory list & etc rely on it
-        self.zip:ZipFile = ZipFile(filepath, mode='r') if not rar else rarfile.RarFile(filepath, mode="r")
-        # self.zip:Read7ZipFile = Read7ZipFile(filepath)
-        super().__init__(filepath, prefetch)
+    def __init__(self, filepath:Path, rar=False, skipDirectoryList=False):
+        "Build a comicFile using zip/archive as the source"
 
-        # self.zipInfo = self.source.infolist() # NOTE: Might not need this
         self.type = ComicFile.ZIP_FILE if not rar else ComicFile.RAR_FILE
+        self.zip:ZipFile = None
+        self.filepath:Path = filepath
+
+        if not skipDirectoryList: # Open zip if directoryList needs to be read
+            self.openZip()
+
+        super().__init__(filepath, skipDirectoryList)
+
+    def openZip(self) -> None:
+        "Ensure zip is open before doing certain operations"
+        if self.zip == None:
+            if self.isRAR:
+                self.zip = rarfile.RarFile(self.filepath, mode="r")
+            else:
+                self.zip = ZipFile(self.filepath, mode='r')
+            # self.zip:Read7ZipFile = Read7ZipFile(filepath)
+
+    def closeZip(self):
+        "Close/Free zip file"
+        if self.zip:
+            self.zip.close()
+            self.zip = None
+
+    @property
+    def isRAR(self):
+        return self.type == ComicFile.RAR_FILE
+
+    def prepFileAccess(self) -> bool:
+        """
+        Prepare zip file for file access
+        """
+        super().prepFileAccess()
+        self.openZip() # NOTE: Its impossible to calcDir (by opening zip), close zip then need a reopen
 
     def getDirectoryList(self) -> List[str]:
         """
         Returns list of image files with the archive
         NOTE: ZIP files do not require nesting as namelist is flattened
         """
+        self.openZip()
         namelist = [file_name for file_name in self.zip.namelist() 
             if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_SET]
         namelist.sort()
@@ -253,6 +329,7 @@ class ComicZipFile(ComicFile):
 
     def loadPage(self, page_idx:int) -> QImage:
         "Loads and returns page as QImage from zip archive"
+        self.openZip()
         self.classLogger.debug(f"Load {page_idx} from {self.type} file")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
         try:
@@ -267,10 +344,9 @@ class ComicZipFile(ComicFile):
             qimg = QImage.fromData(img_bytes)
         return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
 
-    # def __del__(self):
-    #     "Close Zip file just in case as a destructor"
-    #     if getattr(self, 'source') and self.zip:
-    #         self.zip.close()
+    def __del__(self):
+        "Close Zip file just in case as a destructor"
+        self.closeZip()
 
 
 
@@ -279,11 +355,12 @@ class ComicFolderFile(ComicFile):
     This reads a folder and provides qimage objects based on that
     """
 
-    def __init__(self, folder:Path, prefetch:int):
-        self.source = folder
-        super().__init__(folder, prefetch)
-
+    def __init__(self, folder:Path, skipDirectoryList=False):
+        self.folder = folder
         self.type = ComicFile.FOLDER
+
+        super().__init__(folder, skipDirectoryList)
+
         
     def getDirectoryList(self) -> List[str]:
         "Returns list of image files in the folder"
@@ -294,10 +371,10 @@ class ComicFolderFile(ComicFile):
                 if file_iter.is_dir():
                     n_filelist.extend(nested_path_scan(file_iter))
                 elif file_iter.suffix.lower()[1:] in File_Formats.IMAGE_LIKE_SET:
-                    n_filelist.append(file_iter.relative_to(self.source))
+                    n_filelist.append(file_iter.relative_to(self.folder))
             return n_filelist
 
-        nested_file_list = nested_path_scan(Path(self.source))
+        nested_file_list = nested_path_scan(Path(self.folder))
         file_list:List[str] = [str(path) for path in nested_file_list]
         file_list.sort() # alphabetical order
         return file_list
@@ -321,7 +398,7 @@ class ComicFolderFile(ComicFile):
         "Loads and returns page as qimage from folder"
         self.classLogger.debug(f"Load page {page_idx} from folder")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
-        img_bytes = open(rf"{self.source}\{self.directoryList[page_idx]}", mode="rb", buffering=0).read()
+        img_bytes = open(rf"{self.folder}\{self.directoryList[page_idx]}", mode="rb", buffering=0).read()
 
         if img_file_ext.lower() == File_Formats.GIF:
             qmovie:QMovie = QMovie(str(self.filepath / self.directoryList[page_idx]))

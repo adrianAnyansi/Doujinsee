@@ -11,6 +11,7 @@ from pathlib import Path
 from random import randint
 from PyQt6.QtWidgets import QLabel
 from PyQt6.QtCore import QMetaObject
+from PyQt6.QtGui import QColor
 from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
@@ -44,6 +45,13 @@ class IconSettings(object):
     MED_ICON_H = 284
     MED_ICON_W = MED_ICON_H * Image_Framing.VERTICAL
     MED_ICON_SZ = (MED_ICON_W, MED_ICON_H)
+
+class ReadableColorScheme(object):
+
+    ZIP = QColor.yellow
+    RAR = QColor.blue
+    FOLDER = QColor.red
+    MISSING = QColor.red
 
 class ComicLanguageEnum(object):
     ENGLISH = 0
@@ -245,6 +253,9 @@ class PerfTimer(object):
 
     def readStr(self):
         return f'{self.name}:{self.read():.3f}ms'
+
+    def readHStr(self, full=False):
+        return f'{self.name}:{msToHUnits(self.read())}'
 
     def addMsg(self, msg:str):
         return f'{msg} {self.readStr()}'
@@ -813,3 +824,67 @@ def negativeIndex(negativeIdx:int,  len:int):
         return negativeIdx
     else:
         return -((-(negativeIdx+1)) % len) - 1 
+
+
+GIGA = 2**30
+MEGA = 2**20
+KILO = 2**10
+
+def bytesToUnits(bytes:int):
+    "Convert bytes to human-readable text"
+
+    if bytes > GIGA:
+        return f"{bytes/GIGA:.1f}GB"
+    elif bytes > MEGA:
+        return f"{bytes/MEGA:.1f}MB"
+    elif bytes > KILO:
+        return f"{bytes/KILO:.1f}KB"
+    else:
+        return f"{bytes}B"
+
+def msToHUnits(ms:float):
+    "Convert milliseconds to human-readable upscale text"
+
+    ans:float = float(ms)
+    text:str = "ms"
+
+    if ans >= 1_000: # ms to seconds
+        ans /= 1_000
+        text = 's'
+    
+        if ans >= 60:    # s to mins
+            ans /= 60
+            text = 'm'
+
+            if ans >= 60:    # mins to hours
+                ans /= 60
+                text = 'h'
+
+                if ans >= 24:   # hours to days
+                    ans /= 24
+                    text = 'd'
+
+                    if ans >= 7:    # days to weeks
+                        ans /= 7
+                        text = 'w'
+
+    return f"{ans:.2f}{text}"
+
+def ternaryIfIfElse(cond1:bool, cond2:bool, val1:Any, val2:Any, val3:Any) -> Any:
+    """
+    Ternary operation for one-line quick checks
+    Breaks down to
+    if cond1: return val1
+    elif cond2: return val2
+    else return val 3
+
+    which would normally be cond1 ? (val2 ? con2: val1 ) else val3
+        in saner languages, but python is much worse
+    """
+
+    if cond1:
+        return val1
+    elif cond2:
+        return val2
+    else:
+        return val3

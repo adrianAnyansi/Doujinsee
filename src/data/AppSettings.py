@@ -54,6 +54,8 @@ class AppSettings(object):
     AUTO_IMPORT:bool = True
     WRITE_DB_ON_EXIT:bool = True
     READ_DB_ON_LOAD:bool = True
+
+    ENABLE_TAB_PREVIEW:bool = False
     
     PREFETCH:int = 5
     IMG_SAVE_FORMAT:str = 'png' # Used for thumbnails

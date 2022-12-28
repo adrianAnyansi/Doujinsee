@@ -5,6 +5,7 @@ import logging, json, time
 from pathlib import Path
 from types import MethodType
 from typing import Any, List, Tuple, Set, Dict, Iterable, Callable
+from datetime import datetime
 
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import pyqtSignal, QObject
@@ -30,12 +31,14 @@ class ComicJSONEncoder(json.JSONEncoder):
             return obj.true_str
         elif isinstance(obj, set):
             return list(obj)
-        elif isinstance(obj, Comic.PageRange):
+        elif isinstance(obj, Readable.PageRange):
             return [obj.startIdx, obj.range]
         elif isinstance(obj, Path):
             return str(obj)
         elif isinstance(obj, QImage):
             return 'qimage'
+        elif isinstance(obj, datetime):
+            return obj.isoformat()
         
         return json.JSONEncoder.default(self, obj)
 
@@ -335,9 +338,9 @@ class DB_Manager(object):
                         logger.warn("Stopping rootLoad thread early")
                         return
                     try:
-                        cf = ComicFile.BuildComicFile(cf_json)
+                        cf = ComicFile.Build(cf_json, skipDirList=True)
                         DB_Manager.addComicFile(cf)
-                        DB_Manager.updateStatusText(len(DB_Manager.comicFileSet), "Ingested {length} CFs")
+                        DB_Manager.updateStatusText(len(DB_Manager.comicFileSet), "Read {length} CFs")
                     except Exception as e:
                         logger.warning(f"Failed to load ComicFile {cf_json} exception: {str(e)}")
                 
@@ -350,12 +353,12 @@ class DB_Manager(object):
                     # NOTE: Comic id is trusted for ROOT DB
                     try:
                         cf:ComicFile = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
-                        # cf = None
-                        # NOTE: if cf is None, comic is None. Rather it should be orphaned
+                        
+                        # CF has a missing tag if file is not on disk
                         c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
                         highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
                         DB_Manager.addComic(c_comic)
-                        DB_Manager.updateStatusText(len(DB_Manager.comicObjList), "Ingested {length} Comics")
+                        DB_Manager.updateStatusText(len(DB_Manager.comicObjList), "Read {length} Comics")
                     except Exception as e:
                         logger.warning(f"Failed to load Comic {c_json} exception: {str(e)}")
 
@@ -454,7 +457,7 @@ class DB_Manager(object):
 
             for comicFileDict in comicFileJson: 
                 # comicFileDBInfo = ComicFile.BuildComicFile(**comicFileDict)
-                comicFile = ComicFile.BuildComicFile(comicFileDict)
+                comicFile = ComicFile.Build(comicFileDict)
                 # If not comicFile or not pageCount, do error checking or smth
                 # comicFile.md5_hash = comicFileDBInfo.md5_hash
                 DB_Manager.comicFileSet.add(comicFile)
@@ -491,7 +494,8 @@ class DB_Manager(object):
                 logger.warn(f"Stop ingestDir {str(dir_path)}thread early")
                 return
             try:
-                comicFile:ComicFile = ComicFile.Create(comicFilePath)
+                # TODO: quick check for filepath instead of object creation
+                comicFile:ComicFile = ComicFile.Create(comicFilePath, skipDirectoryList=False)
                 if not DB_Manager.isComicFileValid(comicFile, logger, filepath=comicFilePath):
                     continue
                 if comicFile in ignoreCFSet:

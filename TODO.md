@@ -4,19 +4,52 @@ Spent like 4 hours trying out item delegation/MVC models. So bad in terms of exa
 Eventually I gave up cause 1) Its too fucking hard 2) I don't really care about clean UI if I have to give up tooltips for different things.
 MVC IS smoother on adding/generating thumbnails, so I might go back and try it if I hack around the tooltip stuff by getting the item -> mouse position later
 
-Main focus right now
-- Root DB initial slow read. Check if thats flashdrive related.
-  (This seems to be cause CF parsing takes longer sometimes, but now that there's feedback, I no longer worry about it.)
-- GIF support and resize review (still working on this)
-- 7za.exe support, perf and replace RAR (done this, its slower than both Zip & RAR so its a fallback on errors now)
+# Big stuff
+
+## Main focus right now
+- GIF support and resize review (when I get back)
 - SearchExp, test and fix bugs. (Stable but don't have support for adding multiple searchexp)
+- Page Editor
+- Index editor + scripting
+- Shelving
+- Torrent handling so I can start to prune/delete older stuff (specially clean up my Download folder)
+- Layout size caching might speed things up further
+- Custom TabBar
+- Custom Resizer/Dragger
+
+## big but low prio
+- Volume is nice for JDSeal and the "mormons in space" work, also futa club
 - Shelves, UI and signal support* (Not yet, making a practical list first)
-
-
-- 7Z should use the 7ZFile extension
-
-- Folder to zip should load a zip file (within the folder/)
+- Folder to zip should load a zip file (within the folder/) - not sure how to do this cleanly except in certain exceptions
 - Make the StackedWidgets only keep the Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
+
+## Done-ish
+- 7za.exe is supported but only for deflate64 cases. I have no 7z in my library but 7Z+etc support is as easy as an extra if statement (plus more stuff to handle directoryList deferred)
+- DB saving disabled until ingest is complete (auto-save still continues)
+- Lots of startup improvements
+- Rest in commit
+
+# abroad thoughts
+- Error needs to be thrown for certain warnings during PyInstaller for missing modules. Had a build without PyQT I needed to track down.
+- Auto-save should not occur during the read phase of comics as it messes up the parsing of that folder*
+- On old PC, all QT functions need to be type-checked for non-float values
+- Maybe preload the thumbnail folder to get images into memory faster?
+- Put VS build/run/debug into the git so I don't need to remake it per PC
+- Rebuild clean testing/debug folder?
+- Add option to open page from details
+- is it faster to scale pixmap or qimage? I feel I've tested this before. Or use a QPainter transform? (which could be GPU)
+- On opening a comic, single line input boxes dont scale up
+- Once again, while disabled (hidden) the add comicPanels runs much much faster. Might do that for stuff off-screen.
+- the Ctrl+D shortcut breaks when clicking on DetailPane (reviewing this?? might be fixed)
+- Need feedback on already used tags, maybe changing the colour used in the optionlist
+- stuff is coloured even if its not been used/saved (should I also show removed tags before save?)
+
+- On switching pages, make page blink if there's more image below the screen
+- Formalize searchExp coloring (Also add support for lists/arrays)
+  - Under searchBar, make a disambigation so I know what symbols are what and what the value is evaluating as, or if the prop is available
+- searchExp != [] does not work correctly while = does
+- Find a way to stop drawing other text cursor
+- custom mouse cursor maybe?
 
 
 # Searching Notes
@@ -43,7 +76,6 @@ Database should be solid, so I can start using tags and new updates won't invali
 
 I also would like to read every comic comfortably, that means fixing most of the page order/read bugs.
   - Page order seems very stable, but since mistakes can only be found with real data, hard to verify.
-  - Fix the deflate64 issue. Might take a while to replace the old zipfile methods and do testing on it.
   - GIF support required*
 
 Save location is going to be my old original HDD. Flashdrive will be a transfer device as handling write/read is not its job over a USB-A connection

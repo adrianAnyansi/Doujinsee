@@ -21,7 +21,10 @@ class FlowLayout(QLayout):
         
         self.logger = logging.getLogger("FlowLayout")
         self.setContentsMargins(*[margin]*4)
+        
         self.layoutCache = {}
+        self.itemSizeCache = []
+        self.cacheDirty = False
         self.currGeometry = QRect(-1,-1,-1,-1)
         
         self.itemList:List[QLayoutItem] = []
@@ -96,6 +99,11 @@ class FlowLayout(QLayout):
         
         return height
 
+    def invalidate(self) -> None:
+        self.cacheDirty = True
+        super().invalidate()
+        # self.logger.info("Cache is now dirty")
+
     def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)
         # if self.currGeometry != rect:
@@ -133,39 +141,69 @@ class FlowLayout(QLayout):
         LABEL_SZ_POLICY = QSizePolicy.ControlType.Label
         invisValues = 0
 
+        lineBuffer:List[QLayoutItem] = []
+
+        def placeWidgetsOnLine(buffer:List[QLayoutItem], setY:int, spaceX:int):
+            availWidth:int = effectiveRect.width()
+            sizeHintArr:List[QSize] = [item.sizeHint() for item in buffer]
+            totalSize:int = sum([szh.width() for szh in sizeHintArr])
+            availSpacing:int = availWidth - totalSize
+            it_x:int  = effectiveRect.x()
+            stdSpace:int = availSpacing / (len(buffer)*2) if availSpacing/availWidth < 0.5 else spaceX
+
+            for idx, item in enumerate(buffer):
+                it_x += stdSpace
+                # wid:QWidget = item.widget()
+                # wid.move(int(it_x), setY)
+                item.setGeometry(QRect(QPoint(int(it_x), setY), sizeHintArr[idx]))
+                it_x += sizeHintArr[idx].width()
+                it_x += stdSpace
+
+                
+        spaceX:int = self.horizontalSpacing()
+        spaceY:int = self.verticalSpacing()
+
         for item in self.itemList:
             wid:QWidget = item.widget()
-            if not wid.isEnabled():
+            if wid.isHidden():
                 # wid.setGeometry(0, 0, 0, 0)
-                wid.move(-1000, -1000)
+                # wid.move(-1000, -1000)
                 invisValues += 1
                 continue
 
-            spaceX:int = self.horizontalSpacing()
             if spaceX == -1:
                 spaceX = wid.style().layoutSpacing(
                     LABEL_SZ_POLICY, LABEL_SZ_POLICY, Qt.Orientation.Horizontal)
-            spaceY:int = self.verticalSpacing()
             if spaceY == -1:
                 spaceY = wid.style().layoutSpacing(
                     LABEL_SZ_POLICY, LABEL_SZ_POLICY, Qt.Orientation.Vertical)
             
-            nextX:int = x + item.sizeHint().width() + spaceX
-            if (nextX - spaceX > effectiveRect.right() and lineHeight > 0):
+            curr_szHt = item.sizeHint()
+            nextX:int = x + curr_szHt.width() + spaceX
+            if (nextX - spaceX > effectiveRect.right() and lineHeight > 0): 
+                
+                placeWidgetsOnLine(lineBuffer, y, spaceX) # place items down
+                lineBuffer.clear()
+
+                # go to next line
                 x = effectiveRect.x()
                 y = y + lineHeight + spaceY
-                nextX = x + item.sizeHint().width() + spaceX
+                nextX = x + curr_szHt.width() + spaceX
                 lineHeight = 0
 
             if (not testOnly):
-                item.setGeometry(QRect(QPoint(x, y), item.sizeHint()))
+                lineBuffer.append(item)
+                wid.move(-1_000, -1_000)
+                # item.setGeometry(QRect(QPoint(-10_000, -10_000), curr_szHt) ) # temp move offscreen
+                # item.setGeometry(QRect(QPoint(x, y), curr_szHt))
             
             x = nextX
-            lineHeight = max(lineHeight, item.sizeHint().height())
+            lineHeight = max(lineHeight, curr_szHt.height())
 
+        placeWidgetsOnLine(lineBuffer, y, spaceX)
         # self.logger.info(f'Invis is {invisValues}')
         self.layoutResized.emit((y + lineHeight - rect.y() + bottom))
-        self.logger.debug(f"Layout took {layoutT.readStr()}")
+        self.logger.debug(f"Layout took {layoutT.readStr()} test={testOnly}")
         
         return y + lineHeight - rect.y() + bottom
 
@@ -192,3 +230,6 @@ class FlowLayout(QLayout):
 
         self.itemList.sort(key=sortLambda)
         self.update()
+
+    def setDisplayFlag(cmPanel:QWidget, setFlag:bool):
+        cmPanel.setHidden(setFlag)

@@ -463,6 +463,7 @@ class SearchWidget(QFrame):
     searchTextChangedSgl = pyqtSignal(str)
     searchExpChangedSgl = pyqtSignal(list)
 
+    # TODO: Move color to searchExpModule and use color instead of format
     def setCharFormats(logger:logging.Logger):
         "Set class formats"
         SearchWidget.propFmt = QTextCharFormat()
@@ -475,7 +476,7 @@ class SearchWidget(QFrame):
         SearchWidget.compareFmt.setForeground(QBrush(QColor('lightblue')))
 
         SearchWidget.valueFmt = QTextCharFormat()
-        SearchWidget.valueFmt.setForeground(QBrush(QColor('teal')))
+        SearchWidget.valueFmt.setForeground(QBrush(QColor('DarkTurquoise')))
 
         SearchWidget.operatorFmt = QTextCharFormat()
         SearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
@@ -714,9 +715,18 @@ class QCustomTextEdit(QTextEdit):
     #     "Helper class for read-only objects"
 
     readOnlyChangeSgl = pyqtSignal(str, bool) # read-only-text, added
+    focusNextSgl = pyqtSignal()
+    focusPrevSgl = pyqtSignal()
+
+    # class NoCursorStyle(QProxyStyle):
+    #     def pixelMetric(self, metric: QStyle.PixelMetric, option: Optional['QStyleOption'] = None, widget: Optional[QWidget] = None) -> int:
+    #         if metric == QStyle.PixelMetric.PM_TextCursorWidth:
+    #             return 5
+    #         return super().pixelMetric(metric, option, widget)
 
     def __init__(self, parent=None, singleLine=True):
         super().__init__(parent)
+
 
         self.singleLine = singleLine
         if singleLine:
@@ -741,7 +751,9 @@ class QCustomTextEdit(QTextEdit):
         self.cursorOn:bool = False
         self.cursorFlipTime:datetime = None
         self.cursorFlipIntervalMs:float = QApplication.cursorFlashTime()/2
+        # NOTE: On my laptop screen, I CANNOT get rid of this cursor
         self.setCursorWidth(0) # Reject this cursor, and substitute it with my own!!
+        # self.setStyle(QCustomTextEdit.NoCursorStyle())
 
         self.lastText:str = ""
         self.logger:logging.Logger = logging.getLogger('CustomText')
@@ -751,14 +763,9 @@ class QCustomTextEdit(QTextEdit):
         self.optionList:List[str] = [] # NOTE: Simply a string list required for filtering and sent to the suggestwidget
         self.colorList:List[str,str] = None # List[bg, fg] also sent to suggest widget
 
-        # TODO: Make the cursor select with mouse input
-        # self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByKeyboard | 
-        #     Qt.TextInteractionFlag.TextEditable)
-
-
         self.document().contentsChange.connect(self.handleContentsChange)
         self.cursorPositionChanged.connect(self.handleCursorChange)
-        # self.selectionChanged.connect(self.handleSelectionChanged) # NOTE Occurs after contentChange
+        self.textChanged.connect(self.resizeToTextHeight) # NOTE Occurs after contentChange
 
     def clearReadOnlyText(self):
         "Clear all read-only values"
@@ -924,7 +931,11 @@ class QCustomTextEdit(QTextEdit):
 
         # NOTE: Finally, ensure textbox fits text
         # self.document().documentLayout()
+        # self.resizeToTextHeight()
         
+
+    def resizeToTextHeight(self):
+        "Change the minimum height to fit the contents"
         # lineCount = self.document().lineCount()
         # self.logger.info(f"Block count {self.document().blockCount()} lineCount {lineCount}")
         textHeight:int = max(int(self.document().size().height()), self.minHeight)
@@ -969,8 +980,18 @@ class QCustomTextEdit(QTextEdit):
         if self.singleLine and (keyEvent.key() in [Qt.Key.Key_Enter, Qt.Key.Key_Return]):
             pass # Ignore new-line events
 
+        elif Qt.KeyboardModifier.ControlModifier in QGuiApplication.queryKeyboardModifiers() and \
+            (keyEvent.key() in [Qt.Key.Key_Down, Qt.Key.Key_Up] or \
+                keyEvent.key() == Qt.Key.Key_Tab):
+                # Emit signal to focus next possible field
+                if Qt.Key.Key_Down:
+                    self.focusNextSgl.emit()
+                else:
+                    self.focusPrevSgl.emit()
+
         elif self.suggestWidget and self.suggestWidget.isVisible() and \
             keyEvent.key() == Qt.Key.Key_Tab:
+            # Select item from suggestWidget
                 items = self.suggestWidget.selectedItems()
                 self.suggestWidget.handleItemSelection(items[0])
         
