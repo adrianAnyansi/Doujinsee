@@ -403,16 +403,17 @@ class Comic(Readable):
                 self.coverPageTrueIdx = 0
             coverImgFull = self.comicFile.getPage(self.coverPageTrueIdx)
 
-        # HACK: If you have a comic open, do not unload the image, but think about this*
-        if not readableOpen and not img_filename:
-            self.comicFile.unloadPage(self.coverPageTrueIdx)
-
         if isinstance(coverImgFull, QMovie):
             coverImgFull.jumpToFrame(0)
             coverImgFull = coverImgFull.currentImage()
 
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
         self._antenna.madeNewCoverImgSgl.emit(coverImg) # Throw signal that new coverImage is available
+
+        
+        # HACK: If you have a comic open, do not unload the image, but think about this*
+        if not readableOpen and not img_filename:
+            self.comicFile.unloadPage(self.coverPageTrueIdx)
         
         # Check for thumbnail directory NOTE: Move to settings startup?
         thumbnail_loc:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)

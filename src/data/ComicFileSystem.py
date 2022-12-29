@@ -15,6 +15,7 @@ import ext_lib.rarfile as rarfile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
 
 from PyQt6.QtGui import QImage, QPixmap, QMovie
+from PyQt6.QtCore import QBuffer, QByteArray, QIODevice
 
 class ComicFile(object):
     """
@@ -32,10 +33,6 @@ class ComicFile(object):
     MOVIE = "MOVIE"
 
     IMG = "IMG" # Individual image in the parent folder
-
-    # FIXME: Remove prefetch unless Im able to load multiple pages at once.
-    # Comic Reader and other modules can easily loop to load everything without hogging the main thread
-    # PREFETCH_DEFAULT = 1
 
     classLogger = logging.getLogger(__name__)
 
@@ -100,18 +97,15 @@ class ComicFile(object):
         
         # self.prefetch:int = prefetch # How many images to pre-fetch when asked for number N
         self.byteSize:int = None
-        self.directoryList:List[str] = None
-        self.pageCount:int = None
+        self.directoryList:List[str] = None # list of page filenames*
+        self.pageCount:int = None   # Num of pages total (valid)
         
-        self.loadedPages:List[QImage] = None
+        self.loadedPages:List[QImage] = None # Ref to qimage file
         # self.loadedIdxs:List[int] = [] # Queue of loaded indexes
 
         if not skipDirectoryList: # Generate directory list if required
             self.calcDirectoryList()
 
-
-    # def setPrefetch(self, prefetch):
-    #     self.prefetch = prefetch
 
     def calcDirectoryList(self, force=False) -> None:
         """
@@ -121,7 +115,7 @@ class ComicFile(object):
         if force or not self.directoryList:
             self.directoryList = self.getDirectoryList()
             self.pageCount = len(self.directoryList)
-            self.loadedPages = [None] * self.pageCount # Ref to qimage file
+            self.loadedPages = [None] * self.pageCount 
 
     def prepFileAccess(self) -> bool:
         """
@@ -281,6 +275,8 @@ class ComicZipFile(ComicFile):
         self.zip:ZipFile = None
         self.filepath:Path = filepath
 
+        self.pageObjectRef = None # Save necessary object refs along with cache
+
         if not skipDirectoryList: # Open zip if directoryList needs to be read
             self.openZip()
 
@@ -291,9 +287,10 @@ class ComicZipFile(ComicFile):
         if self.zip == None:
             if self.isRAR:
                 self.zip = rarfile.RarFile(self.filepath, mode="r")
+            # elif self.is7Z:
+            #   self.zip:Read7ZipFile = Read7ZipFile(filepath)
             else:
                 self.zip = ZipFile(self.filepath, mode='r')
-            # self.zip:Read7ZipFile = Read7ZipFile(filepath)
 
     def closeZip(self):
         "Close/Free zip file"
@@ -310,7 +307,7 @@ class ComicZipFile(ComicFile):
         Prepare zip file for file access
         """
         super().prepFileAccess()
-        self.openZip() # NOTE: Its impossible to calcDir (by opening zip), close zip then need a reopen
+        self.openZip() # NOTE: Its possible to calcDir (by opening zip), close zip then need a reopen
 
     def getDirectoryList(self) -> List[str]:
         """
@@ -319,9 +316,13 @@ class ComicZipFile(ComicFile):
         """
         self.openZip()
         namelist = [file_name for file_name in self.zip.namelist() 
-            if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_SET]
+            if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_LIKE_SET]
         namelist.sort()
         return namelist
+
+    def calcDirectoryList(self, force=False) -> None:
+        super().calcDirectoryList(force)
+        self.pageObjectRef = [None] * self.pageCount
 
     def calcByteSize(self) -> int:
         "Return the size of the zip file on disk"
@@ -332,17 +333,35 @@ class ComicZipFile(ComicFile):
         self.openZip()
         self.classLogger.debug(f"Load {page_idx} from {self.type} file")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
+        
         try:
             img_bytes = self.zip.read(self.directoryList[page_idx])
         except NotImplementedError as nie: # Error is thrown with deflate64 decompression
             self.classLogger.info(f"Unsupported compress_type: {self.zip.infolist()[page_idx].compress_type}. Fallback to 7z decompressor")
             img_bytes = Read7ZipFile(self.filepath).read(self.directoryList[page_idx])
+
+        if img_file_ext.lower() == File_Formats.GIF: # So Qt is very precise here, otherwise a crash occurs
+            
+            gif_bytes:QByteArray = QByteArray(img_bytes) # QByteArray declared separately
+            buffer:QBuffer = QBuffer(gif_bytes) # Buffer declared separately (can use set bytes)
+            buffer.setOpenMode(QIODevice.OpenModeFlag.ReadOnly) # setOpenMode used not open
+            
+            # gif_ext_bytes:bytes = 
+            qmovie:QMovie = QMovie(buffer, bytes(img_file_ext, encoding='utf-8')) # This seems to work, but the bug is the lost of reference to background objects
+
+            self.pageObjectRef[page_idx] = (buffer, gif_bytes) # FIXME: If silent crash occurs with GIF,check here
+            self.classLogger.debug("Added new buffer+gif_bytes to queue")
+            # self.pageObjectRef.append((buffer, gif_bytes))
+            return qmovie
         
-        qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
-        if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
-            self.classLogger.warning("Invalid image parsed")
-            qimg = QImage.fromData(img_bytes)
-        return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
+        else:
+            qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
+            if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
+                self.classLogger.warning("Invalid image parsed")
+                qimg = QImage.fromData(img_bytes)
+            return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
+
+    # TODO: Overload zip so the qmovie & obj refs will be deleted
 
     def __del__(self):
         "Close Zip file just in case as a destructor"

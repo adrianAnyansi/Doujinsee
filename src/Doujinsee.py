@@ -671,8 +671,9 @@ if __name__ == "__main__":
         # sys.exit(1)
         # app.quit(1)
         
-    # Only enable on release
-    if is_release():
+    
+    if True:
+    # if is_release():  # Only enable on release
         sys.excepthook = pyqt_global_excepthook # Catch errors that crash the app and log them
 
     window.show()

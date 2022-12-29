@@ -7,12 +7,11 @@ MVC IS smoother on adding/generating thumbnails, so I might go back and try it i
 # Big stuff
 
 ## Main focus right now
-- GIF support and resize review (when I get back)
-- SearchExp, test and fix bugs. (Stable but don't have support for adding multiple searchexp)
+- Torrent handling so I can start to prune/delete older stuff (specially clean up my Download folder)
+- SearchExp, test and fix bugs. (Stable but don't have support for multiple searchexp & more)
 - Page Editor
 - Index editor + scripting
 - Shelving
-- Torrent handling so I can start to prune/delete older stuff (specially clean up my Download folder)
 - Layout size caching might speed things up further
 - Custom TabBar
 - Custom Resizer/Dragger
@@ -27,18 +26,16 @@ MVC IS smoother on adding/generating thumbnails, so I might go back and try it i
 - 7za.exe is supported but only for deflate64 cases. I have no 7z in my library but 7Z+etc support is as easy as an extra if statement (plus more stuff to handle directoryList deferred)
 - DB saving disabled until ingest is complete (auto-save still continues)
 - Lots of startup improvements
+- GIF review seems stable
 - Rest in commit
 
 # abroad thoughts
 - Error needs to be thrown for certain warnings during PyInstaller for missing modules. Had a build without PyQT I needed to track down.
 - Auto-save should not occur during the read phase of comics as it messes up the parsing of that folder*
-- On old PC, all QT functions need to be type-checked for non-float values
 - Maybe preload the thumbnail folder to get images into memory faster?
 - Put VS build/run/debug into the git so I don't need to remake it per PC
-- Rebuild clean testing/debug folder?
-- Add option to open page from details
+- Add option to open page from details (I forgot if I meant individual page or a (goto page?) version )
 - is it faster to scale pixmap or qimage? I feel I've tested this before. Or use a QPainter transform? (which could be GPU)
-- On opening a comic, single line input boxes dont scale up
 - Once again, while disabled (hidden) the add comicPanels runs much much faster. Might do that for stuff off-screen.
 - the Ctrl+D shortcut breaks when clicking on DetailPane (reviewing this?? might be fixed)
 - Need feedback on already used tags, maybe changing the colour used in the optionlist
@@ -50,6 +47,8 @@ MVC IS smoother on adding/generating thumbnails, so I might go back and try it i
 - searchExp != [] does not work correctly while = does
 - Find a way to stop drawing other text cursor
 - custom mouse cursor maybe?
+- Seems like there's a race condition on loading images(GIFs in particular).
+  - Thought is if the same page is targetted twice, the 1st load (now invalidated) can return 2nd and overwrite
 
 
 # Searching Notes

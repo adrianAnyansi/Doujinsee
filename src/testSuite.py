@@ -5,6 +5,7 @@ from data.ComicFileSystem import *
 from data.DatabaseModules import *
 from util.FuzzyMatchModule import *
 from data.Read7ZipModule import *
+from data.TorrentFileModule import *
 from random import randint, random, shuffle
 from random import choice as randchoice
 
@@ -866,6 +867,31 @@ class UtilsMethodTest(unittest.TestCase):
 
             filename = namelist[-1]
             self.assertEqual(zipFile.read(filename), zip7File.read(filename))
+
+    def test_18_QMovieFromBytes(self):
+        "Test that makes QMovie testing easier"
+
+        # file_bytes:bytes = open(Path(r'C:\Users\MiloticMaster\Documents\GitHub\Doujinsee\test_comics\gif test folder\_p126cYH.gif'), mode='rb').read()
+        file_bytes:bytes = ZipFile(Path(r"C:\Users\MiloticMaster\Documents\GitHub\Doujinsee\test_comics\gif test archive.zip")).read("gif test folder/HakasePopcorn.gif")
+
+        qByteArr:QByteArray = QByteArray(file_bytes)
+        self.assertEqual(qByteArr.data(), file_bytes)
+
+        buffer:QBuffer = QBuffer(qByteArr)
+        nBuffer:QBuffer = QBuffer()
+        nBuffer.setData(file_bytes)
+        self.assertEqual(buffer.data(), nBuffer.data())
+
+        buffer.setOpenMode(QIODevice.OpenModeFlag.ReadOnly)
+        # qmovie = QMovie(buffer) # Need a QGuiApp to build this
+        # self.assertTrue(qmovie.frameCount() > -1)
+
+    def test_19_TorrentFileInfo(self):
+        "Test information read from Torrent File"
+
+        filepath = Path(r"D:\HGST\Licenses\(C77) [HI-PER PINCH] 0±0 (Love Plus) [English].zip.torrent")
+        t = TorrentFileInfo(filepath)
+        t.calcValues()
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"
