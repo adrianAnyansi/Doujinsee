@@ -836,12 +836,13 @@ class ComicReader(QScrollArea):
         # TODO: Draw/Add widget for GIF visibility? Or etc
         qmovie:QMovie = self.currPageWidget.val.movie()
         
-        if startFromBegin:
-            qmovie.jumpToFrame(0)
-        if qmovie and qmovie.state() == QMovie.MovieState.NotRunning:
-            self.logger.debug("Started movie")
-            qmovie.setSpeed(101)
-            qmovie.start()
+        if qmovie:
+            if startFromBegin:
+                qmovie.jumpToFrame(0)
+            if qmovie.state() == QMovie.MovieState.NotRunning:
+                self.logger.debug("Started movie")
+                qmovie.setSpeed(101)
+                qmovie.start()
 
     def resizeStackedWidget(self, height=True, width=False):
         "Only resize stackedWidget to the current displayed image. Helper function"

@@ -356,18 +356,18 @@ class MainWindow(QMainWindow):
         self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from DIRS")
         self.logger.info(f"Finished loading Comics in {self.startupTimer.readHStr()}, displaying {len(self.DB_Manager.comicObjList)} comics")
 
-        # NOTE: Tell library to load comics from db
-        # self.timing.startWatch("comic_thumbnail_scheduler")
-        self.libraryWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)
-        
+        self.libraryWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)        
+        self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
+
         self.shuffleBtn.setDisabled(False)
         self.openRandomBtn.setDisabled(False)
         self.WAIT_FOR_INGEST = False
         
         self.logger.debug("Released database write lock")
 
-        self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
+        # DB_Manager.ingestTorrentDirectory(list(AppSettings.TORRENT_FOLDER)[0])
+
         
         # NOTE: Testing stuff
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
@@ -670,7 +670,6 @@ if __name__ == "__main__":
         QApplication.exit(1)
         # sys.exit(1)
         # app.quit(1)
-        
     
     if True:
     # if is_release():  # Only enable on release
@@ -680,9 +679,4 @@ if __name__ == "__main__":
     logger.info(f'{"Release" if is_release() else "Debug"} build {VERSION} is running')
     logger.info("Application show")
 
-    # try:
     sys.exit(app.exec())
-    # except Exception as e:
-    #     logger.critical("You done fucked up now")
-    #     logger.critical(traceback.format_exception(e))
-    #     time.sleep(10)

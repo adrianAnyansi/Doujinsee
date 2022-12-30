@@ -1,8 +1,34 @@
 # Active thoughts
 
-Spent like 4 hours trying out item delegation/MVC models. So bad in terms of examples/quick startup for code.
-Eventually I gave up cause 1) Its too fucking hard 2) I don't really care about clean UI if I have to give up tooltips for different things.
-MVC IS smoother on adding/generating thumbnails, so I might go back and try it if I hack around the tooltip stuff by getting the item -> mouse position later
+So UI in terms of performance is really in the perfect spot right now. I should do more clean-up but Im happy with the layout right now. 
+
+So Im thinking about how to handle system wide stuff that's important for other features.
+
+### Torrenting
+  So reading torrent files is easy (also should multi-thread reading files imo), what to do with that info is not.
+  First, I need to define which ComicFiles actually should be covered by torrents.
+  Then there needs to be a tag/property that declares 3 states
+    - Has torrent
+    - Missing torrent
+    - Torrent not needed
+    * Torrent exists but file doesnt
+  Then a script needs to run it in the background, not as startup as that's system blocking so that requires the Scripting module.
+
+  I just don't think its that's necessary now that I can use qBittorent to regen torrents at will. Later I can verify torrent backup but I gotta think about stuff more.
+
+### Index Editor
+  This seems pretty important too for management. Seeing indexes & changing colours is really helpful too. I also want descriptions quickly so I can keep track of how I tag things- and how many things are tagged.
+
+  This needs listView AND a collapsable editor.
+  Plan is
+  tagName (number) v
+    color | 
+    aliases: 
+    desc textbox:
+
+### Detail Pane
+  - Recalculate PageMapping
+  - Set Cover Image
 
 # Big stuff
 
@@ -14,9 +40,17 @@ MVC IS smoother on adding/generating thumbnails, so I might go back and try it i
 - Shelving
 - Layout size caching might speed things up further
 - Custom TabBar
-- Custom Resizer/Dragger
+- Custom Resizer/Dragger for DetailPane
+
 
 ## big but low prio
+- Readable Library Sort Options
+  - Artist
+  - Title
+  - Release Date
+  - Download Date
+
+- ComicPanel Tags with tooltip for info
 - Volume is nice for JDSeal and the "mormons in space" work, also futa club
 - Shelves, UI and signal support* (Not yet, making a practical list first)
 - Folder to zip should load a zip file (within the folder/) - not sure how to do this cleanly except in certain exceptions
@@ -49,6 +83,9 @@ MVC IS smoother on adding/generating thumbnails, so I might go back and try it i
 - custom mouse cursor maybe?
 - Seems like there's a race condition on loading images(GIFs in particular).
   - Thought is if the same page is targetted twice, the 1st load (now invalidated) can return 2nd and overwrite
+- Add a "Open On Disk" to right-click/Detail Pane
+- Review the Delete/Hide functionality
+- Torrent flagging and thoughts
 
 
 # Searching Notes

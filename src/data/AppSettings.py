@@ -40,7 +40,9 @@ class AppSettings(object):
     ROOT_LOC = Path(r"./settings/").absolute() # TODO: Rename to setting location?
     CONFIG_FILE = Path(r"config.yml")
     THUMBNAIL_FOLDER:Path = Path(r"thumbnails/")
+    
     MONITORED_FOLDER:Set[Path] = set()
+    TORRENT_FOLDER:Set[Path] = set()
 
     ROOT_DB:str = "doujinsee.dds"
     ROOT_LOG:str = "doujinsee.log"

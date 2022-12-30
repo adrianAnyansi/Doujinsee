@@ -400,7 +400,7 @@ class Comic(Readable):
         
         else: # Use default coverPageTrueIdx
             if self.coverPageTrueIdx == None:
-                self.coverPageTrueIdx = 0
+                self.coverPageTrueIdx = self.getPage(0) # Use Readable pageMapping
             coverImgFull = self.comicFile.getPage(self.coverPageTrueIdx)
 
         if isinstance(coverImgFull, QMovie):

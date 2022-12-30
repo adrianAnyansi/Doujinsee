@@ -15,6 +15,7 @@ from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz, GLOBAL_REF_OBJ
 from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 from data.ReadableModule import Readable, Comic
 from data.AppSettings import AppSettings
+from data.TorrentFileModule import TorrentFileInfo
 from traceback import format_exc
 
 # ====================================================================================
@@ -68,6 +69,7 @@ class DB_Manager(object):
     comicObjList:List["Comic"] = [] # All comics
     # volumeObjList:List["Volume"] = [] # All volumes
     # shelfObjList:List["Shelf"] = [] # All shelf objects
+    torrentFileDict:Set[TorrentFileInfo] = set()
 
     # TODO: Remove all references of these for indexBook
     # NOTE: Index sets for each attr
@@ -517,7 +519,7 @@ class DB_Manager(object):
         comicList = []
         for comicFile in comicFileSet:
             if DB_Manager.stopThread:
-                logger.warn(f"Stop ingestDir {str(dir_path)}thread early")
+                logger.warn(f"Stop ingestDir {str(dir_path)} thread early")
                 return
             try:
                 comic_details = parseDoujinshiFileName(comicFile.filename, comicFile.filepath)
@@ -531,7 +533,47 @@ class DB_Manager(object):
         logger.debug(f"Created {len(comicList)} comics and generated thumbnail images")
         
         logger.info(f"Finished loading items from {dir_path}")
-        
+
+    def ingestTorrentDirectory(dir_path:Path, logger:logging.Logger=None) -> None:
+        """
+        Ingest torrent files from this directory. If auto-link, try to find a match from the Comic directory.
+        This is scheduled to run after ComicFiles and Comics have been loaded.
+        """
+
+        torrentFileSet:Set[TorrentFileInfo] = set()
+        torrentNoMatch:List[TorrentFileInfo] = []
+        comicFNDict:Dict[str:Readable] = {comic.comicFile.filename: comic for comic in DB_Manager.comicObjList}
+
+        logger = logger or logging.getLogger('DBManager:DirTorrent')
+        if dir_path.exists():
+            logger.debug(f"Ingesting directory {dir_path} for torrents")
+        else:
+            logger.warning(f"Directory {dir_path} does not exist for torrent ingestion")
+
+        for file in dir_path.iterdir():
+            if DB_Manager.stopThread:
+                logger.warn(f"Stop ingestTDir {str(dir_path)} thread early")
+                return
+            # If file is not a .torrent, ignore
+            if file.suffix[1:].lower() != 'torrent':
+                logger.debug(f"Filename {file.name} is not considered a valid torrent file.")
+                continue
+            
+            try:
+                torrentInfo:TorrentFileInfo = TorrentFileInfo(file)
+                # Attempt to match with Comic
+                if comicFNDict.get(torrentInfo.torrentFileName):
+                    del comicFNDict[torrentInfo.torrentFileName]
+                    torrentFileSet.add(torrentInfo)
+                else:
+                    logger.warning(f"Torrent file: {torrentInfo.filepath.name} did not match any Comic")
+                    torrentNoMatch.append(torrentInfo)
+            except Exception as e:
+                logger.warning(f"Error reading torrent file {file.name}", e)
+                
+
+        # Finally output/return mismatch
+        return torrentFileSet, torrentNoMatch
     
     def isComicFileValid(comicFile:ComicFile, logger:logging.Logger, filepath:str) -> bool:
         "Helper func to return if comicFile is valid to be displayed*"

@@ -1,5 +1,5 @@
 # Quick and dirty torrent parser
-
+from pathlib import Path
 from dds_utils import IS_DIGIT
 
 class TorrentFileInfo(object):
@@ -8,11 +8,16 @@ class TorrentFileInfo(object):
     FILENAME_HEADER = "e4:name"
     INFO_LEN_HEADER = "d6:lengthi"
 
-    def __init__(self, filepath=None):
-        self.filepath = filepath
+    def __init__(self, filepath=None, skipCalc=False):
         
-        self.torrentFileName = None
-        self.torrentSize = None
+        self.filepath:Path = filepath
+        
+        self.torrentFileName:str = None
+        self.torrentSize:int = None
+        self.link:Path = None
+
+        if not skipCalc:
+            self.calcValues()
 
     def calcValues(self):
         """
