@@ -6,7 +6,6 @@ example_comics/*
 cover_pages/*
 test/*
 src/ext_lib/UnRAR.exe
-.vscode/*
 ref_images/*
 dist/*
 build/*

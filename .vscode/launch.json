@@ -1,0 +1,24 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run Main App",
+            "type": "python",
+            "request": "launch",
+            "program": "./src/Doujinsee.py",
+            "args": [
+                "--root",
+                "./test/"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Run Test Suite",
+            "type": "python",
+            "request": "launch",
+            "program": "./src/testSuite.py",
+            "justMyCode": true
+        }
+    ]
+}

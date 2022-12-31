@@ -1,0 +1,45 @@
+{
+    // See https://go.microsoft.com/fwlink/?LinkId=733558
+    // for the documentation about the tasks.json format
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Run Project",
+            "type": "shell",
+            "command": "python ./src/Doujinsee.py",
+            "problemMatcher": []
+        },
+        {
+            "label": "Build PyInstaller Project",
+            "type": "shell",
+            "command": "pyinstaller Doujinsee.spec --noconfirm",
+            "problemMatcher": []
+        },
+        {
+            "label": "Generate SnakeViz from testSuite",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "-m",
+                "cProfile",
+                "-o",
+                "test/profiler_logs/${input:profileFileName}.pstats",
+                "./src/testSuite.py"
+            ]
+        },
+        {
+            "label": "Show SnakeViz from testSuite",
+            "type": "shell",
+            "command": "python -m cProfile -o test/profiler_logs/${input:profileFileName}.pstats ./src/testSuite.py; python -m snakeviz test/profiler_logs/${input:profileFileName}.pstats",
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "type": "promptString",
+            "id": "profileFileName",
+            "description": "Name the profiler file",
+            "default": "latest"
+        }
+    ]
+}
