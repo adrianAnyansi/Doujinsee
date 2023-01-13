@@ -90,12 +90,14 @@ class ComicFile(object):
         super().__init__()
 
         if not hasattr(self, 'type'): # NOTE: This should never be created by user*
-            self.type = ComicFile.ABSTRACT 
+            self.type = ComicFile.ABSTRACT
+        
         self.filepath:Path = filepath
         self.filename:Path = filepath.stem #filepath.split("\\")[-1]
-        self.missing:bool = not filepath.exists() # file reference exists
         
-        # self.prefetch:int = prefetch # How many images to pre-fetch when asked for number N
+        self.missing:bool = not filepath.exists() # file reference exists
+        self.animated:bool = False # comicFile contains an animated image
+        
         self.byteSize:int = None
         self.directoryList:List[str] = None # list of page filenames*
         self.pageCount:int = None   # Num of pages total (valid)
@@ -261,6 +263,14 @@ class ComicFile(object):
     def __hash__(self):
         return hash(str(self.filepath.absolute())) # File path is unique cause directory is unique
 
+    def __repr__(self) -> str:
+        "Helpful debug string"
+        return f"ComicFile({self.filepath})"
+
+    @property
+    def absPath(self) -> str:
+        return str(self.filepath.absolute())
+
 
 class ComicZipFile(ComicFile):
     """
@@ -315,8 +325,15 @@ class ComicZipFile(ComicFile):
         NOTE: ZIP files do not require nesting as namelist is flattened
         """
         self.openZip()
-        namelist = [file_name for file_name in self.zip.namelist() 
-            if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_LIKE_SET]
+        namelist = []
+        for file_name in self.zip.namelist():
+            file_ext:str = getFileExtension(file_name, throwError=False)
+            if file_ext in File_Formats.IMAGE_LIKE_SET:
+                namelist.append(file_name)
+                if file_ext in File_Formats.MOVIE_SET:
+                    self.animated = True
+        # namelist = [file_name for file_name in self.zip.namelist() 
+        #     if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_LIKE_SET]
         namelist.sort()
         return namelist
 
@@ -391,6 +408,7 @@ class ComicFolderFile(ComicFile):
                     n_filelist.extend(nested_path_scan(file_iter))
                 elif file_iter.suffix.lower()[1:] in File_Formats.IMAGE_LIKE_SET:
                     n_filelist.append(file_iter.relative_to(self.folder))
+                # TODO: If archive, pull data into here
             return n_filelist
 
         nested_file_list = nested_path_scan(Path(self.folder))

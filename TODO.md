@@ -1,8 +1,125 @@
 # Active thoughts
 
-So UI in terms of performance is really in the perfect spot right now. I should do more clean-up but Im happy with the layout right now. 
+UI is generally steady, Im tweaking things here and there.
+DB is also stable with auto-save, thought I'm planning to switch to a dirty/clean implementation so there's no delay.
+GIF support means nearly everything for comic reading is complete.
 
-So Im thinking about how to handle system wide stuff that's important for other features.
+So while Doujinsee is stable, I'm not yet comfortable building out the DB for my files. There are a few things that make processing tedious, and after that I'll consider this a 1.0 version.
+Once Library Management is stable and I do more UI cleanup, I'm confident using it on the daily.
+
+
+## Library Management MVP
+
+Understanding what ComicFiles, Comics & Volumes exist in the database along with Torrent files is what makes the DB work, not just viewing the Comics that exist.
+Therefore the minimum is being able to load/organize/unload every file/Reabable data-type.
+This has many different dependancies, so I need to hash those out & pick what's necessary.
+
+- Comic & Volume changes
+  - Deletion
+  - Hide item
+  - Volume Creation
+  - Comic Creation
+  - Page Editor
+    - Update cover image
+    - Redo pageMapping
+- Index Editor/Viewer
+  - ComicPanel Display + Tooltip
+- Library Display options
+
+## Optional
+
+- Layout optim
+  - I did the cache test, could do it for the balanced layout
+- Shelving
+  - Improve searchExp parser + testing
+- Version the database files
+  - Where do I put this data? Need a schema text
+- Scripting basics
+  - Alias thoughts
+  - Fixed/programmed tags
+- Toolbar rewrite
+
+# Volume problem
+
+  So I've been spinning my wheels cause this is a difficult problem that affects quite a few things. I also don't want to spawn a bunch of Comics, but I have to.
+
+  Volume is supposed read data from the Comic pageMapping. The situation I wanted to avoid is a ComicFile containing multiple comics, requires multiple Comics (that are very similar) and then those get added to the Volume.
+  While it sucks, in-order to have the flexiblity of searchable Comics within Volumes, I just have to do it the hard way.
+  To avoid Comic bloat, I've invented:
+
+## Hide/unsearchable* (name pending)
+  Very simple concept. If the hide* flag is on, the Readable is not displayed by default in Libraries, its not checked by searchWidget. It can only be accessed from the ComicList, or from suggestionWidget via the comic_id. 
+
+  This way, I can cover the situation:
+    - 2 Comics in one ComicFile back to a Volume, but I want the Comics not the Volumes
+    - 2 Comics in one ComicFile back to a Volume, but I want only the Volume
+
+  That situation is not well covered by CF -> Volume scenario, as Volume needs to act as a Comic (which it does already but ok). Every scenario I considered would be creating a virtual Comic within Volume that interfaces as a Comic, the only difference is its virtual Comics are owned by the Volume, losing 
+    - the flexibility of editing Comics outside the Volume
+    - two separate flows for the same object with the same properties
+    - writing the Volume to DB becomes even more complicated
+
+  So this is the best solution after about 3 days of thought.
+  Those 3 days did not provide me a good name though. Hidden implies visibility and unsearchable is long. might go with virtual
+
+  Also with this definition, Comic must point to ONLY 1 ComicFile. Hidden* Volume/Comic covers the Comic in multiple files cases, which reminder hasnt happened yet.
+
+## Page Editor
+
+  Volume NEEDS page editor. I have no choice.
+  Its also a good place to put coverImage + recalc pageMapping buttons
+
+  Its gonna take some mouse events to perform this, I know how to do get the mouse position but doing drag select + drag drop is not easy.
+  Ugh Im dreading this a lot
+
+## Menu
+  The main menu needs a list of things to put there so I can put stuff in the lower corner.
+  I needed to do this much earlier but Im dumb and haven't really thought about the order of stuff.
+
+  Currently the formula is everything is a tab, not a sidebar like most things.
+  There's no multiple split tabs, I see no reason to support that. 
+    - ComicReader/Options/Database needs no interaction with anything else
+    - You really gonna be reading 2 Readables side-by-side
+    - Shelving/Library might want to drag & drop, but I can drag&drop to the sidebar. So the advantage is seeing stuff in the shelving, so you don't really need that.
+
+  - Library (toggle)
+  - Shelving (collapsable)
+    - Add New
+    - List... (of shelves)
+    ** Cant Search the Shelves?
+    * Also maybe split the auto/manual shelves
+  - Database (object list) - list of all objects
+  - Options
+    - Add new monitoring folders here
+    - Other stuff
+
+  - Library
+    - Sort Options (toggle) (random button can be here)
+    - Open random
+    - Change View
+
+
+### Delete files
+Current thoughts on this
+
+  - Delete Comic, 
+    This could happen cause I made a copy of the comic for some reason I no longer need. Note that the AUTO-IMPORT comic only occurs if the ComicFile is new to the system, so its not recreated. The ComicFile becomes abandoned.
+  
+  - Delete Comic + ComicFile.
+    There's no reason to have this option since the ComicFile auto updates on read. 
+    If the byteSize changes, a signal is thrown/flag to the Comic to say "Hey, the byteSize changed. Contents may be different." 
+      * Btw when the heck do I throw that, the Comic isn't built yet.
+    I think the comic shouldn't do anything automatically, since there are many ways the pages could change
+      - No page change, only quality  -> Do nothing, clear flag
+      - Pages added/removed           -> Move/Modify pageMapping
+  
+  - Delete Comic + ComicFile and File on disk. (and torrent)
+    Usually I need this a lot due to duplicates. Hard removing the whole file involves both this and torrent program, which sort of sucks.
+
+  - Delete Volume 
+    Will need to specify if the Comics (and which) will also be deleted. Ok now there are too many layers of deletion; should I abstract that?
+    Having a single deletion screen with checkboxes will be much better than these options.
+    It will also help going upwards, I can show 'this file has X inherits' so that can be handled.
 
 ### Torrenting
   So reading torrent files is easy (also should multi-thread reading files imo), what to do with that info is not.
@@ -15,6 +132,8 @@ So Im thinking about how to handle system wide stuff that's important for other 
   Then a script needs to run it in the background, not as startup as that's system blocking so that requires the Scripting module.
 
   I just don't think its that's necessary now that I can use qBittorent to regen torrents at will. Later I can verify torrent backup but I gotta think about stuff more.
+
+  So Im thinking with the ComicFile visual list (like Readable Library but for ComicFile), I can add the flag for torrent setting with a different variable. Also lets me defer the torrent check until I need it, and I can create a new object that has nothing to the ComicFile too. 
 
 ### Index Editor
   This seems pretty important too for management. Seeing indexes & changing colours is really helpful too. I also want descriptions quickly so I can keep track of how I tag things- and how many things are tagged.

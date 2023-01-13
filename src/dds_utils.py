@@ -831,7 +831,9 @@ MEGA = 2**20
 KILO = 2**10
 
 def bytesToUnits(bytes:int):
-    "Convert bytes to human-readable text"
+    "Convert bytes to human-readable text"#
+    if bytes == None:
+        return "?B"
 
     if bytes > GIGA:
         return f"{bytes/GIGA:.1f}GB"

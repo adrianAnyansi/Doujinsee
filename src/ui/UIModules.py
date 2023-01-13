@@ -178,7 +178,13 @@ class ComicPanel (QFrame):
         qpixmap:QPixmap = QPixmap.fromImage(qimg.scaledToHeight(self.imageLabel.height(),
                 Qt.TransformationMode.FastTransformation)) # Already near/close to same height
 
-        if self.readable.comicFileList[0].type == ComicFile.FOLDER:
+        # formalize and move out of this image
+        paintbrush:QPainter = None
+        
+        if self.readable.orphaned:
+            paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.DarkBlue)
+
+        elif self.readable.getAllComicFiles()[0].type == ComicFile.FOLDER:
             paintbrush:QPainter = QPainter(qpixmap)
             # paintbrush.setPen(QColorConstants.Red)
             # paintbrush.setBackground(QColorConstants.Red)
@@ -186,9 +192,8 @@ class ComicPanel (QFrame):
             paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Red)
             paintbrush.resetTransform()
 
-            if self.readable.comicFileList[0].missing:
-                paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.DarkBlue)
 
+        if paintbrush:
             paintbrush.end()
 
         self.imageLabel.setPixmap(qpixmap)
@@ -1167,6 +1172,7 @@ class ReadableLibrary(QScrollArea):
         else:
             self.searchWidget.show()
             self.searchWidget.searchTextEdit.setFocus()
+            self.searchWidget.searchTextEdit.selectAll()
 
     def queueFilterThread(self, search_txt:str):
         """
@@ -1179,6 +1185,9 @@ class ReadableLibrary(QScrollArea):
 
         # self.filterTimer = QTimer()
         # self.filterTimer.timeout.connect(self.filterLibrary, search_txt, currFilterId)
+
+        # TODO: I should be using a queue here and looking at the last input, not this
+        # And then asynchronously have a thread that filters the library
         QTimer.singleShot(10, partial(self.filterLibrary, search_txt=search_txt, currFilterId=currFilterId))
         
     # @staticmethod
@@ -1191,11 +1200,6 @@ class ReadableLibrary(QScrollArea):
         # currFilterId = currFilterId
         # self.logger.info(f"Starting filter txt:{search_txt} id:{currFilterId}")
 
-        # TODO: Make timer stuff work better
-        # if not timerEventCheck:
-        #     self.searchTimer.start(100) # if timer is running, it gets restarted
-        #     self.searchTimer.timeout.connect(partial(self.filterLibrary, search_txt=search_txt, timerEventCheck=True))
-        #     return
 
         def filterInterrupt() -> bool:
             interruptChk = currFilterId != self.filterId
@@ -1468,10 +1472,10 @@ class DetailsPane(QScrollArea):
         Update readable details & detail fields
         """
 
-        self.comicFileDetails.setText(','.join([cf.filename for cf in self.readable.comicFileList]))
-        self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in self.readable.comicFileList]))
+        self.comicFileDetails.setText(','.join([cf.filename for cf in self.readable.getAllComicFiles()]))
+        self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in self.readable.getAllComicFiles()]))
 
-        totalBytes:int = sum([cf.getByteSize() for cf in self.readable.comicFileList])
+        totalBytes:int = sum([cf.getByteSize() for cf in self.readable.getAllComicFiles()])
         self.byteSize.setText(f'Size: {bytesToUnits(totalBytes)}')
 
         self.titleStng.setValue(self.readable.details.title)

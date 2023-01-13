@@ -45,15 +45,17 @@ class IndexTerm(object):
 
     @property
     def displayStr(self) -> str:
-        return f"「{self.true_str}」"
+        return IndexTerm.toDisplayStr(self.true_str)
+        # return f"「{self.true_str}」"
 
     def validate(self):
         self.valid = True
 
     HALF_WHITESPACE = ' '
-    # Static function
+    
     @staticmethod
-    def convertToDisplayStr(string:str):
+    def toDisplayStr(string:str):
+        # return f"<{string}>"
         return f"「{string}」"
 
 

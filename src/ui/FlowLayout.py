@@ -22,10 +22,11 @@ class FlowLayout(QLayout):
         self.logger = logging.getLogger("FlowLayout")
         self.setContentsMargins(*[margin]*4)
         
-        self.layoutCache = {}
-        self.itemSizeCache = []
-        self.cacheDirty = False
-        self.currGeometry = QRect(-1,-1,-1,-1)
+        self.layoutCache = {} # Cache of the idx to layoutItem
+        self.itemPosCache = {} # Cache of the layout after the item is placed
+
+        self.heightCache = None # Cache of the layout height
+        self.cacheDirty = False # dirty cache is 
         
         self.itemList:List[QLayoutItem] = []
         self.m_hSpace:int = hSpacing
@@ -95,6 +96,9 @@ class FlowLayout(QLayout):
         #     height:int = self.doLayout(QRect(0, 0, width, 0), testOnly=True)
         #     self.layoutCache[tupleList] = height
         self.logger.debug(f"Height for width called {width}")
+
+        if self.heightCache: # NOTE: little to no perf
+            return self.heightCache
         height:int = self.doLayout(QRect(0, 0, width, 0), testOnly=True)
         
         return height
@@ -126,11 +130,12 @@ class FlowLayout(QLayout):
                         margins.top()+margins.bottom())
         return size
 
+
+
     def doLayout(self, rect:QRect, testOnly:bool) -> int:
         "Sets the spacing and geometry of each item based available space"
 
-        # self.logger.info(f"Do Layout ran {rect}")
-        layoutT = PerfTimer('layout')
+        layoutT:PerfTimer = PerfTimer('layout')
         
         left, top, right, bottom = self.getContentsMargins()
         effectiveRect:QRect = rect.adjusted(+left, +top, -right, -bottom)
@@ -139,37 +144,45 @@ class FlowLayout(QLayout):
         lineHeight:int = 0
 
         LABEL_SZ_POLICY = QSizePolicy.ControlType.Label
-        invisValues = 0
+        invisValues:int = 0
 
         lineBuffer:List[QLayoutItem] = []
+        sizeHintArr:List[QSize] = []
+        trueIdx:int = -1
+        layoutInvalid:bool = False
 
-        def placeWidgetsOnLine(buffer:List[QLayoutItem], setY:int, spaceX:int):
+        def placeWidgetsOnLine(buffer:List[QLayoutItem], setY:int, spaceX:int, initX:int=0):
             availWidth:int = effectiveRect.width()
-            sizeHintArr:List[QSize] = [item.sizeHint() for item in buffer]
             totalSize:int = sum([szh.width() for szh in sizeHintArr])
             availSpacing:int = availWidth - totalSize
-            it_x:int  = effectiveRect.x()
+            it_x:int  = effectiveRect.x() + initX
             stdSpace:int = availSpacing / (len(buffer)*2) if availSpacing/availWidth < 0.5 else spaceX
 
             for idx, item in enumerate(buffer):
                 it_x += stdSpace
-                # wid:QWidget = item.widget()
-                # wid.move(int(it_x), setY)
                 item.setGeometry(QRect(QPoint(int(it_x), setY), sizeHintArr[idx]))
                 it_x += sizeHintArr[idx].width()
                 it_x += stdSpace
-
-                
+        
+        # Spacing constants
         spaceX:int = self.horizontalSpacing()
         spaceY:int = self.verticalSpacing()
 
         for item in self.itemList:
             wid:QWidget = item.widget()
             if wid.isHidden():
-                # wid.setGeometry(0, 0, 0, 0)
-                # wid.move(-1000, -1000)
                 invisValues += 1
                 continue
+
+            # Cache improvement drops the layout time by 25%
+            # TODO: By doing a backtrack, I can keep the cache performance but keep the weighted justify
+
+            # trueIdx += 1 # if layoutInvalid, calc anyways
+            # if self.layoutCache.get(trueIdx, None) == wid and not layoutInvalid:
+            #     x, y, lineHeight = self.itemPosCache[trueIdx]
+            #     continue # Do nothing, the wid is in its last known spot
+            # layoutInvalid = True
+            # self.layoutCache[trueIdx] = wid
 
             if spaceX == -1:
                 spaceX = wid.style().layoutSpacing(
@@ -184,6 +197,7 @@ class FlowLayout(QLayout):
                 
                 placeWidgetsOnLine(lineBuffer, y, spaceX) # place items down
                 lineBuffer.clear()
+                sizeHintArr.clear()
 
                 # go to next line
                 x = effectiveRect.x()
@@ -193,19 +207,22 @@ class FlowLayout(QLayout):
 
             if (not testOnly):
                 lineBuffer.append(item)
-                wid.move(-1_000, -1_000)
+                sizeHintArr.append(curr_szHt)
                 # item.setGeometry(QRect(QPoint(-10_000, -10_000), curr_szHt) ) # temp move offscreen
                 # item.setGeometry(QRect(QPoint(x, y), curr_szHt))
             
             x = nextX
             lineHeight = max(lineHeight, curr_szHt.height())
+            # self.itemPosCache[trueIdx] = (x, y, lineHeight)
 
         placeWidgetsOnLine(lineBuffer, y, spaceX)
         # self.logger.info(f'Invis is {invisValues}')
         self.layoutResized.emit((y + lineHeight - rect.y() + bottom))
         self.logger.debug(f"Layout took {layoutT.readStr()} test={testOnly}")
         
-        return y + lineHeight - rect.y() + bottom
+        finalHeight:int = y + lineHeight - rect.y() + bottom
+        self.heightCache = finalHeight
+        return finalHeight
 
     def smartSpacing(self, pm:QStyle.PixelMetric) -> int:
         parent:QObject = self.parent()

@@ -4,16 +4,16 @@ from os import listdir, scandir, getcwd, environ
 import logging, json, time
 from pathlib import Path
 from types import MethodType
-from typing import Any, List, Tuple, Set, Dict, Iterable, Callable
+from typing import Any, List, Tuple, Set, Dict, Iterable, Callable, Union
 from datetime import datetime
 
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import pyqtSignal, QObject
 
 from data.ComicFileSystem import ComicFile
-from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz, GLOBAL_REF_OBJECT
+from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz, GLOBAL_REF_OBJECT, PerfTimer
 from data.IndexModule import IndexSet, IndexTerm, IndexValidator
-from data.ReadableModule import Readable, Comic
+from data.ReadableModule import Readable, Comic, Volume
 from data.AppSettings import AppSettings
 from data.TorrentFileModule import TorrentFileInfo
 from traceback import format_exc
@@ -43,6 +43,86 @@ class ComicJSONEncoder(json.JSONEncoder):
         
         return json.JSONEncoder.default(self, obj)
 
+class DB_Map(object):
+    "DB Mapping between the objects"
+
+    class ConnMap(object):
+        "Mini-connection map to iterate over"
+        
+        def __init__(self) -> None:
+            "init object"
+            self.comics:List[Comic] = []
+            self.comicFiles:List[ComicFile] = []
+            self.volumes:List[Volume] = []
+
+    def __init__(self) -> None:
+        self.CF_Comic:Dict[ComicFile, List[Comic]] = {}
+        self.comic_CF:Dict[Comic, ComicFile] = {}
+        self.comic_Volume:Dict[Comic, List[Volume]] = {}
+        self.volume_Comic:Dict[Volume, List[Comic]] = {}
+
+    def getDownConnections(self, db_obj:Union[ComicFile, Comic, Volume]) -> List[Union[Comic, ComicFile]]:
+        "Get connected objects lower on this mapping"
+        
+        if isinstance(db_obj, ComicFile):
+            return []
+        elif isinstance(db_obj, Comic):
+            return [db_obj.comicFile]
+        elif isinstance(db_obj, Volume):
+            return [db_obj.comicList] # TODO: Revisit when Volume is done
+
+    def getUpConnections(self, db_obj:Union[ComicFile, Comic, Volume]) -> List[Union[Comic, Volume]]:
+        "Get connected objects higher on this mapping"
+        
+        if isinstance(db_obj, ComicFile):
+            return self.CF_Comic.get(db_obj, [])
+        elif isinstance(db_obj, Comic):
+            return self.comic_Volume.get(db_obj, [])
+        elif isinstance(db_obj, Volume):
+            return []
+
+
+    def getAllConnections(self, db_obj:Union[ComicFile, Comic, Volume]) -> ConnMap:
+        "Get connected mappings from this object, including this object"
+
+        ret_obj = DB_Map.ConnMap()
+
+        if isinstance(db_obj, ComicFile):
+            ret_obj.comicFiles = [db_obj]
+            st_idx = 0
+        elif isinstance(db_obj, Comic):
+            ret_obj.comics = [db_obj]
+            st_idx = 1
+        elif isinstance(db_obj, Volume):
+            ret_obj.volumes = [db_obj]
+            st_idx = 2
+        else:
+            raise Exception(f"Non DB_Obj sent {db_obj}")
+        
+        ret_ref:List[List] = [ret_obj.comicFiles, ret_obj.comics, ret_obj.volumes]
+
+        # Use the start idx to ignore start, and fill out the other fields
+        # Fill downwards connections
+        for idx in range(st_idx-1, -1, -1):
+            fixed_ref:List = ret_ref[idx+1]
+            lower_ref:Set = set()
+            for db_obj in fixed_ref:
+                lower_ref.update(self.getDownConnections(db_obj))
+            
+            ret_ref[idx].extend(list(lower_ref))
+
+        # Fill upper connections
+        for idx in range(st_idx+1, 3):
+            fixed_ref:List = ret_ref[idx-1]
+            higher_ref:Set = set()
+            for db_obj in fixed_ref:
+                higher_ref.update(self.getUpConnections(db_obj))
+
+            ret_ref[idx].extend(list(higher_ref))
+        
+        return ret_obj
+        
+
 class DB_Manager(object):
     """
     The global management object for the Doujinsee Database system.
@@ -67,7 +147,7 @@ class DB_Manager(object):
     comicFileSet:Set[ComicFile] = set() # All comic-files
     comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
     comicObjList:List["Comic"] = [] # All comics
-    # volumeObjList:List["Volume"] = [] # All volumes
+    volumeObjList:List["Volume"] = [] # All volumes
     # shelfObjList:List["Shelf"] = [] # All shelf objects
     torrentFileDict:Set[TorrentFileInfo] = set()
 
@@ -122,8 +202,15 @@ class DB_Manager(object):
 
     class DB_Signals(QObject):
         "Instance to be used for emitting database stuff"
-        comicFileAddedSgl = pyqtSignal()
+        comicFileAddedSgl = pyqtSignal(ComicFile)
+        comicFileDeletedSgl = pyqtSignal(ComicFile)
+        
         comicAddedSgl = pyqtSignal(Readable)
+        comicDeletedSgl = pyqtSignal(Readable)
+
+        volumeAddedSgl = pyqtSignal(Volume)
+        volumeDeletedSgl = pyqtSignal(Volume)
+
 
     DB_ANTENNA:DB_Signals = DB_Signals()
     
@@ -135,7 +222,8 @@ class DB_Manager(object):
     # ==========================================================================================
 
     def getComicId():
-        "TODO: Not thread-safe"
+        "Get a comic_id to be applied to new comic"
+        # "TODO: Not thread-safe"
         comic_id = DB_Manager.comic_seed
         DB_Manager.comic_seed += 1
         return f"c_{comic_id}"
@@ -148,10 +236,11 @@ class DB_Manager(object):
     # ========================================================
 
     def addComicFile(comicFile:ComicFile) -> bool:
-        "ComicFiles should be unique to the file on disk"
+        "ComicFiles should be unique to the file on disk, add to comicFile"
         if comicFile and comicFile not in DB_Manager.comicFileSet:
             DB_Manager.comicFileSet.add(comicFile)
             DB_Manager.comicFileDict[str(comicFile.filepath.absolute())] = comicFile
+            DB_Manager.DB_ANTENNA.comicFileAddedSgl.emit(comicFile)
             return True
         return False
 
@@ -159,22 +248,46 @@ class DB_Manager(object):
         "Retrieve a comicFile from the set, return None if DNE"
         return DB_Manager.comicFileDict.get(filepath, None)
 
+    def deleteComicFile(comicFile:ComicFile, comicList:Iterable[Comic]=None, deleteOnDisk:bool=False) -> bool:
+        "Delete ComicFile from DB, also remove references to Comics"
+        DB_Manager.comicFileSet.remove(comicFile)
+        del DB_Manager.comicFileDict[str(comicFile.filepath.absolute())]
+        
+        DB_Manager.cls_logger.info(f"ComicFile {comicFile} deleted from the DB")
+
+        # Delete Comic reference to ComicFile
+        for comic in comicList:
+            comic.comicFile = None
+            DB_Manager.cls_logger.debug(f"Comic {comic} orphaned from comicFile")
+
+        DB_Manager.DB_ANTENNA.comicFileDeletedSgl.emit(comicFile)
+
     def addComic(comic:"Comic"):
         "Add comic to Library* Set, then update all search indexes."
         if not comic:
             return
         DB_Manager.comicObjList.append(comic) # Add to total library set
-        DB_Manager.addComicIndexes(comic) # Update indexes
+        DB_Manager.addReadableIndexes(comic) # Update indexes
         DB_Manager.DB_ANTENNA.comicAddedSgl.emit(comic)
 
-    def addComicIndexes(comic:"Comic"):
+    def deleteComic(comic:Comic, volumeList:Iterable[Volume]):
+        "Delete Comic, delete indexes, then delete Volume references"
+
+        DB_Manager.comicObjList.remove(comic) # NOTE: ew remove from list
+        DB_Manager.removeComicFromIndexes(comic)
+        # Delete volume links
+        # TODO: Whatever the volume link + PageMapping is, resolve this here
+        DB_Manager.cls_logger.info(f"Comic {comic} deleted from the DB")
+        DB_Manager.DB_ANTENNA.comicDeletedSgl.emit(comic)
+
+    def addReadableIndexes(readable:Readable):
         """
         Go through every index, add to fullList and relevant indexSet
-        NOTE: Every index on a readable is assumed valid. Do not create indexes without validation
+        NOTE: Every index on a readable is assumed invalid. Do not create indexes without validation
         """
 
-        c_details = comic.details
-        indexes = c_details.indexList
+        c_details:Readable.Details = readable.details
+        indexes:List[IndexSet] = c_details.indexList
 
         # compare artist to index and add
         for indexList in indexes:
@@ -182,19 +295,49 @@ class DB_Manager(object):
             for ind_index in indexList:
                 DB_Manager.addIndexTerm(ind_index) # add to index list
                 indexRef = DB_Manager.indexBookByFlag[ind_index.flag].indexAppendix
-                indexRef.setdefault(ind_index, set()).add(comic) # add to index ref
+                indexRef.setdefault(ind_index, set()).add(readable) # add to index ref
         
         # NOTE: Resolve duplicate titles
-        DB_Manager.updateReadableTitle(comic, None, c_details.title) # Add to title index
+        DB_Manager.updateReadableTitle(readable, None, c_details.title) # Add to title index
 
-    def removeComicFromIndex(comic:"Comic"):
+    def removeComicFromIndexes(readable:Readable):
         """
-        Remove comic from all indexes. Keep list of indexes to clean up after
+        Remove comic from all index books. 
+        Indexes are not removed from the fullList
         """
-        # TODO: Implement
-        pass
+        c_details = readable.details
+        indexes = c_details.indexList
 
-    def addComicToShelf(new_comic):
+        for indexList in indexes:
+            indexList.validateIndexes() # This index is already validated
+            for ind_index in indexList:
+                indexRef = DB_Manager.indexBookByFlag[ind_index.flag].indexAppendix
+                indexRef[ind_index].remove(readable)
+
+
+    def addVolume(volume:Volume):
+        """
+        Add Volume to DB, and update indexes
+        """
+        if not volume:
+            return
+        DB_Manager.volumeObjList.append(volume) # Add to total library
+        DB_Manager.addReadableIndexes(volume)
+        DB_Manager.DB_ANTENNA.volumeAddedSgl.emit(volume)
+
+    def deleteVolume(volume:Volume):
+        """
+        Delete volume from list. Delete indexes, no links to delete
+        """
+        DB_Manager.volumeObjList.remove(volume) # ew list removal
+        DB_Manager.removeComicFromIndexes(volume)
+        DB_Manager.cls_logger.info(f"Volume {volume} deleted from the DB")
+        DB_Manager.DB_ANTENNA.volumeDeletedSgl.emit(volume)
+
+    # ====================================================================================
+    # Shelving thingy
+
+    def addReadableToShelf(readable:Readable):
         "Add comic manually to shelf"
         raise NotImplementedError()
 
@@ -290,9 +433,9 @@ class DB_Manager(object):
 
         # NOTE: List of objects/files in no order
         DB_Manager.comicFileSet:Set[ComicFile] = set() # All comic-files
-        DB_Manager.comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
-        DB_Manager.comicObjList:List["Comic"] = [] # All comics
-        # volumeObjList:List["Volume"] = [] # All volumes
+        DB_Manager.comicFileDict:Dict[str, ComicFile] = {} # path to ComicFile
+        DB_Manager.comicObjList:List[Comic] = [] # All comics
+        DB_Manager.volumeObjList:List["Volume"] = [] # All volumes
         # shelfObjList:List["Shelf"] = [] # All shelf objects
 
         # NOTE: Index Sets (for indexes in/not-use)
@@ -586,6 +729,40 @@ class DB_Manager(object):
             logger.debug(f"Filename {comicFile.filepath} has no valid pages")
             return False
         return True
+
+    def findLinkedComics(comicFile:ComicFile, logger:logging.Logger) -> List[Comic]:
+        "Return Comics that use this ComicFile"
+        
+        start_clock:PerfTimer = PerfTimer("ComicFinder")
+        match_comics:List[Comic] = []
+        for comic in DB_Manager.comicObjList:
+            if comic.comicFile == comicFile:
+                match_comics.append(comic)
+        
+        logger.debug(f'Found {len(match_comics)} in {start_clock.readHStr()}')
+
+    def buildDBMap() -> DB_Map:
+        "Build a double-linked list of everything"
+
+        start_clock:PerfTimer = PerfTimer("DB Map Builder")
+        DB_MAP:DB_Map = DB_Map()
+
+        duplCFSet:Set = DB_Manager.comicFileSet.copy() # shallow copy
+
+        for comic in DB_Manager.comicObjList:
+            DB_MAP.comic_CF[comic] = comic.comicFile
+            DB_MAP.CF_Comic.setdefault(comic.comicFile, []).append(comic)
+            duplCFSet.remove(comic.comicFile)
+
+        for comicFile in duplCFSet:
+            DB_MAP.CF_Comic[comicFile] = []
+
+        # comicFiles & comics are accounted for
+
+        # TODO: Volume stuff
+
+        DB_Manager.cls_logger.debug(f'Build DB_MAP in {start_clock.readHStr()}')
+        return DB_MAP
 
     def updateStatusText(length:int, msg:str):
         "Helper func to update status text during database stuff"

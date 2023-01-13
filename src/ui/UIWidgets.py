@@ -1360,7 +1360,7 @@ class SettingsProperty(QWidget):
 
     def addPaddedIndexStr(self, ro_text:str, bg_color:QColor=None):
         "Helper func to add read-only text"
-        padIndexStr = IndexTerm.convertToDisplayStr(ro_text)
+        padIndexStr = IndexTerm.toDisplayStr(ro_text)
         # padIndexStrExr = IndexTerm.HALF_WHITESPACE+padIndexStr+IndexTerm.HALF_WHITESPACE
         # with QSignalBlocker(self.textBox):
         self.textBox.textChanged.disconnect(self.manageIndexTextChangeEvent)
@@ -1385,7 +1385,7 @@ class SettingsProperty(QWidget):
             new_index = actual_text
 
         for s_i, ro_str in self.textBox.readOnlyList:
-            if IndexTerm.convertToDisplayStr(new_index) == ro_str:
+            if IndexTerm.toDisplayStr(new_index) == ro_str:
                 return
 
         # Manipulate cursor to delete editable text

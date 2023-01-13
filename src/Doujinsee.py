@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
+from ui.UIDataView import DatabaseView, CollapsableWidget
 from data.DatabaseModules import DB_Manager, AppSettings
 from data.ReadableModule import Readable
 from data.IndexModule import IndexValidator
@@ -55,7 +56,7 @@ class MainWindow(QMainWindow):
         self.WAIT_FOR_INGEST = True # Do not update database while directories are being read
         
         self.buildUI()
-        # self.optionTab()
+        self.optionTab()
         self.startupDatabaseLoad()
         self.startImgLoadThread()
 
@@ -257,6 +258,7 @@ class MainWindow(QMainWindow):
         self.isw = SuggestionWidget(parent=self.widgetBidget)
         self.isw.move(0, 260)
 
+
     # ===========================================================================================
     #           Slots and Callbacks
     # ===========================================================================================
@@ -265,7 +267,7 @@ class MainWindow(QMainWindow):
         """
         Startup the database loading & etc.
         Want to move everything into 1 func + yield but dunno with these threads
-        TODO: Evaluate when library should be created
+        Kicks off multiple threads until DB is loaded & library/previous tabs are shown.
         """
 
         # For library, start waiting for the queue
@@ -368,14 +370,31 @@ class MainWindow(QMainWindow):
 
         # DB_Manager.ingestTorrentDirectory(list(AppSettings.TORRENT_FOLDER)[0])
 
+        self.testStuff()
+
+        # self.logger.info(f'Comic ingest timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
+    
+    def testStuff(self):
         
         # NOTE: Testing stuff
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
         # self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
 
-        # self.logger.info(f'Comic ingest timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
-    
+        self.nDatabaseViewer = DatabaseView(parent=self.widgetBidget)
+        self.nDatabaseViewer.move(400, 100)
+
+        
+        # self.collapseWgt = CollapsableWidget(
+        #     QLabel("Header Here"), QLabel("Content Here"),
+        #     parent=self.widgetBidget
+        # )
+        # self.collapseWgt.move(400, 0)
+
+        self.databaseViewer = DatabaseView()
+        self.centerTabWidget.addTab(self.databaseViewer, "DB_Viewer")
+        self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
+
     # ==========================================================================================
     #       Page load specific stuff
     # ==========================================================================================
