@@ -252,8 +252,14 @@ class DB_Manager(object):
         "Delete ComicFile from DB, also remove references to Comics"
         DB_Manager.comicFileSet.remove(comicFile)
         del DB_Manager.comicFileDict[str(comicFile.filepath.absolute())]
+
+        if deleteOnDisk and not comicFile.missing:
+            filepath = comicFile.filepath
+            comicFile.deleteFileOnDisk()
+            # del comicFile
         
-        DB_Manager.cls_logger.info(f"ComicFile {comicFile} deleted from the DB")
+        DB_Manager.cls_logger.info(f"""ComicFile {comicFile} deleted from the DB {'and from disk' if deleteOnDisk else ''}""")
+        # del comicFile
 
         # Delete Comic reference to ComicFile
         for comic in comicList:

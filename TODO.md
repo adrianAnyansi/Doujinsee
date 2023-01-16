@@ -1,76 +1,90 @@
 # Active thoughts
 
-UI is generally steady, Im tweaking things here and there.
-DB is also stable with auto-save, thought I'm planning to switch to a dirty/clean implementation so there's no delay.
-GIF support means nearly everything for comic reading is complete.
+DB is very stable but needs the auto-save updated- answered in the DB organziation more thoughts part.
 
-So while Doujinsee is stable, I'm not yet comfortable building out the DB for my files. There are a few things that make processing tedious, and after that I'll consider this a 1.0 version.
-Once Library Management is stable and I do more UI cleanup, I'm confident using it on the daily.
+So my actual plan is a little messy. My main goal currently is getting Volume working so I can work on downloading a particular long running series. Even though I hashed out Volume stuff previously, I have more thoughts about how to do it.
 
+# Bug
+  When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
 
 ## Library Management MVP
 
-Understanding what ComicFiles, Comics & Volumes exist in the database along with Torrent files is what makes the DB work, not just viewing the Comics that exist.
-Therefore the minimum is being able to load/organize/unload every file/Reabable data-type.
-This has many different dependancies, so I need to hash those out & pick what's necessary.
+Having perfect knowledge & management of the DB is my goal here. Doing deletion showed me how simple CRUD is implemented now that the Index management has moved outside the DB_Manager module, it basically requires zero extra effort. 
+However Volume continues to be difficult, but thats what I plan to do today :salute:
 
-- Comic & Volume changes
-  - Deletion
-  - Hide item
-  - Volume Creation
-  - Comic Creation
+## TODO:
+- Deletion
+  - Formalize final deletion process (program handling object and object deletion)
+- Enable unsearchable for library*
+- Volume
+  - Creation window
+  - Virtual comic setting window
   - Page Editor
-    - Update cover image
-    - Redo pageMapping
+    - Redo Mapping
+    - Update Cover Image
 - Index Editor/Viewer
+  - Edit colours
   - ComicPanel Display + Tooltip
 - Library Display options
+- Auto-save logic improvements
 
 ## Optional
-
+- Deletion
+  - Consider send2trash for deletion*
 - Layout optim
   - I did the cache test, could do it for the balanced layout
 - Shelving
   - Improve searchExp parser + testing
 - Version the database files
-  - Where do I put this data? Need a schema text
+  - Where do I put this data? Need a schema note
 - Scripting basics
   - Alias thoughts
   - Fixed/programmed tags
-- Toolbar rewrite
+- TabBar rewrite
+- SearchExp, test and fix bugs. 
+  - support for multiple searchexp
+  - better syntax highlighting
 
-# Volume problem
 
-  So I've been spinning my wheels cause this is a difficult problem that affects quite a few things. I also don't want to spawn a bunch of Comics, but I have to.
+# Volume problem pt. 2
+  Im back, and programming deletion showed me an oversight I forgot about- 
+  1) Adding and removing comics has a lot of consequences, so I actually want to avoid it more than I expected.
+  2) Volumes can have a lot of afterwords & in-between pages. I want the comic within a Volume to immediately start reading the comic (like a chapter skip), so having comics forced to hold that info messes that up.
 
-  Volume is supposed read data from the Comic pageMapping. The situation I wanted to avoid is a ComicFile containing multiple comics, requires multiple Comics (that are very similar) and then those get added to the Volume.
-  While it sucks, in-order to have the flexiblity of searchable Comics within Volumes, I just have to do it the hard way.
-  To avoid Comic bloat, I've invented:
+  So I've decided to combine the virtual comic implementation with the searchable-comic implementation. Virtual comic will be completely contained within the Volume.
 
-## Hide/unsearchable* (name pending)
-  Very simple concept. If the hide* flag is on, the Readable is not displayed by default in Libraries, its not checked by searchWidget. It can only be accessed from the ComicList, or from suggestionWidget via the comic_id. 
+  Actually this can be simpler.
+  If it should be searchable, make a Comic in the main DB. 
+  Not searchable, Comic in the Volume.
+  The exact same Comic implementation is used, the same Volume->Comic edit
+  This side-steps the entire issue of Volume controlling CRUD of Comic searchability as it entirely depends if it uses a ref in the DB or locally.
 
-  This way, I can cover the situation:
-    - 2 Comics in one ComicFile back to a Volume, but I want the Comics not the Volumes
-    - 2 Comics in one ComicFile back to a Volume, but I want only the Volume
+## Creating Comics
 
-  That situation is not well covered by CF -> Volume scenario, as Volume needs to act as a Comic (which it does already but ok). Every scenario I considered would be creating a virtual Comic within Volume that interfaces as a Comic, the only difference is its virtual Comics are owned by the Volume, losing 
-    - the flexibility of editing Comics outside the Volume
-    - two separate flows for the same object with the same properties
-    - writing the Volume to DB becomes even more complicated
+  This will use the Comic Creation Panel.
+  At the top, it will either be New Comic or Volume: Volume Name; to show where the final Comic will go.
+  
+  ComicFile -> suggestionWidget off all ComicFiles
+  I can re-use DetailPane, but I'll need to swap a new things out
+  I'll only use title, comicfile so I don't need to complicate the creation process
 
-  So this is the best solution after about 3 days of thought.
-  Those 3 days did not provide me a good name though. Hidden implies visibility and unsearchable is long. might go with virtual
+## Volume Creation
 
-  Also with this definition, Comic must point to ONLY 1 ComicFile. Hidden* Volume/Comic covers the Comic in multiple files cases, which reminder hasnt happened yet.
+  Currently I want Creation screens to be minimal so the update logic is far from the create logic. So-
+    Title
+    ComicFile-List?
 
 ## Page Editor
 
-  Volume NEEDS page editor. I have no choice.
+  Volume needs pageEditor as that's what Im gonna use (a variation) for organzing chapters.
+  OR, I could be lazy and use listWidget drag & drop.
+  
   Its also a good place to put coverImage + recalc pageMapping buttons
 
-  Its gonna take some mouse events to perform this, I know how to do get the mouse position but doing drag select + drag drop is not easy.
-  Ugh Im dreading this a lot
+  There's a QRubberBand which should give me a box to compare stuff against. 
+  I'm thinking a horizontal scrolling box with selectable widgets in a hlayout, then there's a toolbar saying N selected
+  Or I can do list widget again and skip all that
+
 
 ## Menu
   The main menu needs a list of things to put there so I can put stuff in the lower corner.
@@ -139,21 +153,24 @@ Current thoughts on this
   This seems pretty important too for management. Seeing indexes & changing colours is really helpful too. I also want descriptions quickly so I can keep track of how I tag things- and how many things are tagged.
 
   This needs listView AND a collapsable editor.
-  Plan is
+  Grouping: Num + Color as collapsible header
+    color range: here
   tagName (number) v
-    color | 
-    aliases: 
+    color |   
+    aliases:  (checkbox to replace or add all)
     desc textbox:
 
-### Detail Pane
+### Detail Pane / Page Editor
+  Going to add a 2nd tab to this to make the Page Pane
   - Recalculate PageMapping
   - Set Cover Image
+  - Re-order with Page Editor
 
 # Big stuff
 
 ## Main focus right now
 - Torrent handling so I can start to prune/delete older stuff (specially clean up my Download folder)
-- SearchExp, test and fix bugs. (Stable but don't have support for multiple searchexp & more)
+
 - Page Editor
 - Index editor + scripting
 - Shelving

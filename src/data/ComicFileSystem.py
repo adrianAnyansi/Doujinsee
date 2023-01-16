@@ -1,7 +1,9 @@
 # NOTE: Need to explicitly set since I'm bundling the file
 import logging
 # from os.path import join as path_join
-from os import stat as os_stat
+# from os import stat as os_stat
+# from os import rmdir, chmod
+import stat
 from typing import Tuple, List, Dict, Any
 from pathlib import Path
 from datetime import datetime
@@ -93,7 +95,7 @@ class ComicFile(object):
             self.type = ComicFile.ABSTRACT
         
         self.filepath:Path = filepath
-        self.filename:Path = filepath.stem #filepath.split("\\")[-1]
+        self.filename:str = filepath.stem #filepath.split("\\")[-1]
         
         self.missing:bool = not filepath.exists() # file reference exists
         self.animated:bool = False # comicFile contains an animated image
@@ -156,7 +158,10 @@ class ComicFile(object):
 
     def getModifiedDate(self) -> datetime:
         "Get modified date of file-like object"
-        return datetime.fromtimestamp(self.filepath.stat().st_mtime)
+        if self.filepath.exists():
+            return datetime.fromtimestamp(self.filepath.stat().st_mtime)
+        else:
+            return None
 
     def getCreationDate(self) -> datetime:
         "Get datetime of when the zip was created"
@@ -238,6 +243,14 @@ class ComicFile(object):
         #         page_idx = self.loadedIdxs.pop(0)
         #         self.classLogger.debug(f"Unloaded qimg from cache {page_idx}, limit {self.prefetch}")
 
+    def deleteFileOnDisk(self) -> None:
+        """
+        Delete file from disk
+        Keep in mind the underlying file is being destroyed, further 
+        """
+
+        raise NotImplementedError()
+
     class JSONName(object):
         BYTE_SIZE = 'byteSize'
         FILEPATH = 'filepath'
@@ -249,7 +262,7 @@ class ComicFile(object):
 
         return {
                 # 'filename': self.filename,
-                ComicFile.JSONName.FILEPATH: str(self.filepath.absolute()),
+                ComicFile.JSONName.FILEPATH: self.absPath,
                 ComicFile.JSONName.BYTE_SIZE: self.getByteSize(),
                 ComicFile.JSONName.M_DATE : self.getModifiedDate()
                 # 'type': self.type
@@ -269,7 +282,10 @@ class ComicFile(object):
 
     @property
     def absPath(self) -> str:
-        return str(self.filepath.absolute())
+        if self.filepath:
+            return str(self.filepath.absolute())
+        else:
+            return None
 
 
 class ComicZipFile(ComicFile):
@@ -384,6 +400,13 @@ class ComicZipFile(ComicFile):
         "Close Zip file just in case as a destructor"
         self.closeZip()
 
+    def deleteFileOnDisk(self) -> None:
+        "Unlink zip and delete file"
+        self.zip.close()
+        del self.zip
+        self.zip = None
+        self.filepath.chmod(stat.S_IWRITE) # On Windows, remove read-only flag
+        self.filepath.unlink()
 
 
 class ComicFolderFile(ComicFile):
@@ -446,3 +469,21 @@ class ComicFolderFile(ComicFile):
             self.classLogger.warning("Invalid image parsed")
             qimg = QImage.fromData(img_bytes)
         return qimg.convertToFormat(QImage.Format.Format_RGB32)
+
+    def deleteFileOnDisk(self) -> None:
+        "Unlink zip and delete file"
+
+        # TODO: Remove zips
+        def nested_dir_delete(folder:Path):
+            for item in folder.iterdir():
+                item.chmod(stat.S_IWRITE) # On Windows, remove read-only flag
+                if item.is_dir():
+                    nested_dir_delete(item)
+                else:
+                    item.unlink() # delete item
+            item.rmdir() # Remove folder
+        
+        # Must unlink all pages before removing folder
+        nested_dir_delete(self.folder)
+        # self.folder.rmdir()
+        self.folder = None

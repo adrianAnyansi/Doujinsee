@@ -8,7 +8,7 @@
             "program": "./src/Doujinsee.py",
             "args": [
                 "--root",
-                "./test/"
+                "./test/settings"
             ],
             "console": "integratedTerminal",
             "justMyCode": true

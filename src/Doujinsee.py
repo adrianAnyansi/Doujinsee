@@ -23,11 +23,12 @@ from pathlib import Path
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
 
-from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer
+from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, getDataFile
 from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from ui.UIDataView import DatabaseView, CollapsableWidget
-from data.DatabaseModules import DB_Manager, AppSettings
+from data.DatabaseModules import DB_Manager
+from data.AppSettings import AppPalette, AppSettings
 from data.ReadableModule import Readable
 from data.IndexModule import IndexValidator
 from Scripting import QR_LoadMonitoredFolder, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
@@ -56,7 +57,7 @@ class MainWindow(QMainWindow):
         self.WAIT_FOR_INGEST = True # Do not update database while directories are being read
         
         self.buildUI()
-        self.optionTab()
+        self.testingTab()
         self.startupDatabaseLoad()
         self.startImgLoadThread()
 
@@ -99,45 +100,56 @@ class MainWindow(QMainWindow):
                 background-color: gray
             }
             QPushButton:hover {
-                background-color: purple
+                background-color: purple;
+                
             }
             """)
         
         self.leftSideBar.setFixedWidth(100)
         self.leftSideBar.setContentsMargins(0,0,0,0)
+        self.leftSidebarLayout.setSpacing(5)
+        
+        # TODO: Make a scrollarea for the upper side so shelving doesnt push stuff down
+
         # Left sidebar content
-        homeBtn = QPushButton("Library")
-        homeBtn.clicked.connect(self.openLibraryTab)
-        
+        libraryBtn = QPushButton("Library")
+        libraryBtn.setIcon(QIcon(str(getDataFile("open-book.png", extra_path="icons").absolute())))
+        libraryBtn.clicked.connect(self.openLibraryTab)
 
-        self.shuffleBtn = QPushButton("Shuffle Library")
-        self.shuffleBtn.setToolTip("Shuffle cause I can")
-        # def manualSaveConfig():
-        #     DB_Manager.writeRootDatabase()
-        #     logger.info("Manually saved database")
-        
-        self.shuffleBtn.setDisabled(True)
-        self.shuffleBtn.clicked.connect(lambda: self.libraryWidget.shuffle()) # lambda to be replaced to check for lib widget existance
+        shelfBtn = QPushButton("Shelves [X]")
+        shelfBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
+        # TODO: This should be a collapseable widget
 
-        self.openRandomBtn = QPushButton("Open Random")
-        self.openRandomBtn.setDisabled(True)
-        self.openRandomBtn.clicked.connect(lambda: self.libraryWidget.openRandomComic())
-        
-        listCollapse = QPushButton("List v")
-        self.comicTotalLabel = QLabel("Total: #")
-        
-        # homeBtn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        # self.saveConfigBtn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        db_viewerBtn = QPushButton("DB Manager")
+        db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
+        db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
 
-        self.leftSidebarLayout.addWidget(homeBtn, alignment=Qt.AlignmentFlag.AlignTop)
-        self.leftSidebarLayout.addWidget(self.shuffleBtn, alignment=Qt.AlignmentFlag.AlignTop)
-        self.leftSidebarLayout.addWidget(self.openRandomBtn, alignment=Qt.AlignmentFlag.AlignTop)
-        self.leftSidebarLayout.addWidget(listCollapse, alignment=Qt.AlignmentFlag.AlignTop)
-        self.leftSidebarLayout.addWidget(self.comicTotalLabel, alignment=Qt.AlignmentFlag.AlignTop)
+        optionsBtn = QPushButton("Options")
+        optionsBtn.setIcon(QIcon(str(getDataFile("setting.png", extra_path="icons").absolute())))
+        optionsBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
+
+        self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
+
+        for elem in [libraryBtn, shelfBtn, db_viewerBtn, optionsBtn, self.comicTotalLabel]:
+            self.leftSidebarLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
+
+        # End of upper section
+
+        # Add space between sections
         self.leftSidebarLayout.addStretch(1)
-        self.leftSidebarLayout.setSpacing(20)
+        # self.leftSidebarLayout.setSpacing(20)
+        
+        # TabPanel section
+        self.tabPanel = QFrame()
+        self.tabPanel.setStyleSheet("""
+            background-color: #b247d6;
+        """)
+        self.tabPanel.setContentsMargins(0,0,0,0)
+        
+        self.leftSidebarLayout.addWidget(self.tabPanel, 0)
         self.leftSideBar.setLayout(self.leftSidebarLayout)
 
+        
         # ToolTip/Suggestion
         # -----------------------------------------------------------------------------    
         
@@ -186,6 +198,7 @@ class MainWindow(QMainWindow):
         # self.tabDropDownBtn.setFixedWidth(20)
         self.tabDropDownBtn.setStyleSheet("color:white; font-weight: bold; background: pink")
         self.centerTabWidget.setCornerWidget(self.tabDropDownBtn)
+        self.centerTabWidget.currentChanged.connect(self.currentTabChanged)
         # self.centerTabWidget.setUsesScrollButtons(False)
 
 
@@ -219,7 +232,7 @@ class MainWindow(QMainWindow):
         GLOBAL_REF_OBJECT.status1 = self.statusBarLabel
         GLOBAL_REF_OBJECT.status2 = self.statusBarLabel2nd
 
-    def optionTab(self):
+    def testingTab(self):
         "Testing stuff in here"
 
         # TODO: Move all testing to its own module/file
@@ -250,7 +263,7 @@ class MainWindow(QMainWindow):
 
         self.testCustomTextEdit = QCustomTextEdit(parent=self.widgetBidget, singleLine=True)
         self.testCustomTextEdit.setStyleSheet("""
-        background-color: black; color: snow""")
+            background-color: black; color: snow""")
         self.testCustomTextEdit.setText('This is not a drill!!!')
         self.testCustomTextEdit.setReadOnlyText("drill", FG_color=QColor('red'))
         self.testCustomTextEdit.move(0,100)
@@ -362,8 +375,8 @@ class MainWindow(QMainWindow):
         self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
-        self.shuffleBtn.setDisabled(False)
-        self.openRandomBtn.setDisabled(False)
+        # self.shuffleBtn.setDisabled(False)
+        # self.openRandomBtn.setDisabled(False)
         self.WAIT_FOR_INGEST = False
         
         self.logger.debug("Released database write lock")
@@ -495,6 +508,7 @@ class MainWindow(QMainWindow):
         
 
     def closeTabHandler(self):
+        "Close tab shortcut was called"
         self.logger.debug("Close tab triggered")
         tabWidget = self.centerTabWidget.currentWidget()
 
@@ -517,16 +531,44 @@ class MainWindow(QMainWindow):
         #TODO: Do details cleanup via overriding
 
     def cycleTabs(self, forwards=True):
+        "Cycle tab shortcut called"
         self.logger.debug(f"Cycle tab forwards{forwards}")
         tab_move_dir = 1 if forwards else -1
         next_idx = (self.centerTabWidget.currentIndex() + tab_move_dir) % self.centerTabWidget.count()
         # TODO: Make new toolbar, allow icon to show for closeable
         self.centerTabWidget.setTabVisible(next_idx, True)
 
+    def currentTabChanged(self, idx:int):
+        "Tab has changed and should update the tabPanel"
+
+        # self.tabPanel.layout().deleteLater()
+        # I must recreate the layout completely
+        if self.tabPanel.layout():
+            layout = self.tabPanel.layout()
+            for idx in range(0, layout.count()):
+                item = layout.takeAt(0)
+                widget = item.widget()
+                layout.removeWidget(widget)
+                widget.deleteLater()
+                del widget
+                del item
+            layout.deleteLater()
+            del layout
+
+        if idx != -1:
+            tabWidget = self.centerTabWidget.widget(idx)
+            if hasattr(tabWidget, 'setSidebar'):
+                tabWidget.setSidebar(self.tabPanel)
+
     def openLibraryTab(self):
         "Open library tab if not open."
         if self.libraryWidget.parentWidget() != self.centerTabWidget:
             self.centerTabWidget.insertTab(0, self.libraryWidget, "Library")
+        self.centerTabWidget.setCurrentIndex(0)
+
+    def addTabToMain(self, tabClass, tabName):
+        "Open a new tab of this type. Only one can exist at a time"
+        self.centerTabWidget.insertTab(0, tabClass(), tabName)
         self.centerTabWidget.setCurrentIndex(0)
 
     def quitApplicationHandler(self):

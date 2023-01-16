@@ -28,10 +28,10 @@ from data.IndexModule import IndexTerm
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
-     TransparentScrollBar, SettingsProperty
+     TransparentScrollBar, SettingsProperty, QCustomTextEdit
 from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
     genRandomStr, getFirstTrue, is_release, GLOBAL_REF_OBJECT, PerfTimer, bytesToUnits, \
-        ternaryIfIfElse
+        ternaryIfIfElse, getDataFile
 
 from util.SearchExpModule import SearchExp
 from data.ComicFileSystem import ComicFile
@@ -179,13 +179,13 @@ class ComicPanel (QFrame):
                 Qt.TransformationMode.FastTransformation)) # Already near/close to same height
 
         # formalize and move out of this image
-        paintbrush:QPainter = None
+        paintbrush:QPainter = QPainter(qpixmap)
         
         if self.readable.orphaned:
             paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.DarkBlue)
 
         elif self.readable.getAllComicFiles()[0].type == ComicFile.FOLDER:
-            paintbrush:QPainter = QPainter(qpixmap)
+            # paintbrush:QPainter = QPainter(qpixmap)
             # paintbrush.setPen(QColorConstants.Red)
             # paintbrush.setBackground(QColorConstants.Red)
             paintbrush.rotate(45.0)
@@ -1052,6 +1052,7 @@ class ReadableLibrary(QScrollArea):
             self.addComicPanel(readable, True)
         # self.containerWidget.setUpdatesEnabled(True)
         # self.containerWidget.show()
+        self.comicTotalLabel.setText(f'Total: {len(self.displayReadableList)}')
         self.update() # re-paints the window
 
     def addComicPanel(self, readable:Readable,  paintWhenAdded=True):
@@ -1283,7 +1284,42 @@ class ReadableLibrary(QScrollArea):
         "Hide details pane"
         self.detailPane.hide()
 
+    def setupSidebarBtns(self):
+        "Setup widgets for sidebar in advance"
 
+        self.comicTotalLabel = QLabel("Total: #")
+
+        self.shuffleBtn = QToolButton()
+        self.shuffleBtn.setToolTip("Shuffle order (cause I can)")
+        self.shuffleBtn.setIcon(QIcon(str(getDataFile("shuffle.png", "icons").absolute())))
+        # self.shuffleBtn.setDisabled(True)
+        self.shuffleBtn.clicked.connect(lambda: self.shuffle()) # lambda to be replaced to check for lib widget existance
+
+        self.openRandomBtn = QToolButton()
+        self.openRandomBtn.setToolTip("Open a random comic")
+        self.openRandomBtn.setIcon(QIcon(str(getDataFile("die.png", "icons").absolute())))
+        # self.openRandomBtn.setDisabled(True)
+        self.openRandomBtn.clicked.connect(lambda: self.openRandomComic())
+
+        self.azSortBtn = QToolButton()
+        self.azSortBtn.setToolTip("Sort alphabetatically")
+        self.azSortBtn.setIcon(QIcon(str(getDataFile("sort.png", "icons").absolute())))
+        self.azSortBtn.clicked.connect(lambda: self.alphabetaticalSort())
+
+    def setSidebar(self, lowerSideBar:QWidget):
+        "Set buttons for the sidebar"
+
+        self.setupSidebarBtns()
+
+        gridLayout = QGridLayout()
+        lowerSideBar.setLayout(gridLayout)
+        
+        gridLayout.addWidget(self.comicTotalLabel, 0, 0, 1, 2)
+
+        gridLayout.addWidget(self.azSortBtn, 1, 0)
+        gridLayout.addWidget(self.shuffleBtn, 1, 1)
+
+        gridLayout.addWidget(self.openRandomBtn, 2, 0)
 
 
 class DetailsPane(QScrollArea):
@@ -1406,8 +1442,12 @@ class DetailsPane(QScrollArea):
         
         # Group elements and add them to layout
         defaultComicElem = [
-            self.indpTitle, self.comicFileDetails,self.byteSize,
+            self.indpTitle, self.comicFileDetails, self.byteSize,
             self.buttonWidget,
+            self.titleStng, self.jpnTitleStng,
+            self.artistStng, self.groupStng, self.tagsStng
+        ]
+        self.stngs = [
             self.titleStng, self.jpnTitleStng,
             self.artistStng, self.groupStng, self.tagsStng
         ]
@@ -1446,12 +1486,38 @@ class DetailsPane(QScrollArea):
         self.closeAction.triggered.connect(lambda: self.detailsCloseSgl.emit())
         self.exitBtn.addAction(self.closeAction)
 
-    def focusNextElement(self, focusNext=True):
+        self.focusNextAction = QAction("Focus Next")
+        self.focusNextAction.setShortcuts([QKeySequence(Qt.Key.Key_Shift, Qt.Key.Key_Down), 
+                                            QKeySequence(Qt.Key.Key_PageDown)])
+        self.focusNextAction.triggered.connect(self.focusNextElement)
 
-        self.logger.info(f"Focusing next? {focusNext}")
+        self.focusPrevAction = QAction("Focus Prev")
+        self.focusPrevAction.setShortcuts([QKeySequence(Qt.Key.Key_Shift + Qt.Key.Key_Up), 
+                                            QKeySequence(Qt.Key.Key_PageUp)])
+        self.focusPrevAction.triggered.connect(partial(self.focusNextElement, focusNext=False))
+        
+        self.addActions([self.focusNextAction, self.focusPrevAction])
+        
 
-        if focusNext:
-            self.focusNextChild()
+    def focusNextElement(self, checked, focusNext=True):
+        "Switch focus to the next element"
+
+        # self.logger.info(f"Focusing next? {focusNext}")
+        p_dir:int = 1 if focusNext else -1
+        focusWidget = self.focusWidget()
+        for idx, elem in enumerate(self.stngs):
+            if elem.textBox == focusWidget:
+                self.stngs[(idx+p_dir) % len(self.stngs)].textBox.setFocus(Qt.FocusReason.MouseFocusReason)
+                return
+
+        # not focused on a SettingsProperty, just pick the first one
+        self.stngs[0].textBox.setFocus()
+
+        # self.focusNextPrevChild(focusNext)
+        # while not isinstance(self.focusWidget(), QCustomTextEdit):
+        #     self.logger.info(f"Skip")
+        #     self.focusNextPrevChild(focusNext)
+        self.logger.info(f"{self.focusWidget()}")
 
     def setReadable(self, readable:Readable):
         """

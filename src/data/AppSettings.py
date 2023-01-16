@@ -3,6 +3,18 @@ from pathlib import WindowsPath, Path
 import logging, yaml
 from typing import Set
 
+class AppPalette(object):
+
+    widgetBG_color = 'purple'
+    widgetFont_color = 'lightgray'
+    widgetBG_alt_color = '#7f3ab0'
+    widgetPopup_color = "#ce1cff"
+
+    contextMenu_bg_color = "#4b2691"
+    light_bg_color = "#81339c"
+
+    # TODO: Write function that replaces variables with .format
+
 class YamlCfgDumper(yaml.Dumper):
     "Custom Dumper for more human-editable classes"
     PATH_REPR = '!Path'
