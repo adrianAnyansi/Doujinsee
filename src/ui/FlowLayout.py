@@ -135,7 +135,7 @@ class FlowLayout(QLayout):
     def doLayout(self, rect:QRect, testOnly:bool) -> int:
         "Sets the spacing and geometry of each item based available space"
 
-        layoutT:PerfTimer = PerfTimer('layout')
+        # layoutT:PerfTimer = PerfTimer('layout')
         
         left, top, right, bottom = self.getContentsMargins()
         effectiveRect:QRect = rect.adjusted(+left, +top, -right, -bottom)
@@ -218,7 +218,7 @@ class FlowLayout(QLayout):
         placeWidgetsOnLine(lineBuffer, y, spaceX)
         # self.logger.info(f'Invis is {invisValues}')
         self.layoutResized.emit((y + lineHeight - rect.y() + bottom))
-        self.logger.debug(f"Layout took {layoutT.readStr()} test={testOnly}")
+        # self.logger.debug(f"Layout took {layoutT.readStr()} test={testOnly}")
         
         finalHeight:int = y + lineHeight - rect.y() + bottom
         self.heightCache = finalHeight

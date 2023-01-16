@@ -382,8 +382,8 @@ class MainWindow(QMainWindow):
         self.logger.debug("Released database write lock")
 
         # DB_Manager.ingestTorrentDirectory(list(AppSettings.TORRENT_FOLDER)[0])
-
-        self.testStuff()
+        if not is_release():
+            self.testStuff()
 
         # self.logger.info(f'Comic ingest timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
     

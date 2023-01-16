@@ -173,11 +173,11 @@ class DatabaseView(QFrame):
         "Setup settings"
 
         tableWidget.setAlternatingRowColors(True)
-        tableWidget.setSortingEnabled(True)
-        tableWidget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # tableWidget.setSortingEnabled(True)
+        # tableWidget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         
-        for idx in range(1, tableWidget.horizontalHeader().count()):
-            tableWidget.horizontalHeader().setSectionResizeMode(idx, QHeaderView.ResizeMode.ResizeToContents)
+        # for idx in range(1, tableWidget.horizontalHeader().count()):
+        #     tableWidget.horizontalHeader().setSectionResizeMode(idx, QHeaderView.ResizeMode.ResizeToContents)
 
         tableWidget.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         tableWidget.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -236,27 +236,45 @@ class DatabaseView(QFrame):
         # Missing - is file on disk missing
         # ComicLink- how many links to comics
         self.CFTableWidget.clearContents()
-        self.CFTableWidget.setSortingEnabled(False)
+        # self.CFTableWidget.setSortingEnabled(False)
+        self.disableTableStuff(self.CFTableWidget)
 
         start_row_count = self.CFTableWidget.rowCount()
+        self.CFTableWidget.setColumnCount(7)
+        self.CFTableWidget.setRowCount(len(self.DB_MAP.CF_Comic))
 
         for row_idx, comicFile in enumerate(self.DB_MAP.CF_Comic):
-            if row_idx >= start_row_count:
-                self.CFTableWidget.insertRow(self.CFTableWidget.rowCount())
-            nameWgt:QTableWidgetItem = QTableWidgetItem(comicFile.filename)
-            nameWgt.setData(Qt.ItemDataRole.UserRole, comicFile)
-            nameWgt.setToolTip(comicFile.filename)
-            self.CFTableWidget.setItem(row_idx, 0, nameWgt)
-            self.CFTableWidget.setItem(row_idx, 1, QTableWidgetItem(str(comicFile.filepath.parent)))
-            self.CFTableWidget.setItem(row_idx, 2, QTableWidgetItem(str(comicFile.pageCount)))
-            self.CFTableWidget.setItem(row_idx, 3, QTableWidgetItem(comicFile.type))
-            self.CFTableWidget.setItem(row_idx, 4, QTableWidgetItem(bytesToUnits(comicFile.byteSize)))
-            missingTWI = QTableWidgetItem(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comicFile.missing)])
-            self.CFTableWidget.setItem(row_idx, 5, missingTWI)
-            self.CFTableWidget.setItem(row_idx, 6, QTableWidgetItem(str(len(self.DB_MAP.CF_Comic[comicFile]))))
-            # missingTWI.setText()
+            # added = False
+            
+            #     added = True
+            #     for col_idx in range(self.CFTableWidget.columnCount()):
+            #         self.CFTableWidget.setItem(row_idx, col_idx, QTableWidgetItem())
+
+            if not self.CFTableWidget.item(row_idx, 0):
+                nameWgt:QTableWidgetItem = QTableWidgetItem(comicFile.filename)
+                nameWgt.setData(Qt.ItemDataRole.UserRole, comicFile)
+                nameWgt.setToolTip(comicFile.filename)
+                self.CFTableWidget.setItem(row_idx, 0, nameWgt)
+                self.CFTableWidget.setItem(row_idx, 1, QTableWidgetItem(str(comicFile.filepath.parent)))
+                self.CFTableWidget.setItem(row_idx, 2, QTableWidgetItem(str(comicFile.pageCount)))
+                self.CFTableWidget.setItem(row_idx, 3, QTableWidgetItem(comicFile.type))
+                self.CFTableWidget.setItem(row_idx, 4, QTableWidgetItem(bytesToUnits(comicFile.byteSize)))
+                missingTWI = QTableWidgetItem(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comicFile.missing)])
+                self.CFTableWidget.setItem(row_idx, 5, missingTWI)
+                self.CFTableWidget.setItem(row_idx, 6, QTableWidgetItem(str(len(self.DB_MAP.CF_Comic[comicFile]))))
+            else:
+                nameItem = self.CFTableWidget.item(row_idx-1, 0)
+                nameItem.setText(comicFile.filename)
+                nameItem.setData(Qt.ItemDataRole.UserRole, comicFile)
+                nameItem.setToolTip(comicFile.filename)
+                self.CFTableWidget.item(row_idx, 1).setText(str(comicFile.filepath.parent))
+                self.CFTableWidget.item(row_idx, 2).setText(str(comicFile.pageCount))
+                self.CFTableWidget.item(row_idx, 3).setText(comicFile.type)
+                self.CFTableWidget.item(row_idx, 4).setText(bytesToUnits(comicFile.byteSize))
+                self.CFTableWidget.item(row_idx, 5).setText(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comicFile.missing)])
+                self.CFTableWidget.item(row_idx, 6).setText(str(len(self.DB_MAP.CF_Comic[comicFile])))
         
-        self.CFTableWidget.setSortingEnabled(True)
+        self.enableTableStuff(self.CFTableWidget)
 
     # ==========
 
@@ -288,21 +306,20 @@ class DatabaseView(QFrame):
         # DownloadDate - if available
 
         self.ComicTableWidget.clearContents()
-        self.ComicTableWidget.setSortingEnabled(False)
-        start_row_count:int = self.ComicTableWidget.rowCount()
+        # self.ComicTableWidget.setSortingEnabled(False)
+        self.disableTableStuff(self.ComicTableWidget)
+        self.ComicTableWidget.setRowCount(len(self.DB_MAP.comic_CF))
 
         for row_idx, comic in enumerate(self.DB_MAP.comic_CF):
-            if row_idx >= start_row_count:
-                self.ComicTableWidget.insertRow(self.ComicTableWidget.rowCount())
             nameWgt:QTableWidgetItem = QTableWidgetItem(comic.details.title)
             nameWgt.setData(Qt.ItemDataRole.UserRole, comic)
-            nameWgt.setToolTip(comic.details.title)
+            nameWgt.setToolTip(comic.details.title) # TODO: Show comicfile filename
             self.ComicTableWidget.setItem(row_idx, 0, nameWgt)
             self.ComicTableWidget.setItem(row_idx, 1, QTableWidgetItem(str(comic.pageCount)))
             self.ComicTableWidget.setItem(row_idx, 2, QTableWidgetItem(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comic.orphaned)]))
             # self.ComicTableWidget.setItem(row_idx, 3, QTableWidgetItem(comic.downloadDate.isoformat()))
     
-        self.ComicTableWidget.setSortingEnabled(True)
+        self.enableTableStuff(self.ComicTableWidget)
     
     def setupVolumeTableUI(self):
         "Setup the Volume Table & Header"
@@ -337,8 +354,23 @@ class DatabaseView(QFrame):
         self.resetComicFileTable()
         self.resetComicTable()
 
+    def disableTableStuff(self, tableWidget:QTableWidget):
 
+        tableWidget.blockSignals(True)
+        tableWidget.setSortingEnabled(False)
+        tableWidget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         
+        for idx in range(1, tableWidget.horizontalHeader().count()):
+            tableWidget.horizontalHeader().setSectionResizeMode(idx, QHeaderView.ResizeMode.Interactive)
+        
+    def enableTableStuff(self, tableWidget:QTableWidget):
+
+        tableWidget.setSortingEnabled(True)
+        tableWidget.blockSignals(False)
+        tableWidget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        
+        for idx in range(1, tableWidget.horizontalHeader().count()):
+            tableWidget.horizontalHeader().setSectionResizeMode(idx, QHeaderView.ResizeMode.ResizeToContents)
 
 class DeleteDialog(QFrame):
     """
@@ -417,6 +449,7 @@ class DeleteDialog(QFrame):
             twi.setData(0, Qt.ItemDataRole.UserRole, comicFile)
             twi.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
             # twi.setCheckState(0, CHECK_STATE[boolDipole(False)])
+            twi.setToolTip(str(comicFile.absPath))
             twi.setCheckState(0, CHECK_STATE[boolDipole(comicFile == deleteDB_obj)])
             
 

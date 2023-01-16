@@ -292,7 +292,7 @@ class Comic(Readable):
         self.readHistory:List[datetime] = []
         self.downloadDate:datetime = None
 
-        if not self.comicFile or not self.comicFile.missing:
+        if self.comicFile and not self.comicFile.missing:
             self.downloadDate = self.comicFile.getModifiedDate()
 
         # Generate at least title for details

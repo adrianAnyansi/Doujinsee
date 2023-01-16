@@ -168,6 +168,11 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(comic_details3['artistList'], ["Artist3DX"])
         self.assertEqual(comic_details3['title'], "Word's Adjective")
 
+        edgecase = "[Zetaskully] XJ-9 and the Glory Hole (My Life as a Teenage Robot)"
+        fpath = Path(r"D:\HGST\SHARED\[Zetaskully] XJ-9 and the Glory Hole (My Life as a Teenage Robot)")
+        comic_details3 = parseDoujinshiFileName(edgecase, fpath)
+        self.assertEqual(comic_details3['artist'], "Zetaskully")
+
     def test_07_searchParser(self):
         "Test search parser"
 
