@@ -844,33 +844,35 @@ def bytesToUnits(bytes:int):
     else:
         return f"{bytes}B"
 
-def msToHUnits(ms:float):
+def msToHUnits(ms:float, decimalPlaces:int=2) -> str:
     "Convert milliseconds to human-readable upscale text"
 
     ans:float = float(ms)
-    text:str = "ms"
+    unit:str = "ms"
 
     if ans >= 1_000: # ms to seconds
         ans /= 1_000
-        text = 's'
+        unit = 's'
     
         if ans >= 60:    # s to mins
             ans /= 60
-            text = 'm'
+            unit = 'm'
 
             if ans >= 60:    # mins to hours
                 ans /= 60
-                text = 'h'
+                unit = 'h'
 
                 if ans >= 24:   # hours to days
                     ans /= 24
-                    text = 'd'
+                    unit = 'd'
 
                     if ans >= 7:    # days to weeks
                         ans /= 7
-                        text = 'w'
+                        unit = 'w'
 
-    return f"{ans:.2f}{text}"
+    return "{ans:.{decimalPlaces}f}{unit}".format(
+        ans=ans, decimalPlaces=decimalPlaces, unit=unit)
+    # return f"{ans:.2f}{unit}"
 
 def ternaryIfIfElse(cond1:bool, cond2:bool, val1:Any, val2:Any, val3:Any) -> Any:
     """

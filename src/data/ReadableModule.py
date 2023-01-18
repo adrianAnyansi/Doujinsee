@@ -109,40 +109,75 @@ class Readable(object):
             
             return comicDetails
 
+    class ID_Type(object):
+        VOLUME = 'v_'
+        COMIC = 'c_'
+        VIRTUAL_COMIC = 'vc_'
     
     class Signals(QObject):
         "Instance to emit signals"
         detailChangedSgl = pyqtSignal()
         madeNewCoverImgSgl = pyqtSignal(QImage)
+        deletedDiskSgl = pyqtSignal()
 
     def __init__(self, id):
         self.id:str = id
-        self.isVolume:bool = self.id.startswith('v_') # NOTE: Make these props so you cant set these*
-        self.isComic:bool =  self.id.startswith('c_')
+        # self.isVolume:bool = self.id.startswith() # NOTE: Make these props so you cant set these*
+        # self.isComic:bool =  self.id.startswith('c_')
+        # self.isComic:bool =  self.id.startswith('vc_')
         
         self.unsearchable:bool = False
 
         self.pageMapping:List[int] = None # Mapping of page to comicFile index
-        self.pageCount:int = None # Number of pages
+        # self.pageCount:int = None # Number of pages
 
         self.rating:int = -1
 
         # self.coverImage:QImage = None
         # self.coverImageLock = Lock()
         self.coverImageFileName:Path = None
+        # NOTE: Keep the pixmap probably
 
         self.readHistory:List[datetime] = []
 
         self.details:Readable.Details = None
         self._antenna:Readable.Signals = Readable.Signals()
 
+    @property
+    def pageCount(self) -> int:
+        "Calculate automatically from data"
+        raise NotImplementedError("No pages in abstract class")
+
+    @property
+    def isVirtual(self):
+        "True if this has a certain id and is not in the DB_Manager"
+        return self.id.startswith(Readable.ID_Type.VIRTUAL_COMIC)
+
+    @property
+    def isComic(self):
+        "True if id starts with c_"
+        return self.id.startswith(Readable.ID_Type.COMIC)
+
+    @property
+    def isVolume(self):
+        "True if readable id starts with v_"
+        return self.id.startswith(Readable.ID_Type.VOLUME)
+
+    class JSONName(object):
+        ID = 'id'
+        COVER_IMG_FILENAME = 'coverImageFileName'
+        READ_HISTORY = 'readHistory'
+        DETAILS = 'details'
+        RATING = 'rating'
+        PAGE_MAPPING = 'pageMapping'
+
     def toJSON(self):
         json_obj = {
-            "id": self.id,
-            "isVolume": self.isVolume,
-            "isComic": self.isComic,
-            "pageMapping": self.pageMapping,
-            "details": self.details.__dict__
+            Readable.JSONName.ID: self.id,
+            # Readable.JSONName.PAGE_MAPPING: self.pageMapping,
+            Readable.JSONName.COVER_IMG_FILENAME: self.coverImageFileName,
+            Readable.JSONName.READ_HISTORY: self.readHistory,
+            Readable.JSONName.DETAILS: self.details.__dict__
         }
 
         return json_obj
@@ -151,7 +186,7 @@ class Readable(object):
     def searchExpValues(self):
         "List of valid attributes that can be searched"
 
-        return ['id', 'isVolume', 'isComic', 'pageMapping', 'pageCount'
+        return ['id', 'isVolume', 'isComic', 'pageCount', Readable.JSONName.READ_HISTORY,
                 'rating']
 
     def mapToComicFileAndFileIdx(self, page_idx:int) -> Tuple[ComicFile, int]:
@@ -273,10 +308,10 @@ class Comic(Readable):
         self.comicFile:ComicFile = comicFile
 
         # Comic metadata on media
-        self.hiddenPages:List[int] = [] # NOTE: hiddenPages is irrelevant for pageMapping?
+        # self.hiddenPages:List[int] = [] # NOTE: hiddenPages is irrelevant for pageMapping?
         # NOTE: Add page flagging per page?
         self.pageMapping:List[int] = []
-        self.pageCount:int = 0
+        # self.pageCount:int = 0
         self.pageRange:Readable.PageRange = pageRange   # NOTE: PageRange is irrelevant?
 
         self.genPageVariables(genPageMapping=genPageMapping)
@@ -321,9 +356,15 @@ class Comic(Readable):
 
             naturalSortIdxes:List[int] = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
             self.pageMapping = naturalSortIdxes
-            self.pageCount = self.comicFile.pageCount
+            # self.pageCount = self.comicFile.pageCount
 
         self.pageRange = Readable.PageRange(self.comicFile.pageCount)
+
+    # TODO: Revisit when pageMapping editing becomes available.
+    @property
+    def pageCount(self) -> int:
+        "Calculate automatically from the comicFile"
+        return len(self.pageMapping) if self.pageMapping else 0
 
     def getAllComicFiles(self) -> Tuple[ComicFile]:
         "Return a list of all comicFiles for this Readable"
@@ -344,13 +385,17 @@ class Comic(Readable):
 
     def getPage(self, page_idx:int, cacheOnly=True) -> QImage:
         "Return QImage/QMovie depending on Comic mapping to comicFile"
-        n_page_idx = self.mapToPageComicFileIdx(page_idx)
-        return self.comicFile.getPage(n_page_idx, noPrefetch=True, cacheOnly=cacheOnly)
+        # n_page_idx = self.mapToPageComicFileIdx(page_idx)
+        # return self.comicFile.getPage(n_page_idx, noPrefetch=True, cacheOnly=cacheOnly)
+        cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
+        return cf.getPage(n_page_idx, noPrefetch=True, cacheOnly=cacheOnly)
 
     def loadPageToCache(self, page_idx:int) -> None:
         "Load QImage/QMoive without returning value"
-        n_page_idx = self.mapToPageComicFileIdx(page_idx)
-        return self.comicFile.loadPageToCache(n_page_idx, noPrefetch=True)
+        # n_page_idx = self.mapToPageComicFileIdx(page_idx)
+        # return self.comicFile.loadPageToCache(n_page_idx, noPrefetch=True)
+        cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
+        return cf.getPage(n_page_idx, noPrefetch=True)
 
     @property
     def orphaned(self):
@@ -366,6 +411,7 @@ class Comic(Readable):
 
         cf:ComicFile = comicFile
 
+        # TODO: This should be valid once ComicFile changing is possible
         if not cf: # Missing differs from None
             return None
 
@@ -373,8 +419,8 @@ class Comic(Readable):
         # TODO: if pageRange changes, it will be overriden by set values
         # new_comic.id = comic_dict['id']
         # new_comic.comic_id = comic_dict['comic_id']
-        new_comic.isVolume = comicJSON['isVolume']
-        new_comic.isComic = comicJSON['isComic']
+        # new_comic.isVolume = comicJSON['isVolume']
+        # new_comic.isComic = comicJSON['isComic']
         
         new_comic.unsearchable = comicJSON.get(Comic.JSONName.UNSEARCHABLE)
 
@@ -388,8 +434,8 @@ class Comic(Readable):
         new_comic.pageRange = Readable.PageRange(*comicJSON['pageRange'])
         new_comic.pageMapping = comicJSON['pageMapping']
         # new_comic.pageCount = comicJSON.get('pageCount')
-        new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
-        new_comic.hiddenPages = comicJSON.get('hiddenPages')
+        # new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
+        # new_comic.hiddenPages = comicJSON.get('hiddenPages')
 
         # TODO: Clean up links here
         # new_comic.comicFileList = 
@@ -470,12 +516,17 @@ class Comic(Readable):
             self._antenna.madeNewCoverImgSgl.emit(coverImg)
             return coverImg
 
-
     class JSONName(object):
-        id = 'id'
+        ID = 'id'
         COMIC_FILE = 'comicFile'
         COMIC_ID = 'comic_id'
         UNSEARCHABLE = 'unsearchable'
+        READ_HISTORY = 'readHistory'
+        SKIP_COVER = 'skipCover'
+        DETAILS = 'details'
+        COVER_IMG_FILENAME = 'coverImageFileName'
+        PAGE_MAPPING = "pageMapping"
+        DOWNLOAD_DATE = "downloadDate"
 
     def toJSON(self) -> object:
         "Return JSON representation of identifying info"
@@ -483,35 +534,67 @@ class Comic(Readable):
         superJson = super().toJSON()
 
         json_obj = {
-            'id': self.id,
+            # 'id': self.id,
             Comic.JSONName.COMIC_ID: self.comic_id,
-            'pageMapping': self.pageMapping,
+            Comic.JSONName.PAGE_MAPPING: self.pageMapping,
             'pageRange': self.pageRange,
-            'details': self.details,
+            Comic.JSONName.DETAILS: self.details,
             Comic.JSONName.COMIC_FILE: None if self.orphaned else self.comicFile.absPath,
             'coverPageTrueIdx': self.coverPageTrueIdx,
-            'coverImageFileName': self.coverImageFileName,
-            'hiddenPages': self.hiddenPages,
-            'readHistory': self.readHistory,
-            'downloadDate': self.downloadDate,
+            Comic.JSONName.COVER_IMG_FILENAME: self.coverImageFileName,
+            # 'hiddenPages': self.hiddenPages,
+            Comic.JSONName.READ_HISTORY: self.readHistory,
+            Comic.JSONName.DOWNLOAD_DATE: self.downloadDate,
             Comic.JSONName.UNSEARCHABLE: self.unsearchable,
         }
 
         return superJson | json_obj 
 
+    def trunJSON(self) -> object:
+        """
+        Return trun JSON repr of Comic
+        Used as quick pointer for DB_Manager so the full JSON is not required
+        """
+
+        json_obj = {
+            Readable.JSONName.ID: self.id,
+            Comic.JSONName.PAGE_MAPPING: self.pageMapping,
+            Comic.JSONName.COMIC_FILE: None if self.orphaned else self.comicFile.absPath,
+            "virtualRef": True
+        }
+
+        return json_obj
+
+    def toVolumeJSON(self) -> object:
+        """
+        If indexed Comic, return actual JSON
+        if virtual, return truncated JSON
+        """
+        if self.isVirtual:
+            return self.trunJSON()
+        else:
+            return self.toJSON()
 
 
-class Volume(Readable):
+class Volume(Comic):
     """
     Represents a bunch of readable comics together
     """
+
+    volumeComicListChangeSgl:pyqtSignal = pyqtSignal()
 
     def __init__(self, volume_id:str, comicList:List[Comic], volume_details={}, genPageVars=False):
         """
         Create a Volume object with an id
         This ingests the 
         """
-        super().__init__(volume_id)
+
+        if comicList and not volume_details:
+            volume_details = {
+                "title": self.comicList[0].details.title
+            }
+
+        super().__init__(volume_id, None, comic_details=volume_details, genPageMapping=False)
 
         self.logger = logging.getLogger('Volume')
 
@@ -520,27 +603,137 @@ class Volume(Readable):
 
         # Ordered list of comics
         self.comicList:List[Comic] = comicList
+        # self.genPageVariables(genPageVars=genPageVars)
 
-        # Volume metadata
-        self.pageMapping:List[int] = []
-        self.pageCount:int = 0
+        self.createDate = datetime.now() # Creation of Volume
+        # Inherited data
+        # pageMapping
+        # pageCount
+        # coverImageFileName
+        # readHistory*
+        # downloadDate
 
-        self.genPageVariables(genPage=genPageVars)
+        # 
 
-        self.coverImageFileName:Path = None
+    # NOTE: Do not recheck pageMapping/pageCount.
+    #       Whatever the comic pages are, use it for pageMapping until its updated
+    #       I cannot infer this information without editing the Comic
 
-        self.readHistory:List[datetime] = []
-        self.createDate:datetime = None
+    # def genPageVariables(self, genPageVars:bool):
+    #     """
+    #     Generate pageMapping based on the comicList 
+    #     Skippable if being built from the database
+    #     """
 
-        if comicList and not volume_details:
-            volume_details = {
-                "title": self.comicList[0].details.title
-            }
+    #     if not self.comicList:
+    #         return 
+
+    #     if genPageVars:
+    #         for comic in self.comicList:
+    #             comic.comicFile.calcDirectoryList()
+                # NOTE: Does not recalc the Comic pageMapping
+
+    @property
+    def pageCount(self) -> int:
+        "Calculate automatically from the Comics (not ComicFiles)"
+        return sum([comic.pageCount for comic in self.comicList])
+
+    def __repr__(self) -> str:
+        "Not intended to recreate the Volume object, only print for debug"
+        return f"Volume({self.volume_id}:{self.details.title};{len(self.comicList)})"
+
+    def getAllComicFiles(self) -> Tuple[ComicFile]:
+        "Return the list of Comics for this Volume"
+        return tuple(self.comicList)
+
+    def mapToPageComicFileIdx(self, page_idx: int) -> int:
+        "Map page_idx of overall Volume to internal Comic"
+        # Volume has no page mapping, comicList is the pageMapping
+        if page_idx >= len(self.pageCount): raise IndexError("Page out of bounds.")
+        return page_idx
+
+    def mapToComicFile(self, page_idx:int) -> Tuple[ComicFile, int]:
+        "Get comicFile based on page_idx & comicList"
+        if page_idx >= len(self.pageCount): raise IndexError("Page out of bounds.")
+        page_st:int = 0
+        for comic in self.comicList:
+            if page_idx < comic.pageCount+page_st:
+                return comic.comicFile
+            page_st += comic.pageCount
+
+    def mapToComicFileAndFileIdx(self, page_idx: int) -> Tuple[ComicFile, int]:
+        """
+        Return the comicFile & pageMapping idx
+        """
+        if page_idx >= len(self.pageCount): raise IndexError("Page out of bounds.")
+        page_st:int = 0
+        cf:ComicFile = None
+        for comic in self.comicList:
+            if page_idx < comic.pageCount+page_st:
+                cf = comic.comicFile
+                break
+            page_st += comic.pageCount
         
-        self.details = Readable.Details(**volume_details)
+        return (cf, page_idx-page_st)
 
-    def genPageVariables(self, genPageVars:bool):
+    # NOTE: getPage & loadPage should work by default
+
+    # TODO: Get range for Comics so ComicReader can skip ahead
+    # TODO: Helper function to know when I pass a chapter boundary
+
+    @property
+    def orphaned(self):
+        "Helper func to know if all page data* exists"
+        if self.comicList:
+            for comic in self.comicList: # TODO: use firstTrue
+                if comic.orphaned:
+                    return True
+            return False
+        else:
+            return True
+
+    # NOTE: Should define how (forgot my thought)
+
+    @staticmethod
+    def Build(volume_id:str, comicList:List[Comic], volumeJSON:Dict) -> "Volume":
         """
-        Generate pageMapping based on the comicList 
-        Skippable if being built from the database
+        Build a Volume object from a database. 
+        ComicList will be built in advance by DB_Manager
         """
+
+        new_vol:Volume = Volume(volume_id, comicList=comicList, genPageVars=False)
+
+        new_vol.coverPageTrueIdx = volumeJSON['coverPageTrueIdx']
+        new_vol.coverImageFileName = Path(volumeJSON[Comic.JSONName.COVER_IMG_FILENAME])
+
+        new_vol.skipCover = volumeJSON.get(Comic.JSONName.SKIP_COVER)
+        new_vol.readHistory = volumeJSON[Comic.JSONName.READ_HISTORY]
+        new_vol.createDate = volumeJSON[Volume.JSONName.CREATE_DATE]
+
+        new_vol.details = Readable.Details.Build(volumeJSON[Comic.JSONName.DETAILS])
+
+        return new_vol
+
+    @staticmethod
+    def isVirtualComicJSON(comicJSON:Dict) -> bool:
+        "Return bool if this comicJSON is virtual and should be built by DB_Manager"
+        return comicJSON[Comic.JSONName.ID].startswith(Readable.ID_Type.VIRTUAL_COMIC)
+
+    class JSONName(object):
+        VOLUME_ID = 'volume_id'
+        CREATE_DATE = 'createDate'
+        COMIC_LIST = 'comicList'
+
+    def toJSON(self) -> object:
+        "Return JSON represenation of Volume for recreation"
+
+        superJson = super().toJSON()
+        del superJson[Comic.JSONName.PAGE_MAPPING]
+        del superJson[Comic.JSONName.DOWNLOAD_DATE]
+
+        json_obj = {
+            Volume.JSONName.COMIC_LIST: [comic.toVolumeJSON() for comic in self.comicList],
+            Volume.JSONName.CREATE_DATE: self.createDate,
+        }
+
+        return json_obj | superJson

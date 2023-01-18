@@ -565,7 +565,7 @@ class SearchWidget(QFrame):
         Generates colorList if Indexes are used
         """
 
-        self.searchTextEdit.setOptOBJList(optObjList)
+        self.searchTextEdit.updOptOBJList(optObjList)
         self.optObjList:List[Any] = optObjList
         
         # # NOTE: disable suggestWidget focus/blur if not optionList 
@@ -1046,10 +1046,18 @@ class QCustomTextEdit(QTextEdit):
         self.focusInEvent = self.focusTextEdit
         self.focusOutEvent = self.blurTextEdit
 
-    def setOptOBJList(self, optObjList:List[Any], forceUpdate:bool=False):
+    
+    def setOptionColorList(self, optList:List[str]=[], colorList:List[Union[str, str]]=None):
+        "Set self optionList/colorList for the focus event"
+
+        self.optionList = optList
+        self.colorList = colorList
+
+    def updOptOBJList(self, optObjList:List[Any], forceUpdate:bool=False):
         """
         Using an Object list (or str) set the optionList
-        Generates colorList if Indexes are used
+        Currently only generates colorList if Indexes are used
+        Anything else is stringified (and undefined)
         """
         
         # NOTE: disable suggestWidget focus/blur if not optionList 
@@ -1063,12 +1071,36 @@ class QCustomTextEdit(QTextEdit):
         if forceUpdate:
             self.suggestWidget.updateOptList(self.optionList, self.colorList)
         
+    def useSimpleSuggestHandler(self):
+        "Use the simple suggest handler where text is sent to the textbox"
+        self.textChanged.connect(self.simpleSuggestHandler)
 
-    def setOptionColorList(self, optList:List[str]=[], colorList:List[Union[str, str]]=None):
-        "Set self optionList/colorList for the focus event"
+    def simpleSuggestHandler(self):
+        "Show & Filter suggest widget based on current text"
 
-        self.optionList = optList
-        self.colorList = colorList
+        edit_text_str:str = self.getEditablePlainText().strip()
+        if self.suggestWidget != None:
+            if edit_text_str == "" or not self.optionList:
+                self.suggestWidget.hide()
+            else:
+                self.connectSuggestWidget(self.simpleSuggestAdd)
+                # TODO: Long queries will still freeze the program
+                self.suggestWidget.filterOptionList(edit_text_str)
+                self.suggestWidget.repaintSuggestWidget()
+                self.showSuggestBelowCursor()
+
+    def simpleSuggestAdd(self, actual_text:str, item_idx:int=None, new_index_bool:bool=False):
+        "Add text to textbox"
+        if item_idx != None:
+            n_text:str = str(self.optionList[item_idx])
+        else:
+            n_text:str = actual_text
+        
+        # self.blockSignals(True) # Do not throw another textChange signal for this
+        self.setText(n_text)
+        # self.blockSignals(False)
+        if self.suggestWidget:
+            self.suggestWidget.hide()
 
     def showSuggestBelowCursor(self):
         """
@@ -1298,7 +1330,7 @@ class SettingsProperty(QWidget):
         self.optObjList:List[Any] = optObjList
 
         # Set option & colorList
-        self.textBox.setOptOBJList(optObjList, forceUpdate=force)
+        self.textBox.updOptOBJList(optObjList, forceUpdate=force)
 
     def manageIndexTextChangeEvent(self):
         """
@@ -1389,7 +1421,7 @@ class SettingsProperty(QWidget):
                 return
 
         # Manipulate cursor to delete editable text
-        # TODO: Add 1 whitespace value inbetween everything
+        # TODO: Add 1 whitespace value inbetween everything?
         self.textBox.blockSignals(True)
         currText = self.textBox.toPlainText()
         lt_pt = 0

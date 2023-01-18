@@ -4,17 +4,31 @@ DB is very stable but needs the auto-save updated- answered in the DB organziati
 
 So my actual plan is a little messy. My main goal currently is getting Volume working so I can work on downloading a particular long running series. Even though I hashed out Volume stuff previously, I have more thoughts about how to do it.
 
+# PageCount Thought
+  I'm making pageCount a computed attribute, the issue is its overhead thats unnecessary
+  Im probably going to rewrite the code for setting pageMapping/etc, so when that is edited, pageCount is set. 
+
 # Bug
   When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
+  - When the deleteSgl is handled and closeTabSgl is thrown, it targets the tab currently open and not the tab in the background
+
+
+
 
 ## Library Management MVP
 
 Having perfect knowledge & management of the DB is my goal here. Doing deletion showed me how simple CRUD is implemented now that the Index management has moved outside the DB_Manager module, it basically requires zero extra effort. 
 However Volume continues to be difficult, but thats what I plan to do today :salute:
 
-## TODO:
+## Think about:
+- Auto save logic
+  - Seems stable but UI is ugly
+  - Doesn't handle editing changes* (cleanly)
 - Deletion
-  - Formalize final deletion process (program handling object and object deletion)
+  Only time we care about deleting the object is if a ComicReader has the object open and its been deleted from disk
+  Otherwise do either a generic change or nothing
+
+## TODO:
 - Enable unsearchable for library*
 - Volume
   - Creation window
@@ -25,10 +39,11 @@ However Volume continues to be difficult, but thats what I plan to do today :sal
 - Index Editor/Viewer
   - Edit colours
   - ComicPanel Display + Tooltip
-- Library Display options
 - Auto-save logic improvements
 
 ## Optional
+- Footer class
+- Library Display options
 - Deletion
   - Consider send2trash for deletion*
 - Layout optim

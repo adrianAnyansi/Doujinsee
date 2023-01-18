@@ -8,7 +8,7 @@ from typing import Any, List, Tuple, Set, Dict, Iterable, Callable, Union
 from datetime import datetime
 
 from PyQt6.QtGui import QImage
-from PyQt6.QtCore import pyqtSignal, QObject
+from PyQt6.QtCore import pyqtSignal, QObject, QTimer, Qt, QMetaObject
 
 from data.ComicFileSystem import ComicFile
 from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz, GLOBAL_REF_OBJECT, PerfTimer
@@ -163,10 +163,16 @@ class DB_Manager(object):
     bookByTitle: Dict[str, Set] = {}
     bookByTag: Dict[IndexTerm, Set] = {}
 
+    # Auto-save variables
+    lastAutoSaveDt:datetime = None
+    autoSaveTimer:QTimer = QTimer()
+    AUTO_SAVE_DELAY:int = 3_000
+    WAIT_FOR_ROOT_READ:bool = True # Special flag to ignore certain conditions until the root DB has been read
+    autoSaveSlotConn:QMetaObject.Connection = None
+
     # Super list of all index terms
     # I need an O(1) retrieval without using Set since the true_str can be different
     indexValidatorSingleton:IndexValidator = IndexValidator
-    # fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
 
     class IndexBook(object):
         "Keeps reference of multiple related propNames & ref together"
@@ -201,7 +207,10 @@ class DB_Manager(object):
     }
 
     class DB_Signals(QObject):
-        "Instance to be used for emitting database stuff"
+        "Instance to be used for emitting database stuff for a static class"
+
+        # NOTE: Edit sgls come from the object themselves.
+        # CF has no edit capability
         comicFileAddedSgl = pyqtSignal(ComicFile)
         comicFileDeletedSgl = pyqtSignal(ComicFile)
         
@@ -210,6 +219,9 @@ class DB_Manager(object):
 
         volumeAddedSgl = pyqtSignal(Volume)
         volumeDeletedSgl = pyqtSignal(Volume)
+
+        autoSaveWriteSgl = pyqtSignal()
+        _itrnAutoSaveSgl = pyqtSignal(str)
 
 
     DB_ANTENNA:DB_Signals = DB_Signals()
@@ -240,7 +252,9 @@ class DB_Manager(object):
         if comicFile and comicFile not in DB_Manager.comicFileSet:
             DB_Manager.comicFileSet.add(comicFile)
             DB_Manager.comicFileDict[str(comicFile.filepath.absolute())] = comicFile
+            
             DB_Manager.DB_ANTENNA.comicFileAddedSgl.emit(comicFile)
+            DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added ComicFile")
             return True
         return False
 
@@ -258,12 +272,15 @@ class DB_Manager(object):
             comicFile.deleteFileOnDisk()
             # del comicFile
         
+        DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Deleted ComicFile")
         DB_Manager.cls_logger.info(f"""ComicFile {comicFile} deleted from the DB {'and from disk' if deleteOnDisk else ''}""")
         # del comicFile
 
         # Delete Comic reference to ComicFile
         for comic in comicList:
             comic.comicFile = None
+            comic._antenna.deletedDiskSgl.emit()
+            # NOTE: If I want ComicReader to keep the reference, it must copy the comicFile first
             DB_Manager.cls_logger.debug(f"Comic {comic} orphaned from comicFile")
 
         DB_Manager.DB_ANTENNA.comicFileDeletedSgl.emit(comicFile)
@@ -275,6 +292,7 @@ class DB_Manager(object):
         DB_Manager.comicObjList.append(comic) # Add to total library set
         DB_Manager.addReadableIndexes(comic) # Update indexes
         DB_Manager.DB_ANTENNA.comicAddedSgl.emit(comic)
+        DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Comic")
 
     def deleteComic(comic:Comic, volumeList:Iterable[Volume]):
         "Delete Comic, delete indexes, then delete Volume references"
@@ -285,6 +303,7 @@ class DB_Manager(object):
         # TODO: Whatever the volume link + PageMapping is, resolve this here
         DB_Manager.cls_logger.info(f"Comic {comic} deleted from the DB")
         DB_Manager.DB_ANTENNA.comicDeletedSgl.emit(comic)
+        DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Deleted Comic")
 
     def addReadableIndexes(readable:Readable):
         """
@@ -330,6 +349,7 @@ class DB_Manager(object):
         DB_Manager.volumeObjList.append(volume) # Add to total library
         DB_Manager.addReadableIndexes(volume)
         DB_Manager.DB_ANTENNA.volumeAddedSgl.emit(volume)
+        DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Volume")
 
     def deleteVolume(volume:Volume):
         """
@@ -339,6 +359,7 @@ class DB_Manager(object):
         DB_Manager.removeComicFromIndexes(volume)
         DB_Manager.cls_logger.info(f"Volume {volume} deleted from the DB")
         DB_Manager.DB_ANTENNA.volumeDeletedSgl.emit(volume)
+        DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Deleted Volume")
 
     # ====================================================================================
     # Shelving thingy
@@ -358,11 +379,15 @@ class DB_Manager(object):
 
     def addIndexTerm(indexTerm:IndexTerm):
         """
-        Add new index term to fullIndexDict and appropriate indexSet
+        Add new index term to IndexValidator and appropriate indexMasterSet
         Note index should be validated with retrieveIndexTerm before added
         """
         DB_Manager.indexBookByFlag[indexTerm.flag].indexMasterSet.add(indexTerm)
         IndexValidator.add(indexTerm)
+
+    # ========================================================================
+    # Readable editing functions
+    # ========================================================================
 
     def modifyReadableProperty(readable:"Readable", propName:str, new_prop:Any=None):
         "Helper function when the prop already exists in DB"
@@ -384,6 +409,8 @@ class DB_Manager(object):
         elif propName in DB_Manager.PropEdit.L_INDEXES:
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
         
+        DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Readable Prop Changed")
+        
     def updateReadableTitle(readable:"Readable", remove_prop:str=None, add_prop:str=None):
         "Update the readable detail title. NOTE: either remove/add can be omitted"
 
@@ -404,7 +431,7 @@ class DB_Manager(object):
             DB_Manager.cls_logger.warn(f'For {readable} {remove_indexSet} & {add_indexSet} are empty')
             return
 
-        check_indexTerm = next(iter(remove_indexSet or add_indexSet)) # gen iterator for first value
+        check_indexTerm:IndexTerm = next(iter(remove_indexSet or add_indexSet)) # gen iterator for first value
         indexBook:DB_Manager.IndexBook = DB_Manager.indexBookByFlag[check_indexTerm.flag]
         dtlIndexSet:IndexSet = getattr(readable.details, Readable.Details.FLAG_PROP_MAP.get(check_indexTerm.flag))
         
@@ -424,14 +451,15 @@ class DB_Manager(object):
                 dtlIndexSet.add(indexTerm)
 
     # ======================================================================================================
-    # Root database cleaing & ingestion
+    # Root database clearing & ingestion
     # ======================================================================================================
 
     def clearDatabase():
-        "Only use for testing. Removes all data from database as if new"
+        """
+        Only use for testing, Removes all data from database as if new
+        To reset the user database(?) NOTE: Think about this
+        """
         DB_Manager.save_version:int = 0
-
-        # DB_Manager.monitoredFolders:Set[Path] = set()
 
         # TODO: Add lock for comic_id/volume_id
         DB_Manager.comic_seed:int = 1
@@ -457,7 +485,6 @@ class DB_Manager(object):
 
         # Super list of all index terms
         DB_Manager.indexValidatorSingleton.clear()
-        # DB_Manager.fullIndexDict: Dict[IndexTerm,IndexTerm] = {}
         DB_Manager.cls_logger.warning("Internal database was cleared.")
 
     @staticmethod
@@ -540,25 +567,24 @@ class DB_Manager(object):
 
         namespace = genRandomStr(26) # TODO: Change to based on time
 
+        # TODO: Add schema
         root_obj = {AppSettings.COMIC_FILE_INT_DB:[],
                     AppSettings.READABLE_INT_DB: [],
                     "namespace":namespace,
                     "authority":"MAIN"}
         
         # Write all comicFiles
-        comicRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
+        comicFileRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
         for comicFile in DB_Manager.comicFileSet:
-            comicRef.append(comicFile)
+            comicFileRef.append(comicFile)
         
         # TODO: Write all readables
         readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
         for comic in DB_Manager.comicObjList:
             readableRef.append(comic)
 
-        # TODO: Write to temp file before overwriting
-
-        # TODO: Make the write individual folder stuff
-
+        # TODO: Write to temp file before overwriting?
+        # FIXME: If an object fails to deserialize, must handle crash and retry
         try:
             json_str = json.dumps(root_obj, ensure_ascii=False, cls=ComicJSONEncoder)
             root_db_file:BufferedWriter = open(db_save_filename, mode='w', encoding='utf8')
@@ -572,6 +598,34 @@ class DB_Manager(object):
         return True
         
 
+    # ==========================================================================================
+    # Auto Save code
+    # ==========================================================================================
+
+    def setupAutoSave():
+        "Helper function to set up internal variables for auto-saving"
+
+        # In-order to affect timer on main thread, must use a signal
+        DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.connect(DB_Manager.queueAutoSave)
+        DB_Manager.autoSaveTimer.timeout.connect(DB_Manager.performAutoSave)
+
+    def queueAutoSave(reason:str):
+        "Delay auto-save for a little while before saving"
+
+        if AppSettings.WRITE_DB_ON_EXIT and not DB_Manager.WAIT_FOR_ROOT_READ:
+            DB_Manager.cls_logger.debug(f"Queueing auto-save; {reason}")
+            DB_Manager.autoSaveTimer.stop()
+            DB_Manager.autoSaveTimer.setSingleShot(True)    # Ensuring proper reset
+            DB_Manager.autoSaveTimer.start(DB_Manager.AUTO_SAVE_DELAY)
+    
+    def performAutoSave():
+        """
+        Perform auto-save after delay timer
+        """
+        DB_Manager.cls_logger.debug("Writing root DB backup")
+        DB_Manager.writeRootDatabase(AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk'))
+        DB_Manager.lastAutoSaveDt = datetime.now()
+        DB_Manager.DB_ANTENNA.autoSaveWriteSgl.emit()
 
     # ======================================================================================================
     # handle ingesting non-root directories & files
@@ -661,7 +715,7 @@ class DB_Manager(object):
         
         logger.info(f"Loaded {len(comicFileSet)} comicFiles from {dir_path}")
 
-        # FIXME: If auto-import, create dummy comics
+        # FIXME: If auto-import, create new comics
         logger = logging.getLogger("DBManager:DirReader")
         logger.debug(f"Generating Comics from {len(comicFileSet)} comicFiles")
 
@@ -736,6 +790,10 @@ class DB_Manager(object):
             return False
         return True
 
+    # ========================================================================
+    # Database Mapping 
+    # ========================================================================
+
     def findLinkedComics(comicFile:ComicFile, logger:logging.Logger) -> List[Comic]:
         "Return Comics that use this ComicFile"
         
@@ -764,7 +822,6 @@ class DB_Manager(object):
             DB_MAP.CF_Comic[comicFile] = []
 
         # comicFiles & comics are accounted for
-
         # TODO: Volume stuff
 
         DB_Manager.cls_logger.debug(f'Build DB_MAP in {start_clock.readHStr()}')

@@ -35,6 +35,7 @@ from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
 
 from util.SearchExpModule import SearchExp
 from data.ComicFileSystem import ComicFile
+from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
 
 
 class ReadableSignals(object):
@@ -73,7 +74,6 @@ class ComicPanel (QFrame):
     MAIN_WINDOW_REF = None
 
     def __init__(self, readable:Readable):
-    # def __init__(self, parent=None):
         """
         New init that creates a blank image BG & displays other info
         """
@@ -89,16 +89,16 @@ class ComicPanel (QFrame):
         self.gridLayout.setHorizontalSpacing(2)
         horizontalOffset:int = int(self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH)
 
-        self.imageLabel = QLabel()
+        self.imageLabel:QLabel = QLabel()
         # set up imageLabel later, for now set to default vertical size
         # self.imageLabel.setFixedSize(ComicPanel.COVER_PAGE_V_WIDTH, ComicPanel.COVER_PAGE_H_HEIGHT)
         self.imageLabel.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter) # NOTE: Maybe center based on vertical/horiz
         self.imageLabel.setStyleSheet("QLabel { background-color: lightgray }")
 
         # Set title to max width
-        self.titleLabel = QLabel(readable.details.title)
+        self.titleLabel:QLabel = QLabel(readable.details.title)
         self.titleLabel.setToolTip(readable.details.title)
-        textShadow = QGraphicsDropShadowEffect()
+        textShadow:QGraphicsDropShadowEffect = QGraphicsDropShadowEffect()
         textShadow.setBlurRadius(2)
         textShadow.setOffset(2)
         textShadow.setColor(QColor("black"))
@@ -116,7 +116,7 @@ class ComicPanel (QFrame):
             """)
 
 
-        self.artistLabel = QLabel(', '.join(readable.details.artists.strList))
+        self.artistLabel:QLabel = QLabel(', '.join(readable.details.artists.strList))
         self.artistLabel.toolTip = readable.details.artists.strList
         self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.artistLabel.setFont(QFont('Candara', 9, weight=600))
@@ -128,7 +128,7 @@ class ComicPanel (QFrame):
         self.imageLabel.setMinimumWidth(ComicPanel.COVER_PAGE_V_WIDTH)
 
         # Page Num Label
-        self.pageNumLabel = QLabel(str(self.readable.pageCount))
+        self.pageNumLabel:QLabel = QLabel(str(self.readable.pageCount))
         self.pageNumLabel.setFixedWidth(ComicPanel.RIGHT_SIDE_WIDTH)
         self.pageNumLabel.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
         self.pageNumLabel.setStyleSheet("""background-color: green; color: snow; 
@@ -304,6 +304,7 @@ class ComicReader(QScrollArea):
         # TODO: Separate UI and logic if possible
         self.readable:Readable = readable
         self.debug:bool = False
+        self.deleteConn = self.readable._antenna.deletedDiskSgl.connect(lambda: self.closeReaderSgl.emit())
         self.timing = AppTiming()
         # NOTE: if readable is a volume, some UI stuff will be different
 
@@ -895,6 +896,7 @@ class ComicReader(QScrollArea):
         "Due to memory limits, book resources should be destroyed after tabs are closed."
         # NOTE: Let Doujinsee unload the readable based on number of pages for now
         # self.readable.unloadAllPages()
+        self.readable._antenna.deletedDiskSgl.disconnect(self.deleteConn)
         pass
 
 
@@ -915,7 +917,8 @@ class ReadableLibrary(QScrollArea):
     PANEL_TIME_PER_ITER = 40
     QUEUE_CHECK_INTERVAL = 100
     
-    def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, readableList:List[Readable]=None):
+    def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, initReadableList:List[Readable]=None,
+        shelfFilter:SearchExp=None):
         """
         Create Readable Library
         """
@@ -925,11 +928,19 @@ class ReadableLibrary(QScrollArea):
         self.displayReadableList:List[Readable] = []
         self.randomComicChosen = [None] * 10
         self.panelList:List[ComicPanel] = []
-        self.threadList = []
+        self.threadList:List[QThread] = []
+
         # self.timing = AppTiming()
-        self.loadComicPanelsTimer = None
-        self.filterId = -1
-        self.filterIdLock = Lock()
+        self.loadComicPanelsTimer:PerfTimer = None # debug timer
+        self.filterId:int = -1
+        self.filterIdLock:Lock = Lock()
+
+        # Shelf Filter
+        self.shelfFilter:SearchExp = shelfFilter # filter
+        DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.queueComic)
+        DB_Manager.DB_ANTENNA.volumeAddedSgl.connect(self.queueComic)
+        DB_Manager.DB_ANTENNA.comicDeletedSgl.connect(self.removeComic)
+        DB_Manager.DB_ANTENNA.volumeAddedSgl.connect(self.removeComic)
 
         # Queuing system
         self.comicLoadQueue:List[Readable] = [] # FIXME: USE QUEUE
@@ -940,9 +951,8 @@ class ReadableLibrary(QScrollArea):
 
         self.logger:logging.Logger = logging.getLogger("ReadableLibrary")
 
-        # Generate home/library tab. 
+        # Set UI elements around main scrollarea
         self.resizeEvent = self.libSAResizeHandler
-        
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, 
             bg_color='purple', widthPx=14))
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -951,24 +961,25 @@ class ReadableLibrary(QScrollArea):
         self.containerWidget:QWidget = QWidget()
         self.containerWidget.resizeEvent = self.containerLibWidgetResizeHandler
         
-        
         self.fLayout:FlowLayout = FlowLayout()
         self.containerWidget.setLayout(self.fLayout)
 
-        self.tableView = QListView()
-        self.tableView.setStyleSheet('background: transparent')
-        self.tableView.resize(800, 500 )
-        self.listViewModel = QStandardItemModel(1000, 5)
-        self.tableView.setModel(self.listViewModel)
-        self.tableView.setViewMode(QListView.ViewMode.IconMode)
-        self.tableView.resizeEvent = self.containerLibWidgetResizeHandler
-        self.listViewIdx = 0
+        # TODO: Setup other views
+
+        # self.tableView = QListView()
+        # self.tableView.setStyleSheet('background: transparent')
+        # self.tableView.resize(800, 500 )
+        # self.listViewModel = QStandardItemModel(1000, 5)
+        # self.tableView.setModel(self.listViewModel)
+        # self.tableView.setViewMode(QListView.ViewMode.IconMode)
+        # self.tableView.resizeEvent = self.containerLibWidgetResizeHandler
+        # self.listViewIdx = 0
         # self.setWidget(self.tableView)
 
         self.fLayout.layoutResized.connect(lambda totalHeight: self.containerWidget.setFixedHeight(totalHeight))
         self.setWidget(self.containerWidget)
         
-
+        # NOTE: Combine & palette
         self.containerWidget.setStyleSheet('QWidget { background-color: purple }')
         self.setStyleSheet('QScrollArea:vertical { background-color: purple;  } ')
 
@@ -1028,6 +1039,8 @@ class ReadableLibrary(QScrollArea):
         # self.containerWidget.setMinimumWidth(resizeEvent.size().width())
         self.containerWidget.setFixedHeight(int(self.fLayout.heightForWidth(resizeEvent.size().width())))
 
+    # ---------- Readable create/handling ------------------------
+
     def setReadableList(self, comicList:List[Readable], format=None):
         """
         Adds a list of readables to be displayed in this Library
@@ -1064,13 +1077,13 @@ class ReadableLibrary(QScrollArea):
 
         coverImgThread = ComicPanel.LoadCreateCoverImage(readable)
 
-        def updateCPImage(qimg, m_index:QModelIndex):
+        # def updateCPImage(qimg, m_index:QModelIndex):
             # self.logger.info(f"Set decoration role of {m_index.row()}, {m_index.column()}")
-            self.listViewModel.setData(m_index, qimg, Qt.ItemDataRole.DecorationRole)
+            # self.listViewModel.setData(m_index, qimg, Qt.ItemDataRole.DecorationRole)
         
-        m_idx = self.listViewIdx
+        # m_idx = self.listViewIdx
         # m_index = self.listViewModel.index(m_idx//6, m_idx%6, QModelIndex())
-        m_index = self.listViewModel.index(m_idx, 0, QModelIndex())
+        # m_index = self.listViewModel.index(m_idx, 0, QModelIndex())
         # readable._antenna.madeNewCoverImgSgl.connect(partial(updateCPImage, m_index=m_index))
         
         QThreadPool.globalInstance().start(coverImgThread)
@@ -1082,7 +1095,7 @@ class ReadableLibrary(QScrollArea):
         # item = QStandardItem(readable.details.title)
         # self.listViewModel.appendRow(item)
         # self.listViewModel.setData(m_index, readable.details.title, Qt.ItemDataRole.DisplayRole)
-        self.listViewIdx += 1
+        # self.listViewIdx += 1
 
         # Define things that ReadableLib is allowed to do/send
         comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
@@ -1102,7 +1115,13 @@ class ReadableLibrary(QScrollArea):
 
     def queueComic(self, readable:Readable):
         "Queue readable to visible stuff"
-        self.comicLoadQueue.append(readable)
+
+        # Filter based on shelf_filter
+        if self.shelfFilter:
+            if readable.matchSearchExp(self.shelfFilter):
+                self.comicLoadQueue.append(readable)
+        else: # If no filter, add anyway
+            self.comicLoadQueue.append(readable)
 
     def evalComicQueue(self):
         "Pops off queue to add to library"
@@ -1129,9 +1148,11 @@ class ReadableLibrary(QScrollArea):
     def startComicQueueTimer(self):
         """
         Start timer as new comics might be added to this library
+        This is mostly for debug timing, the comicLoadTimer
         """
         self.loadComicPanelsTimer = PerfTimer('loadComicPanels')
         self.pauseComicQueueBool = False
+        # TODO: Remove the comicLoadTimer reference and directly send sgls to queued timer
         self.comicLoadTimer.start()
 
     def stopComicQueueTimer(self):
@@ -1141,8 +1162,31 @@ class ReadableLibrary(QScrollArea):
         self.pauseComicQueueBool = True
         self.logger.debug(f"Pausing comic panel progressive {self.loadComicPanelsTimer.readHStr()}")
 
-    # ===============================
-    # Misc functions
+    def removeComic(self, del_Readable:Readable):
+        "Remove Comic from library if exists"
+        
+        for idx, readable in enumerate(self.displayReadableList):
+            if readable == del_Readable:
+                self.displayReadableList.pop(idx)
+                break
+        # TODO: Prob could share displayReadable & panelList
+        # Now remove the widget from layout
+        for idx2, comicPanel in enumerate(self.panelList):
+            if comicPanel.readable == del_Readable:
+                self.panelList.pop(idx2)
+                self.fLayout.removeWidget(comicPanel)
+                comicPanel.deleteLater()
+                break
+
+    def updatedComic(self, upd_readable:Readable, prop_name:str):
+        "Depending the shelf_filter, might add/remove this comic from the DB"
+
+        # 1st, is readable being displayed* or not
+        # 2nd, does it match the shelf_filter
+        #      based on both, addComic or removeComic then 
+        pass
+    
+    # ---------------- Misc functions ----------------------
 
     def openRandomComic(self):
         "Chooses a random comic and displays it"
@@ -1161,10 +1205,46 @@ class ReadableLibrary(QScrollArea):
 
     def alphabetaticalSort(self):
         self.fLayout.sortContents(lambda x: x.widget().readable.details.title)
-        
+    
+    
+    def setupSidebarBtns(self):
+        "Setup widgets for sidebar in advance"
 
-    # ===============================
-    # Implement library searching 
+        self.comicTotalLabel = QLabel("Total: #")
+
+        self.shuffleBtn = QToolButton()
+        self.shuffleBtn.setToolTip("Shuffle order (cause I can)")
+        self.shuffleBtn.setIcon(QIcon(str(getDataFile("shuffle.png", "icons").absolute())))
+        # self.shuffleBtn.setDisabled(True)
+        self.shuffleBtn.clicked.connect(lambda: self.shuffle()) # lambda to be replaced to check for lib widget existance
+
+        self.openRandomBtn = QToolButton()
+        self.openRandomBtn.setToolTip("Open a random comic")
+        self.openRandomBtn.setIcon(QIcon(str(getDataFile("die.png", "icons").absolute())))
+        # self.openRandomBtn.setDisabled(True)
+        self.openRandomBtn.clicked.connect(lambda: self.openRandomComic())
+
+        self.azSortBtn = QToolButton()
+        self.azSortBtn.setToolTip("Sort alphabetatically")
+        self.azSortBtn.setIcon(QIcon(str(getDataFile("sort.png", "icons").absolute())))
+        self.azSortBtn.clicked.connect(lambda: self.alphabetaticalSort())
+
+    def setSidebar(self, lowerSideBar:QWidget):
+        "Set buttons for the sidebar"
+
+        self.setupSidebarBtns()
+
+        gridLayout = QGridLayout()
+        lowerSideBar.setLayout(gridLayout)
+        
+        gridLayout.addWidget(self.comicTotalLabel, 0, 0, 1, 2)
+
+        gridLayout.addWidget(self.azSortBtn, 1, 0)
+        gridLayout.addWidget(self.shuffleBtn, 1, 1)
+
+        gridLayout.addWidget(self.openRandomBtn, 2, 0)
+
+    # -------------- Implement library searching ------------------
     
     def showHideSearch(self):
         "Show hide search widget depending on current state"
@@ -1189,11 +1269,8 @@ class ReadableLibrary(QScrollArea):
 
         # TODO: I should be using a queue here and looking at the last input, not this
         # And then asynchronously have a thread that filters the library
+        # TODO: I can also use a fixed QTimer so I can reset instead of queuing with filterLock
         QTimer.singleShot(10, partial(self.filterLibrary, search_txt=search_txt, currFilterId=currFilterId))
-        
-    # @staticmethod
-    # def cmPanelDisplayFlag(cmPanel:ComicPanel, setFlag:bool):
-    #     cmPanel.setHidden(setFlag)
 
     def filterLibrary(self, search_txt:str, currFilterId:int=None):
         "Filter current library to show relevant comics"
@@ -1262,6 +1339,8 @@ class ReadableLibrary(QScrollArea):
 
         return getFirstTrue(lambda val: search_txt.lower() in val, allSearchableStrs)
 
+    # --------------- Debug stuff ------------------------------------
+
     def outputThreads(self):
         "Tracking how long it takes for panel to load in callback"
         # Will remove this, debug only
@@ -1271,7 +1350,7 @@ class ReadableLibrary(QScrollArea):
             self.loadedPanels.emit()
             # self.logger.info(f"Library thread completed is {self.threadList}")
 
-    #========================================================
+    # -------------------- DetailPane --------------------------------------
 
     def showDetailsPane(self, readable):
         "Show details pane and update properties"
@@ -1283,43 +1362,6 @@ class ReadableLibrary(QScrollArea):
     def hideDetailsPane(self):
         "Hide details pane"
         self.detailPane.hide()
-
-    def setupSidebarBtns(self):
-        "Setup widgets for sidebar in advance"
-
-        self.comicTotalLabel = QLabel("Total: #")
-
-        self.shuffleBtn = QToolButton()
-        self.shuffleBtn.setToolTip("Shuffle order (cause I can)")
-        self.shuffleBtn.setIcon(QIcon(str(getDataFile("shuffle.png", "icons").absolute())))
-        # self.shuffleBtn.setDisabled(True)
-        self.shuffleBtn.clicked.connect(lambda: self.shuffle()) # lambda to be replaced to check for lib widget existance
-
-        self.openRandomBtn = QToolButton()
-        self.openRandomBtn.setToolTip("Open a random comic")
-        self.openRandomBtn.setIcon(QIcon(str(getDataFile("die.png", "icons").absolute())))
-        # self.openRandomBtn.setDisabled(True)
-        self.openRandomBtn.clicked.connect(lambda: self.openRandomComic())
-
-        self.azSortBtn = QToolButton()
-        self.azSortBtn.setToolTip("Sort alphabetatically")
-        self.azSortBtn.setIcon(QIcon(str(getDataFile("sort.png", "icons").absolute())))
-        self.azSortBtn.clicked.connect(lambda: self.alphabetaticalSort())
-
-    def setSidebar(self, lowerSideBar:QWidget):
-        "Set buttons for the sidebar"
-
-        self.setupSidebarBtns()
-
-        gridLayout = QGridLayout()
-        lowerSideBar.setLayout(gridLayout)
-        
-        gridLayout.addWidget(self.comicTotalLabel, 0, 0, 1, 2)
-
-        gridLayout.addWidget(self.azSortBtn, 1, 0)
-        gridLayout.addWidget(self.shuffleBtn, 1, 1)
-
-        gridLayout.addWidget(self.openRandomBtn, 2, 0)
 
 
 class DetailsPane(QScrollArea):
@@ -1339,7 +1381,7 @@ class DetailsPane(QScrollArea):
 
     MAX_HEIGHT = 700
 
-    detailsChanged = pyqtSignal()
+    # detailsChanged = pyqtSignal()
     detailsCloseSgl = pyqtSignal()
 
     def __init__(self, gblSuggestWidget, parent:QWidget = None) -> None:
@@ -1392,8 +1434,8 @@ class DetailsPane(QScrollArea):
         self.byteSize.setFont(QFont("Candara", 8))
         self.byteSize.setStyleSheet("color: lightgray")
 
-        self.buttonWidget = QWidget()
-        self.buttonWidget.setLayout(QHBoxLayout())
+        self.buttonContnr = QWidget()
+        self.buttonContnr.setLayout(QHBoxLayout())
         self.dragBtn = QPushButton("Drag")
         self.saveChgBtn = QPushButton("Save")
         self.exitBtn = QPushButton("Exit")
@@ -1410,9 +1452,9 @@ class DetailsPane(QScrollArea):
         self.exitBtn.clicked.connect(lambda: self.detailsCloseSgl.emit())
         # I need variables to tie text -> properties
 
-        self.buttonWidget.layout().addWidget(self.dragBtn)
-        self.buttonWidget.layout().addWidget(self.saveChgBtn)
-        self.buttonWidget.layout().addWidget(self.exitBtn) 
+        self.buttonContnr.layout().addWidget(self.dragBtn)
+        self.buttonContnr.layout().addWidget(self.saveChgBtn)
+        self.buttonContnr.layout().addWidget(self.exitBtn) 
 
         self.comicFileDetails = QLabel("ComicFileDetails")
         self.comicFileDetails.setFont(QFont("Consolas", 9))
@@ -1426,8 +1468,10 @@ class DetailsPane(QScrollArea):
         self.jpnTitleStng = SettingsProperty(title='JpnTitle',
             desc='Japanese title, Romanji or Kanji', 
             value="jpntitles here:")
+        
         # self.jpnTitleStng.setStyleSheet("background-color: rgba(0,0,0,10%)")
 
+        # NOTE: Move descriptions into Comic* instead of 
         self.artistStng = SettingsProperty(title="Artists:",
             desc="IndexList of artists that created this work.",
             value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
@@ -1440,14 +1484,23 @@ class DetailsPane(QScrollArea):
             desc="IndexList of tags contained in this work",
             value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
         
+        self.volumeEditor = CollapsableWidget(QLabel("ComicList Editor"),
+            VolumeComicListEditor(), collapsed=True)
+        
+        # TODO: Complete when PageEditor gets written
+        # self.pageEditor = CollapsableWidget(QLabel("Page Editor"),
+            # VolumeComicListEditor(), collapsed=True) 
+
         # Group elements and add them to layout
         defaultComicElem = [
             self.indpTitle, self.comicFileDetails, self.byteSize,
-            self.buttonWidget,
+            self.buttonContnr,
             self.titleStng, self.jpnTitleStng,
-            self.artistStng, self.groupStng, self.tagsStng
+            self.artistStng, self.groupStng, self.tagsStng,
+            self.volumeEditor, # self.pageEditor
         ]
-        self.stngs = [
+
+        self.stngs:List[SettingsProperty] = [ # Only for elem focus change
             self.titleStng, self.jpnTitleStng,
             self.artistStng, self.groupStng, self.tagsStng
         ]
@@ -1459,12 +1512,16 @@ class DetailsPane(QScrollArea):
             self.contnLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
             if isinstance(elem, SettingsProperty):
                 elem.isValueDiffSgl.connect(self.handleValueDiffSgl)
+                elem.textBox.focusNextSgl.connect(partial(self.focusNextPrevSetting, checked=None, focusNext=True))
+                elem.textBox.focusPrevSgl.connect(partial(self.focusNextPrevSetting, checked=None, focusNext=False))
+        
+        self.volumeEditor.content.isValueDiffSgl.connect(self.handleValueDiffSgl)
             
         # TODO: Set minimum size to height of parent
         self.contnLayout.addStretch(5)
         self.contnLayout.setSpacing(0)
 
-        # Create prop maps of names TODO: Make static
+        # Create prop maps of names TODO: Make static*
         self.indexFlagMap:Dict[SettingsProperty, DB_Manager.IndexBook] = {
             self.tagsStng: DB_Manager.tagIndexBook,
             self.artistStng: DB_Manager.artistIndexBook,
@@ -1489,17 +1546,17 @@ class DetailsPane(QScrollArea):
         self.focusNextAction = QAction("Focus Next")
         self.focusNextAction.setShortcuts([QKeySequence(Qt.Key.Key_Shift, Qt.Key.Key_Down), 
                                             QKeySequence(Qt.Key.Key_PageDown)])
-        self.focusNextAction.triggered.connect(self.focusNextElement)
+        self.focusNextAction.triggered.connect(self.focusNextPrevSetting)
 
         self.focusPrevAction = QAction("Focus Prev")
         self.focusPrevAction.setShortcuts([QKeySequence(Qt.Key.Key_Shift + Qt.Key.Key_Up), 
                                             QKeySequence(Qt.Key.Key_PageUp)])
-        self.focusPrevAction.triggered.connect(partial(self.focusNextElement, focusNext=False))
+        self.focusPrevAction.triggered.connect(partial(self.focusNextPrevSetting, focusNext=False))
         
         self.addActions([self.focusNextAction, self.focusPrevAction])
         
 
-    def focusNextElement(self, checked, focusNext=True):
+    def focusNextPrevSetting(self, checked, focusNext=True):
         "Switch focus to the next element"
 
         # self.logger.info(f"Focusing next? {focusNext}")
@@ -1531,6 +1588,10 @@ class DetailsPane(QScrollArea):
         self.readable = readable
         self.readable._antenna.detailChangedSgl.connect(self.refreshReadableDetails)
 
+        self.volumeEditor.setVisible(self.readable.isVolume)
+        if self.readable.isVolume:
+            self.volumeEditor.content.setVolumeData(self.readable)
+
         self.refreshReadableDetails()
 
     def refreshReadableDetails(self):
@@ -1542,7 +1603,8 @@ class DetailsPane(QScrollArea):
         self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in self.readable.getAllComicFiles()]))
 
         totalBytes:int = sum([cf.getByteSize() for cf in self.readable.getAllComicFiles()])
-        self.byteSize.setText(f'Size: {bytesToUnits(totalBytes)}')
+        volumeAt:str = '*' if self.readable.isVolume else ''
+        self.byteSize.setText(f'Size: {bytesToUnits(totalBytes)}{volumeAt}')
 
         self.titleStng.setValue(self.readable.details.title)
         self.jpnTitleStng.setValue(self.readable.details.jpnTitle)

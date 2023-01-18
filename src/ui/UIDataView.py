@@ -1,20 +1,23 @@
 # Attempting to split up UI views as UIModules is nearing too many lines
 
+from random import randint
 from PyQt6.QtWidgets import QScrollArea, QWidget, QVBoxLayout, QLabel, \
     QTableView, QTableWidget, QListWidget, QListView, QListWidgetItem, \
         QTableWidgetItem, QHeaderView, QMenu, QPushButton, QCheckBox, QFrame, \
-        QTreeWidget, QTreeWidgetItem, QSizePolicy, QTextEdit
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QContextMenuEvent, QAction, QMouseEvent, QResizeEvent
+        QTreeWidget, QTreeWidgetItem, QSizePolicy, QTextEdit, QDialog, QSpinBox, \
+            QComboBox
+from PyQt6.QtCore import Qt, QSize, pyqtSignal, QMargins
+from PyQt6.QtGui import QContextMenuEvent, QAction, QMouseEvent, QResizeEvent, QColorConstants, \
+        QBrush
 
 from typing import List, Dict, Optional, Union, Set
 from data.DatabaseModules import DB_Manager, DB_Map
 from data.ComicFileSystem import ComicFile
 from data.ReadableModule import Comic, Volume
-from dds_utils import bytesToUnits, boolDipole
+from dds_utils import bytesToUnits, boolDipole, GLOBAL_REF_OBJECT
 from functools import partial
 from data.AppSettings import AppPalette
-from ui.UIWidgets import TransparentScrollBar
+from ui.UIWidgets import TransparentScrollBar, SettingsProperty, QCustomTextEdit
 
 import logging
 
@@ -74,9 +77,16 @@ class CollapsableWidget(QFrame):
         print(f" resize {a0.oldSize()} -> {a0.size()}")
         return super().resizeEvent(a0)
 
+    def sizeHint(self) -> QSize:
+        if self.collapsed:
+            return self.header.sizeHint().grownBy(QMargins(*self.vblayout.getContentsMargins()))
+        else:
+            return super().sizeHint()
 
 class DatabaseView(QFrame):
     # Class for showing all Files within the database with a collapsable format
+
+    # TODO: Use TableView instead of this complicated model thingy
     
     FAKE_CHECKBOX_CONSTANTS = ["", "❌"] # TODO: Use icons
     CHECKBOX_CONSTANTS = [Qt.CheckState.Unchecked, Qt.CheckState.Checked]
@@ -87,6 +97,8 @@ class DatabaseView(QFrame):
         super().__init__(parent)
 
         self.DB_MAP:DB_Map = DB_Manager.buildDBMap()
+
+        # TODO: Connect and disconnect from _itrnAutoSaveSgl 
 
         self.vLayout = QVBoxLayout()
         self.logger = logging.getLogger('DatabaseView')
@@ -449,7 +461,7 @@ class DeleteDialog(QFrame):
             twi.setData(0, Qt.ItemDataRole.UserRole, comicFile)
             twi.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
             # twi.setCheckState(0, CHECK_STATE[boolDipole(False)])
-            twi.setToolTip(str(comicFile.absPath))
+            twi.setToolTip(0, str(comicFile.absPath))
             twi.setCheckState(0, CHECK_STATE[boolDipole(comicFile == deleteDB_obj)])
             
 
@@ -533,5 +545,161 @@ class DeleteDialog(QFrame):
         self.parentWidget().resetTables()
         self.closeDialog()
 
-        
+class CreateDialog(QDialog):
 
+    def __init__(self, parent: Optional[QWidget] = None, flags: Qt.WindowType = None) -> None:
+        super().__init__(parent, flags)
+
+        self.vLayout = QVBoxLayout()
+        self.setLayout(self.vLayout)
+
+        self.setWindowTitle("Create New...")
+
+        self.vLayout.addWidget(QLabel("New..."))
+        comboBox = QComboBox()
+        comboBox.addItem('Volume')
+        comboBox.addItem('Comic')
+        self.vLayout.addWidget(comboBox)
+
+        # Title must be written
+        self.titleBox = SettingsProperty('Title')
+
+        # TODO: Comic selected
+        # SuggestWidget objList becomes ComicFiles and accept is disabled until one is selected
+        # Or maybe empty ComicFile should be possible?
+
+        # Volume selected
+        # The Comic addition widget is made
+        # empty comicList is possible
+
+
+class VolumeComicListEditor(QFrame):
+    """
+    A comic list editor for a Volume.
+    Contains
+    - ListWidget to sort them (that's proportional to pageSize)
+    - A textbox to add new/existing Comics
+    """
+
+    isValueDiffSgl:pyqtSignal = pyqtSignal(QWidget, bool) # NOTE: Duplicate from Setting Prop
+
+    def __init__(self, parent: Optional[QWidget] = None, flags:Qt.WindowType = Qt.WindowType.Widget) -> None:
+        super().__init__(parent, flags)
+
+        # self.title = QLabel("Volume ComicList Editor")
+        self.vLayout = QVBoxLayout()
+
+        self.comicListWidget:QListWidget = QListWidget()
+        self.comicListWidget.setEditTriggers(QListWidget.EditTrigger.NoEditTriggers)
+        self.comicListWidget.setDragEnabled(True)
+        self.comicListWidget.setSelectionMode(QListWidget.SelectionMode.ContiguousSelection)
+        # NOTE: Set drag enabled
+        # NOTE: Sort is off by default
+        # TODO: When drag/drop is used, recheck item order and emit dirty flag for DetailPane
+        # TODO: Handle deletion
+        # TODO: Handle resetting (flag)
+
+        # TODO: Make HD Icon-ish
+        self.comicListIdxPointer = QLabel(">", parent=self.comicListWidget)
+        self.comicListIdxPointer.setBackgroundRole(QColorConstants.Transparent)
+        # self.comicListIdxPointer.move(10, 20)
+
+        self.comicSearchText:QCustomTextEdit = QCustomTextEdit(None, singleLine=True)
+        self.comicSearchText.setSuggestWidget(
+            GLOBAL_REF_OBJECT.ISW_WIDGET, [comic.details.title for comic in DB_Manager.comicObjList], None
+        )
+        # TODO: Capture Enter and submit text to Action
+
+        self.comicSearchText.useSimpleSuggestHandler()
+        self.comicSearchText.textChanged.connect(self.handleTextChange)
+        self.comicAddBtn:QPushButton = QPushButton("Add")
+        self.comicAddBtn.clicked.connect(self.addComicToVolume)
+        
+        # Variables
+        self.comicStrDict:Dict[str:Comic] = {comic.details.title: comic for comic in DB_Manager.comicObjList}
+        self.existingComic:Comic = None
+        self.volume:Volume = None
+        self.logger:logging.Logger = logging.getLogger('VolumeCLEditor')
+
+        self.vLayout.addWidget(self.comicListWidget)
+        self.vLayout.addWidget(self.comicSearchText)
+        self.vLayout.addWidget(self.comicAddBtn)
+
+        self.setLayout(self.vLayout)
+
+        # NOTE: If text matches something in list (damn I have to check that ugh)
+    
+    def setVolumeData(self, volume:Volume):
+        """
+        Set the current order of volume.comicList
+        """
+
+        self.volume = volume
+        self.comicListWidget.clear() # This delete items
+        # NOTE: Can optimize item re-use
+        for comic in volume.comicList:
+            self.addComicToListWidget(comic)
+
+    def addComicToListWidget(self, comic:Comic):
+        "Add comic to list widget, can be virtual or comic"
+        ni = QListWidgetItem(f"{comic.details.title}")
+        ni.setForeground(QColorConstants.White)
+        ni.setBackground(QColorConstants.Blue if comic.isVirtual else QColorConstants.DarkYellow)
+        # NOTE: If crazy, add icons from the comic cover image*
+        # TODO: Size hint or text to show pageCount
+        #       Also could make a custom delegate that stacks 2 boxes, left align text and stretch for layout
+        # ni.setData(Qt.ItemDataRole.UserRole, comic)
+        self.comicListWidget.addItem(ni)
+
+    def handleTextChange(self):
+        """
+        If text matches a comic, change QPushButton text
+        """
+
+        self.logger.debug("Handle text change")
+        text:str = self.comicSearchText.toPlainText()
+        if self.comicStrDict.get(text, None):
+            self.comicAddBtn.setText('Add Existing')
+            self.existingComic = self.comicStrDict[text]
+            # NOTE: Also highlight/format text
+        else:
+            self.comicAddBtn.setText('Add')
+            self.existingComic = None
+
+    def getValue(self):
+        """
+        Get value for Detail Pane editing stuff
+        Return the list of comics
+        """
+
+        retVal:List[Comic] = []
+        
+        # Assumption that the listWidget contains the updated info
+        for idx in range(self.comicListWidget.count()):
+            retVal.append(self.comicListWidget.item(idx).data(Qt.ItemDataRole.UserRole))
+
+        return retVal
+
+    def addComicToVolume(self):
+        """
+        Add a comic to the bottom of volume.comicList
+        """
+
+        if self.existingComic:
+            if self.existingComic in self.volume.comicList:
+                self.logger.debug(f"Cannot add the same Comic {self.existingComic} twice")
+                # NOTE: Show error to user*
+            else:
+                self.addComicToListWidget(self.existingComic)
+        else:
+            genInt:int = randint(1, 9999)
+            comic_title:str = self.comicSearchText.toPlainText()
+            n_comic:Comic = Comic(f'vc_{genInt}', None, None, 
+                {'title':comic_title}) # TODO: Dunno if this id should be unique
+            
+            self.addComicToListWidget(n_comic)
+        
+        self.existingComic = None
+        self.comicSearchText.setText("") # empty textbox
+        # self.setVolumeData(self.volume)
+        # self.volume.volumeComicListChangeSgl.emit()

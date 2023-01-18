@@ -66,6 +66,7 @@ class AppSettings(object):
     READABLE_INT_DB:str = "readable"
 
     AUTO_IMPORT:bool = True
+    AUTO_SAVE:bool = True
     WRITE_DB_ON_EXIT:bool = True
     READ_DB_ON_LOAD:bool = True
 

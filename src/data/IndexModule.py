@@ -132,7 +132,7 @@ class IndexSet(object):
         self.indexFlag = indexFlag
         self.strList = strList
         
-        self.int_indexSet = None
+        self.int_indexSet = None # NOTE: If unvalidated, iter/add/remove will throw an error
         if indexList:
             self.int_indexSet = set(indexList)
 

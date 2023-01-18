@@ -17,20 +17,20 @@ from random import randint, random
 from queue import Empty, Queue
 from typing import List, Set, Tuple
 from functools import partial
-from concurrent.futures import ThreadPoolExecutor
+# from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from pathlib import Path
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
 
-from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, getDataFile
-from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab
+from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, getDataFile, msToHUnits
+from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab, DetailsPane
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from ui.UIDataView import DatabaseView, CollapsableWidget
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
-from data.ReadableModule import Readable
-from data.IndexModule import IndexValidator
+from data.ReadableModule import Readable, Volume
+# from data.IndexModule import IndexValidator
 from Scripting import QR_LoadMonitoredFolder, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
         ChainRunnable, TestRunnable
 
@@ -40,6 +40,7 @@ class MainWindow(QMainWindow):
 
         # TODO: Move UI setup away from variable setups
         self.logger = logging.getLogger('MainWindow')
+        self.logger.debug("\n\n") # Spacing for log file
         self.logger.info("Main Application Started")
 
         self.timing:AppTiming = AppTiming()
@@ -54,10 +55,10 @@ class MainWindow(QMainWindow):
         self.DB_Manager = DB_Manager
         self.openedReadables = {}
         # Going to do tab management in MainWindow*
-        self.WAIT_FOR_INGEST = True # Do not update database while directories are being read
+        # self.WAIT_FOR_INGEST = True # Do not update database while directories are being read
         
         self.buildUI()
-        self.testingTab()
+        self.testingTabStuff()
         self.startupDatabaseLoad()
         self.startImgLoadThread()
 
@@ -128,7 +129,11 @@ class MainWindow(QMainWindow):
         optionsBtn.setIcon(QIcon(str(getDataFile("setting.png", extra_path="icons").absolute())))
         optionsBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
 
+        newComicBtn = QPushButton("New...")
+
         self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
+
+
 
         for elem in [libraryBtn, shelfBtn, db_viewerBtn, optionsBtn, self.comicTotalLabel]:
             self.leftSidebarLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
@@ -232,7 +237,7 @@ class MainWindow(QMainWindow):
         GLOBAL_REF_OBJECT.status1 = self.statusBarLabel
         GLOBAL_REF_OBJECT.status2 = self.statusBarLabel2nd
 
-    def testingTab(self):
+    def testingTabStuff(self):
         "Testing stuff in here"
 
         # TODO: Move all testing to its own module/file
@@ -272,6 +277,7 @@ class MainWindow(QMainWindow):
         self.isw.move(0, 260)
 
 
+
     # ===========================================================================================
     #           Slots and Callbacks
     # ===========================================================================================
@@ -285,52 +291,36 @@ class MainWindow(QMainWindow):
 
         # For library, start waiting for the queue
         self.libraryWidget.startComicQueueTimer()
-        DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.libraryWidget.queueComic)
+        DB_Manager.setupAutoSave() # Required cause DB has no init
 
         if AppSettings.READ_DB_ON_LOAD:
             self.startRootDatabaseThread()
-            
         else:
             self.logger.info(f"Skipping Root Database load")
             self.statusBarLabel.setText(f"Skipped Root Database load")
             self.rootDatabaseLoadedSlot()
 
+        # TODO: Move into footerBar class
         if AppSettings.WRITE_DB_ON_EXIT:
-            # start timer for auto-save-logic
-            self.autoSaveTimer = QTimer()
-            self.autoSaveTimer.start(15_000)
-            self.autoSaveTimer.timeout.connect(self.autoSaveRootDB)
-            self.autoSaveUITimer = QTimer()
-            self.autoSaveUITimer.start(1_000)
+            self.autoSaveUITimer = QTimer() 
             self.autoSaveUITimer.timeout.connect(self.updateAutoSaveUI)
-            self.lastAutosaveDt = datetime.now() # note should be startup
-            self.autoSaveTimer.start()
-            self.autoSaveUITimer.start()
-            self.logger.info("Started auto-save logic & timers")
+            self.autoSaveUITimer.start(1_000)
+            self.logger.info("Started auto-save UI timer")
         else:
-            self.autoSaveLabel = QLabel("🖫:Disabled")
-        
-    def autoSaveRootDB(self):
-        """
-        Auto save root DB to a backup based on a timer.
-        NOTE: This file should be deleted after the final root is saved.
-        """
-        # NOTE: Writing temp info is ok but the newer file should be used
-        # if self.WAIT_FOR_INGEST:
-        #     return
-        self.logger.debug("Writing root DB backup")
-        DB_Manager.writeRootDatabase(AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk'))
-        self.lastAutosaveDt = datetime.now()
+            self.autoSaveLabel.setText("🖫:Disabled") # NOTE: Update with options
         
     def updateAutoSaveUI(self):
         "Updates the AutoSave UI"
-        diff_mins:float = (datetime.now() - self.lastAutosaveDt).total_seconds()
-        self.autoSaveLabel.setText(f"🖫 {diff_mins:.0f}s ago")
+        if DB_Manager.lastAutoSaveDt:
+            diff_s:float = (datetime.now() - DB_Manager.lastAutoSaveDt).total_seconds()
+            self.autoSaveLabel.setText(f"🖫 {msToHUnits(diff_s*1000, 0)} ago")
+        else:
+            self.autoSaveLabel.setText(f"🖫:Disabled")
 
     def startRootDatabaseThread(self):
         """
         Slot to start reading the root database
-        If READ_DB_ON_LOAD is false, skip to the next thing in startup
+        If READ_DB_ON_LOAD is false, this function will not run
         """
         path:Path = None
         if AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').exists():
@@ -375,27 +365,31 @@ class MainWindow(QMainWindow):
         self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
         self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
-        # self.shuffleBtn.setDisabled(False)
-        # self.openRandomBtn.setDisabled(False)
-        self.WAIT_FOR_INGEST = False
+        # self.WAIT_FOR_INGEST = False
+        DB_Manager.WAIT_FOR_ROOT_READ = False
         
         self.logger.debug("Released database write lock")
 
         # DB_Manager.ingestTorrentDirectory(list(AppSettings.TORRENT_FOLDER)[0])
         if not is_release():
-            self.testStuff()
+            self.postDBTestStuff()
 
         # self.logger.info(f'Comic ingest timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
     
-    def testStuff(self):
+    def postDBTestStuff(self):
         
         # NOTE: Testing stuff
+        pass
         # self.isw.updateOptList([comic.details.title for comic in self.DB_Manager.comicObjList])
         # self.testSearchWidget.setTitleArtistOptList()
         # self.testSearchWidget.setSugtOptList(list(indexTerm.true_str for indexTerm in IndexValidator.fullIndexDict.keys()) + list(DB_Manager.bookByTitle.keys()))
 
-        self.nDatabaseViewer = DatabaseView(parent=self.widgetBidget)
-        self.nDatabaseViewer.move(400, 100)
+        # self.nDatabaseViewer = DatabaseView(parent=self.widgetBidget)
+        # self.nDatabaseViewer.move(400, 100)
+
+        # self.databaseViewer = DatabaseView()
+        # self.centerTabWidget.addTab(self.databaseViewer, "DB_Viewer")
+        # self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
 
         
         # self.collapseWgt = CollapsableWidget(
@@ -404,9 +398,12 @@ class MainWindow(QMainWindow):
         # )
         # self.collapseWgt.move(400, 0)
 
-        self.databaseViewer = DatabaseView()
-        self.centerTabWidget.addTab(self.databaseViewer, "DB_Viewer")
-        self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
+        
+        volumeDetailPane = DetailsPane(GLOBAL_REF_OBJECT.ISW_WIDGET, self.widgetBidget)
+        dummyVolume = Volume('v_test', [], {'title':'Dummy Volume'})
+        [idxSet.validateIndexes() for idxSet in dummyVolume.details.indexList]
+        volumeDetailPane.setReadable(dummyVolume)
+        volumeDetailPane.move(200, 300)
 
     # ==========================================================================================
     #       Page load specific stuff
@@ -579,7 +576,7 @@ class MainWindow(QMainWindow):
         QThreadPool.globalInstance().clear() # FIXME: How do you kill all threads instantly?
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
-        if AppSettings.WRITE_DB_ON_EXIT and not self.WAIT_FOR_INGEST:
+        if AppSettings.WRITE_DB_ON_EXIT and not DB_Manager.WAIT_FOR_ROOT_READ:
             AppSettings.writeConfigFile()
             DB_Manager.writeRootDatabase()
             self.logger.info("Wrote database to file")
@@ -590,7 +587,7 @@ class MainWindow(QMainWindow):
         while not QThreadPool.globalInstance().waitForDone(10):
             pass
         self.logger.info("Quitting app")
-        self.logger.debug("\n\n\n") # Spacing for log file
+        self.logger.debug("\n\n") # Spacing for log file
 
 
 

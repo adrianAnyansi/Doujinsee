@@ -244,7 +244,8 @@ class UtilsMethodTest(unittest.TestCase):
         }
 
         readable = Comic('test_id', comic_details=comic_details_test)
-        readable.pageCount = 20
+        # readable.pageCount = 20
+        readable.pageMapping = list(range(20))
 
         # Test sequence comparisons here
         self.assertEqual(readable.matchSearchExp(searchExp1), False)
