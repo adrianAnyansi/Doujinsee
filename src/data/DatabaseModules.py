@@ -750,6 +750,11 @@ class DB_Manager(object):
         Given an directory path, find the database file and ingest CF & Readable data
         Then return the CF set of the ingested set for ingested the rest of the directory
         """
+        return set() # Why am I calling this
+        raise NotImplementedError()
+
+        # NOTE: Going to review what this means in the future
+        #       Unclear how I want to handle partial comic transfer, by file or by directory
         retSet = set()
         if dir_path.exists() and dir_path.is_dir():
             logger = logger or logging.getLogger("DB_Manager:IngestDir")
@@ -809,7 +814,7 @@ class DB_Manager(object):
         # Read in comicFiles based on files
         for comicFilePath in dir_path.iterdir():
             if DB_Manager.stopThread:
-                logger.warn(f"Stop ingestDir {str(dir_path)}thread early")
+                logger.warn(f"Stop ingestDir {str(dir_path)} thread early")
                 return
             try:
                 # TODO: quick check for filepath instead of object creation
@@ -833,7 +838,7 @@ class DB_Manager(object):
         logger = logging.getLogger("DBManager:DirReader")
         logger.debug(f"Generating Comics from {len(comicFileSet)} comicFiles")
 
-        comicList = []
+        comicList:List[Comic] = []
         for comicFile in comicFileSet:
             if DB_Manager.stopThread:
                 logger.warn(f"Stop ingestDir {str(dir_path)} thread early")

@@ -11,7 +11,7 @@ from pathlib import Path
 from random import randint
 from PyQt6.QtWidgets import QLabel
 from PyQt6.QtCore import QMetaObject
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QImage, QMovie
 from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
@@ -893,3 +893,13 @@ def ternaryIfIfElse(cond1:bool, cond2:bool, val1:Any, val2:Any, val3:Any) -> Any
         return val2
     else:
         return val3
+
+
+def getQImg(qImgLike, useFrameNum:int=0) -> QImage:
+    if isinstance(qImgLike, QImage):
+        return qImgLike
+    elif isinstance(qImgLike, QMovie):
+        if qImgLike.currentFrameNumber() not in [-1, useFrameNum]:
+            qImgLike.jumpToFrame(useFrameNum)
+        qimg:QImage = qImgLike.currentImage()
+        return qimg

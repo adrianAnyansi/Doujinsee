@@ -11,7 +11,7 @@ from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
 from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, \
-                        pageFnBreakSort
+                        pageFnBreakSort, getQImg
 import yaml
 from util.SearchExpModule import SearchExp
 from threading import Lock
@@ -482,9 +482,10 @@ class Comic(Readable):
                 self.coverPageTrueIdx = Comic.DEFAULT_PAGE_COVER_IDX
             coverImgFull = self.getPage(self.coverPageTrueIdx, False)
 
-        if isinstance(coverImgFull, QMovie):
-            coverImgFull.jumpToFrame(0)
-            coverImgFull = coverImgFull.currentImage()
+        coverImgFull = getQImg(coverImgFull)
+        # if isinstance(coverImgFull, QMovie):
+        #     coverImgFull.jumpToFrame(0)
+        #     coverImgFull = coverImgFull.currentImage()
 
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
         self._antenna.madeNewCoverImgSgl.emit(coverImg) # Throw signal that new coverImage is available

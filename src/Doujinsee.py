@@ -53,11 +53,9 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1280, 800)
         
         # Variables
-        # ComicPanel.MAIN_WINDOW_REF = self
         self.DB_Manager = DB_Manager
         self.openedReadables = {}
         # Going to do tab management in MainWindow*
-        # self.WAIT_FOR_INGEST = True # Do not update database while directories are being read
         
         self.buildUI()
         self.testingTabStuff()

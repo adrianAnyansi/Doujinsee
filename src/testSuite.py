@@ -874,6 +874,7 @@ class UtilsMethodTest(unittest.TestCase):
             filename = namelist[-1]
             self.assertEqual(zipFile.read(filename), zip7File.read(filename))
 
+    @unittest.skip("Wrong directory")
     def test_18_QMovieFromBytes(self):
         "Test that makes QMovie testing easier"
 
@@ -892,12 +893,65 @@ class UtilsMethodTest(unittest.TestCase):
         # qmovie = QMovie(buffer) # Need a QGuiApp to build this
         # self.assertTrue(qmovie.frameCount() > -1)
 
+    @unittest.skip("Wrong directory")
     def test_19_TorrentFileInfo(self):
         "Test information read from Torrent File"
 
         filepath = Path(r"D:\HGST\Licenses\(C77) [HI-PER PINCH] 0±0 (Love Plus) [English].zip.torrent")
         t = TorrentFileInfo(filepath)
         t.calcValues()
+
+
+    def test_20_pageRangeShifting(self):
+
+        d_prefetch = 5
+        def genPageRange(page_idx, max=100_000, prefetch=d_prefetch):
+            if page_idx-prefetch//2 < 0:
+                return range(0, prefetch)
+            elif page_idx+prefetch//2 > max+1:
+                return range(max-prefetch, max+1)
+            return range(page_idx-prefetch//2, page_idx+prefetch//2+1)
+
+        for i in range(100_000):
+            prefetchN = randint(3, 9)
+            oldPageRange = list(genPageRange(randint(1,99), prefetch=prefetchN))
+            pageRange = list(genPageRange(randint(1,99), prefetch=prefetchN))
+
+            c_page_idx = randchoice(oldPageRange)
+            page_idx = randchoice(pageRange)
+
+            overLapTest:Set[int] = set(oldPageRange) & set(pageRange)
+            # n_offset:int = pageRange.index(page_idx)
+
+            if overLapTest:
+                c_idx = oldPageRange.index(c_page_idx)
+                if page_idx in overLapTest:
+                    # Page was already loaded, set that to current
+                    to_idx = oldPageRange.index(page_idx)
+                    offset = to_idx - c_idx
+                    roundTrip = (c_idx + offset + len(oldPageRange)) % len(oldPageRange)
+                    self.assertEqual(oldPageRange[roundTrip], page_idx)
+                else:
+                    ref_page_idx:int = overLapTest.pop()
+                    old_ref_idx:int = oldPageRange.index(ref_page_idx)
+                    n_ref_page_idx:int = pageRange.index(ref_page_idx)
+                    want_page_idx:int = pageRange.index(page_idx)
+
+                    n_offset = (want_page_idx - n_ref_page_idx)
+                    ref_offset = old_ref_idx - c_idx
+                    offset = ref_offset + n_offset
+
+                    bigPageRange = list(genPageRange(ref_page_idx, prefetch=d_prefetch*4))
+                    nc_idx = bigPageRange.index(c_page_idx)
+                    roundTrip = (nc_idx + offset)
+
+                    self.assertEqual(bigPageRange[roundTrip], page_idx)
+                    # self.assertNotEqual(oldPageRange[roundTrip], page_idx)
+                    # # Assert difference between ref->roundTrip is the same as pageRange
+                    # self.assertEqual(roundTrip, 
+                    #     (want_page_idx - ref_page_idx + len(pageRange)) % len(pageRange))
+            
+
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"

@@ -14,6 +14,8 @@ When swapping tabs via the sidebar, the currentChanged is triggered despite the 
 
 When the deleteSgl is handled and closeTabSgl is thrown, it targets the tab currently open and not the tab in the background
 
+Sometimes on slow page loading, the page load fails and is not picked up by the callback?? (hard to define)
+
 ## Active
 
 In order to test Volume, I need: 
@@ -25,17 +27,29 @@ In order to test Volume, I need:
   Gonna think bout it
 
   DB Viewer needs a sort, its painful to look for things
+  CLEARLY show if a Comic has a missing /None comicFile
+  Maybe write tests for the simple Volume/Comic/ComicFile generation
+
+  For sanity, might set upper resize limit of 2000x2000 to the DB, people will literally scan to the depths of the earth and make huge goddamn uncompressed files
 
 ## TODO:
-- Page Editor
+- ComicReader
+  - Review page resizing
+  - Review all
+  - Add Volume to debug
+- Page Editor & Volume expansion
   - Reset Mapping
   - Update Cover Image
   - Hide selection
+  - Create comic/virtual comic from this
+- Scripting
+  - Simple smart tag function 
+  - Dry-run
 - Index Editor/Viewer
   - Edit colours
   - ComicPanel Display + Tooltip
-- Requirements.txt
-- Folder to zip should load a zip file (within the folder/) - not sure how to do this cleanly except in certain exceptions
+
+
 
 ## Optional
 - Footer class
@@ -56,10 +70,36 @@ In order to test Volume, I need:
 - Library sort
   - Release Date
   - Download Date
+- Create virtual comic + comicReader if a file is dragged onto the program (or open from DB)
 
 
 - Make the StackedWidgets only keep the Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
- 
+
+
+### Some Comic/Volume creation stuff
+  
+  Both folders & archive are folder formats. Obviously these can be nested and that causes issues cause 
+  1) This makes the directoryList hard to retrieve
+  2) This can be considered a Volume and I want to detect that
+
+  Nested formats should be considered ComicFiles because all top-level folders should be considered a ComicFile. Because of the Volume paradigm, a single Comic or Volume can be built from any ComicFile if you should put multiple chapters in a single folder or even different Comics in a single folder.
+
+  1) Explaining how to pull from Nested formats
+    * In any case where the nested value is singular, i.e Folder -> 1 archive 
+      Simply return the nested object as comicFile but use parent filepath*
+
+    folder -> folder:   Already have a function that pulls all files from this
+    archive -> folder:  Natively all files within the folder are considered top level
+    
+    folder -> archive:  Issue here is a comicfile designed for folders wants data from an archive which requires special functionality.
+    archive -> archive: Need to unarchive each one and use the total combination
+
+  2) Volume guessing
+
+  For folder -> zip, I only have one case where there's a folder -> zip
+  
+  I'm done some tests to show that zips can be within zips (this seems unlikely however)
+
 
 ## Torrent checker
 
