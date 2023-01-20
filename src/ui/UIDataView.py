@@ -1,16 +1,18 @@
 # Attempting to split up UI views as UIModules is nearing too many lines
 
 from random import randint
+import logging
+from typing import List, Dict, Optional, Union, Set
+
 from PyQt6.QtWidgets import QScrollArea, QWidget, QVBoxLayout, QLabel, \
     QTableView, QTableWidget, QListWidget, QListView, QListWidgetItem, \
         QTableWidgetItem, QHeaderView, QMenu, QPushButton, QCheckBox, QFrame, \
         QTreeWidget, QTreeWidgetItem, QSizePolicy, QTextEdit, QDialog, QSpinBox, \
-            QComboBox
-from PyQt6.QtCore import Qt, QSize, pyqtSignal, QMargins
+            QComboBox, QHBoxLayout
+from PyQt6.QtCore import Qt, QSize, pyqtSignal, QMargins, QModelIndex
 from PyQt6.QtGui import QContextMenuEvent, QAction, QMouseEvent, QResizeEvent, QColorConstants, \
-        QBrush
+        QBrush, QColor, QKeyEvent, QShortcut
 
-from typing import List, Dict, Optional, Union, Set
 from data.DatabaseModules import DB_Manager, DB_Map
 from data.ComicFileSystem import ComicFile
 from data.ReadableModule import Comic, Volume
@@ -19,7 +21,6 @@ from functools import partial
 from data.AppSettings import AppPalette
 from ui.UIWidgets import TransparentScrollBar, SettingsProperty, QCustomTextEdit
 
-import logging
 
 class CollapsableWidget(QFrame):
 
@@ -35,6 +36,7 @@ class CollapsableWidget(QFrame):
         """)
         # self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Preferred)
         
+        self.logger = logging.getLogger('CollapseableWidget')
 
         self.vblayout:QVBoxLayout = QVBoxLayout()
         self.setLayout(self.vblayout)
@@ -55,7 +57,7 @@ class CollapsableWidget(QFrame):
         self.layout().setContentsMargins(0,0,0,0)
         
         header.mousePressEvent = self.collapseContent
-        # self.collapseContent(None, True)
+        self.collapseContent(None, True)
 
     def collapseContent(self, m0:QMouseEvent, suppressFlip:bool=False):
         "Collapse content when header is clicked"
@@ -68,13 +70,13 @@ class CollapsableWidget(QFrame):
         self_margin:int = self.contentsMargins().top() + self.contentsMargins().bottom()
         if (self.collapsed):
             self.content.setMaximumHeight(0)
-            # self.setFixedHeight(header_sh.height()+self_margin)
+            self.setFixedHeight(header_sh.height()+self_margin)
         else:
             self.content.setMaximumHeight(content_sh.height())
-            # self.setFixedHeight(header_sh.height() + content_sh.height())
+            self.setFixedHeight(header_sh.height() + content_sh.height())
 
     def resizeEvent(self, a0: QResizeEvent) -> None:
-        print(f" resize {a0.oldSize()} -> {a0.size()}")
+        self.logger.debug(f"resize {a0.oldSize()} -> {a0.size()}")
         return super().resizeEvent(a0)
 
     def sizeHint(self) -> QSize:
@@ -573,7 +575,7 @@ class CreateDialog(QDialog):
         # empty comicList is possible
 
 
-class VolumeComicListEditor(QFrame):
+class VolumeComicListEditor(CollapsableWidget):
     """
     A comic list editor for a Volume.
     Contains
@@ -584,24 +586,41 @@ class VolumeComicListEditor(QFrame):
     isValueDiffSgl:pyqtSignal = pyqtSignal(QWidget, bool) # NOTE: Duplicate from Setting Prop
 
     def __init__(self, parent: Optional[QWidget] = None, flags:Qt.WindowType = Qt.WindowType.Widget) -> None:
-        super().__init__(parent, flags)
+        
+        headerF = QFrame()
+        headerF.setLayout(QHBoxLayout())
+        headerF.layout().addWidget(QLabel("ComicListEditor"))
+        self.dirtyFlag = QPushButton("Clean")
+        headerF.layout().addWidget(self.dirtyFlag)
+        # NOTE: In title, show a tiny version of the arragement
 
+        # CollapsableWidget(QLabel("ComicList Editor"), VolumeComicListEditor(), collapsed=False)
         # self.title = QLabel("Volume ComicList Editor")
+        contentF = QFrame()
         self.vLayout = QVBoxLayout()
 
         self.comicListWidget:QListWidget = QListWidget()
         self.comicListWidget.setEditTriggers(QListWidget.EditTrigger.NoEditTriggers)
-        self.comicListWidget.setDragEnabled(True)
+        self.comicListWidget.setDragEnabled(True) # NOTE: Set drag enabled
+        self.comicListWidget.setAcceptDrops(True)
+        self.comicListWidget.setDropIndicatorShown(True)
+        self.comicListWidget.setDragDropMode(QListView.DragDropMode.InternalMove)
         self.comicListWidget.setSelectionMode(QListWidget.SelectionMode.ContiguousSelection)
-        # NOTE: Set drag enabled
+
+        self.deleteShortcut = QShortcut(Qt.Key.Key_Delete, self.comicListWidget, 
+            self.deleteItem)
+        
         # NOTE: Sort is off by default
         # TODO: When drag/drop is used, recheck item order and emit dirty flag for DetailPane
         # TODO: Handle deletion
         # TODO: Handle resetting (flag)
 
         # TODO: Make HD Icon-ish
-        self.comicListIdxPointer = QLabel(">", parent=self.comicListWidget)
-        self.comicListIdxPointer.setBackgroundRole(QColorConstants.Transparent)
+        self.comicListWidget.model().rowsMoved.connect(self.rowChanged)
+        self.comicListWidget.model().rowsInserted.connect(self.rowChanged)
+        self.comicListWidget.model().rowsRemoved.connect(self.rowChanged)
+        # self.comicListIdxPointer = QLabel(">", parent=self.comicListWidget)
+        # self.comicListIdxPointer.setBackgroundRole(QColorConstants.Transparent)
         # self.comicListIdxPointer.move(10, 20)
 
         self.comicSearchText:QCustomTextEdit = QCustomTextEdit(None, singleLine=True)
@@ -612,11 +631,14 @@ class VolumeComicListEditor(QFrame):
 
         self.comicSearchText.useSimpleSuggestHandler()
         self.comicSearchText.textChanged.connect(self.handleTextChange)
+        self.comicSearchText.keyPressAfterEvent = self.handleKeyAfterEvent
         self.comicAddBtn:QPushButton = QPushButton("Add")
         self.comicAddBtn.clicked.connect(self.addComicToVolume)
         
         # Variables
-        self.comicStrDict:Dict[str:Comic] = {comic.details.title: comic for comic in DB_Manager.comicObjList}
+        self.comicStrDict:Dict[str:Comic] = {}
+        self.intn_comicDict:Dict[int:Comic] = {}
+        self.intn_id = 0
         self.existingComic:Comic = None
         self.volume:Volume = None
         self.logger:logging.Logger = logging.getLogger('VolumeCLEditor')
@@ -625,30 +647,50 @@ class VolumeComicListEditor(QFrame):
         self.vLayout.addWidget(self.comicSearchText)
         self.vLayout.addWidget(self.comicAddBtn)
 
-        self.setLayout(self.vLayout)
+        # self.setLayout(self.vLayout)
+        contentF.setLayout(self.vLayout)
+
+        super().__init__(header=headerF, content=contentF, parent=parent)
 
         # NOTE: If text matches something in list (damn I have to check that ugh)
     
-    def setVolumeData(self, volume:Volume):
+    def setValue(self, volume:Volume):
         """
         Set the current order of volume.comicList
         """
 
         self.volume = volume
         self.comicListWidget.clear() # This delete items
+        self.intn_comicDict.clear()
+        self.intn_id = 0
+
+        # Need to update the comicList here (perf)
+        self.comicStrDict = {comic.details.title: comic for comic in DB_Manager.comicObjList}
+        self.comicSearchText.updOptOBJList([comic.details.title for comic in DB_Manager.comicObjList])
+
         # NOTE: Can optimize item re-use
         for comic in volume.comicList:
             self.addComicToListWidget(comic)
 
     def addComicToListWidget(self, comic:Comic):
         "Add comic to list widget, can be virtual or comic"
-        ni = QListWidgetItem(f"{comic.details.title}")
+        ni = QListWidgetItem(f"{comic.details.title} [{comic.pageCount}]")
         ni.setForeground(QColorConstants.White)
-        ni.setBackground(QColorConstants.Blue if comic.isVirtual else QColorConstants.DarkYellow)
+        ni.setBackground(QColor(*AppPalette.toRGBInt(AppPalette.virtualComic_BG)) 
+            if comic.isVirtual else QColor(*AppPalette.toRGBInt(AppPalette.comic_BG)))
         # NOTE: If crazy, add icons from the comic cover image*
         # TODO: Size hint or text to show pageCount
         #       Also could make a custom delegate that stacks 2 boxes, left align text and stretch for layout
         # ni.setData(Qt.ItemDataRole.UserRole, comic)
+        # listWidgetWidth:int = self.comicListWidget.viewport().width()
+        # if comic.pageCount == 0:
+        #     sz:QSize = ni.sizeHint()
+        #     sz.setWidth(25)
+        #     ni.setSizeHint(sz)
+        ni.setData(Qt.ItemDataRole.UserRole, self.intn_id)
+        self.intn_comicDict[self.intn_id] = comic
+        self.intn_id += 1
+        # ni.
         self.comicListWidget.addItem(ni)
 
     def handleTextChange(self):
@@ -666,6 +708,22 @@ class VolumeComicListEditor(QFrame):
             self.comicAddBtn.setText('Add')
             self.existingComic = None
 
+    def handleKeyAfterEvent(self, keyEvent:QKeyEvent):
+        "Add comic when Return is Pressed"
+
+        if keyEvent.key() in [Qt.Key.Key_Return]:
+            # Add current text to volume
+            self.addComicToVolume()
+
+        return False
+
+    def deleteItem(self):
+        "This is hacky"
+        currRow = self.comicListWidget.currentRow()
+        if currRow >= 0:
+            self.comicListWidget.takeItem(currRow)
+            self.logger.info(f"Deleted item idx {currRow}")
+
     def getValue(self):
         """
         Get value for Detail Pane editing stuff
@@ -676,7 +734,8 @@ class VolumeComicListEditor(QFrame):
         
         # Assumption that the listWidget contains the updated info
         for idx in range(self.comicListWidget.count()):
-            retVal.append(self.comicListWidget.item(idx).data(Qt.ItemDataRole.UserRole))
+            comic_idx:int = self.comicListWidget.item(idx).data(Qt.ItemDataRole.UserRole)
+            retVal.append(self.intn_comicDict[comic_idx])
 
         return retVal
 
@@ -694,7 +753,7 @@ class VolumeComicListEditor(QFrame):
         else:
             genInt:int = randint(1, 9999)
             comic_title:str = self.comicSearchText.toPlainText()
-            n_comic:Comic = Comic(f'vc_{genInt}', None, None, 
+            n_comic:Comic = Comic(f'{Volume.ID_Type.VIRTUAL_COMIC}{genInt}', None, None, 
                 {'title':comic_title}) # TODO: Dunno if this id should be unique
             
             self.addComicToListWidget(n_comic)
@@ -703,3 +762,27 @@ class VolumeComicListEditor(QFrame):
         self.comicSearchText.setText("") # empty textbox
         # self.setVolumeData(self.volume)
         # self.volume.volumeComicListChangeSgl.emit()
+
+    def rowChanged(self, sParent:QModelIndex, s_st:int, s_ed:int, dParent:QModelIndex=None, d_row:int=None):
+        "When rows get switched, this triggered"
+
+        # self.logger.info(f"Row changed")
+        if len(self.intn_comicDict) != len(self.volume.comicList):
+            self.isValueDiffSgl.emit(self, True)
+            self.dirtyFlag.setText('DIRTY')
+            return
+        
+        # Loop through self.volume, if different, emit diff-flag
+        for item_idx in range(self.comicListWidget.count()):
+            item = self.comicListWidget.item(item_idx)
+            itn_id:int = item.data(Qt.ItemDataRole.UserRole)
+            if self.intn_comicDict[itn_id] != self.volume.comicList[item_idx]:
+                self.isValueDiffSgl.emit(self, True)
+                self.dirtyFlag.setText('DIRTY')
+                return
+            
+        self.dirtyFlag.setText('Clean')
+        self.isValueDiffSgl.emit(self, False)
+        return 
+        
+

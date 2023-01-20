@@ -978,6 +978,7 @@ class QCustomTextEdit(QTextEdit):
         # self.logger.info("Key on the custom text edit")
 
         if self.singleLine and (keyEvent.key() in [Qt.Key.Key_Enter, Qt.Key.Key_Return]):
+            self.keyPressAfterEvent(keyEvent)
             pass # Ignore new-line events
 
         elif Qt.KeyboardModifier.ControlModifier in QGuiApplication.queryKeyboardModifiers() and \
@@ -1085,7 +1086,7 @@ class QCustomTextEdit(QTextEdit):
             else:
                 self.connectSuggestWidget(self.simpleSuggestAdd)
                 # TODO: Long queries will still freeze the program
-                self.suggestWidget.filterOptionList(edit_text_str)
+                self.suggestWidget.filterOptionList(edit_text_str[:30])
                 self.suggestWidget.repaintSuggestWidget()
                 self.showSuggestBelowCursor()
 

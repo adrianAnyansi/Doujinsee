@@ -23,8 +23,10 @@ from pathlib import Path
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
 
-from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, getDataFile, msToHUnits
-from ui.UIModules import ComicPanel, ComicReader, ReadableLibrary, OptionsTab, DetailsPane
+from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, \
+        getDataFile, msToHUnits, VERSION
+from ui.UIModules import OptionsTab, MainSideBar
+from ui.ShelfModule import ComicPanel, ComicReader, ReadableLibrary, DetailsPane
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from ui.UIDataView import DatabaseView, CollapsableWidget
 from data.DatabaseModules import DB_Manager
@@ -51,7 +53,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1280, 800)
         
         # Variables
-        ComicPanel.MAIN_WINDOW_REF = self
+        # ComicPanel.MAIN_WINDOW_REF = self
         self.DB_Manager = DB_Manager
         self.openedReadables = {}
         # Going to do tab management in MainWindow*
@@ -73,7 +75,7 @@ class MainWindow(QMainWindow):
 
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
-        self.leftSideBar = QWidget()
+        self.leftSideBar:MainSideBar = MainSideBar()
 
         # Finalize the layout
         self.mainLayout = QGridLayout() # NOTE: This should be vertical
@@ -91,68 +93,80 @@ class MainWindow(QMainWindow):
         self.setContentsMargins(0,0,0,0)
         
         # Left sidebar
-        self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
-        self.leftSideBar.setStyleSheet("""
-            QWidget {
-            background-color: #441654; 
-            color: white;
-            }
-            QPushButton:disabled {
-                background-color: gray
-            }
-            QPushButton:hover {
-                background-color: purple;
+        # self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
+        # self.leftSideBar.setStyleSheet("""
+        #     QWidget {
+        #     background-color: #441654; 
+        #     color: white;
+        #     }
+        #     QPushButton:disabled {
+        #         background-color: gray
+        #     }
+        #     QPushButton:hover {
+        #         background-color: purple;
                 
-            }
-            """)
+        #     }
+        #     """)
         
-        self.leftSideBar.setFixedWidth(100)
-        self.leftSideBar.setContentsMargins(0,0,0,0)
-        self.leftSidebarLayout.setSpacing(5)
+        # self.leftSideBar.setFixedWidth(100)
+        # self.leftSideBar.setContentsMargins(0,0,0,0)
+        # self.leftSidebarLayout.setSpacing(5)
         
-        # TODO: Make a scrollarea for the upper side so shelving doesnt push stuff down
+        # # TODO: Make a scrollarea for the upper side so shelving doesnt push stuff down
 
-        # Left sidebar content
-        libraryBtn = QPushButton("Library")
-        libraryBtn.setIcon(QIcon(str(getDataFile("open-book.png", extra_path="icons").absolute())))
-        libraryBtn.clicked.connect(self.openLibraryTab)
+        # # Left sidebar content
+        # libraryBtn = QPushButton("Library")
+        # libraryBtn.setIcon(QIcon(str(getDataFile("open-book.png", extra_path="icons").absolute())))
+        # libraryBtn.clicked.connect(self.openLibraryTab)
 
-        shelfBtn = QPushButton("Shelves [X]")
-        shelfBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
-        # TODO: This should be a collapseable widget
+        # shelfBtn = QPushButton("Shelves [X]")
+        # shelfBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
+        # # TODO: This should be a collapseable widget
 
-        db_viewerBtn = QPushButton("DB Manager")
-        db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
-        db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
+        # db_viewerBtn = QPushButton("DB Manager")
+        # db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
+        # db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
 
-        optionsBtn = QPushButton("Options")
-        optionsBtn.setIcon(QIcon(str(getDataFile("setting.png", extra_path="icons").absolute())))
-        optionsBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
+        # optionsBtn = QPushButton("Options")
+        # optionsBtn.setIcon(QIcon(str(getDataFile("setting.png", extra_path="icons").absolute())))
+        # optionsBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
 
-        newComicBtn = QPushButton("New...")
+        # newComicBtn = QPushButton("New...")
 
-        self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
+        # self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
 
 
 
-        for elem in [libraryBtn, shelfBtn, db_viewerBtn, optionsBtn, self.comicTotalLabel]:
-            self.leftSidebarLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
+        # for elem in [libraryBtn, shelfBtn, db_viewerBtn, optionsBtn, self.comicTotalLabel]:
+        #     self.leftSidebarLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
 
-        # End of upper section
+        # # End of upper section
 
-        # Add space between sections
-        self.leftSidebarLayout.addStretch(1)
-        # self.leftSidebarLayout.setSpacing(20)
+        # # Add space between sections
+        # self.leftSidebarLayout.addStretch(1)
+        # # self.leftSidebarLayout.setSpacing(20)
         
-        # TabPanel section
-        self.tabPanel = QFrame()
-        self.tabPanel.setStyleSheet("""
-            background-color: #b247d6;
-        """)
-        self.tabPanel.setContentsMargins(0,0,0,0)
+        # # TabPanel section
+        # self.tabPanel = QFrame()
+        # self.tabPanel.setStyleSheet("""
+        #     background-color: #b247d6;
+        # """)
+        # self.tabPanel.setContentsMargins(0,0,0,0)
         
-        self.leftSidebarLayout.addWidget(self.tabPanel, 0)
-        self.leftSideBar.setLayout(self.leftSidebarLayout)
+        # self.leftSidebarLayout.addWidget(self.tabPanel, 0)
+        # self.leftSideBar.setLayout(self.leftSidebarLayout)
+
+        
+        # self.leftSideBar:MainSideBar = MainSideBar()
+        self.leftSideBar.libraryBtn.clicked.connect(self.openLibraryTab)
+        # Shelf button not enabled
+        self.leftSideBar.db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
+        self.leftSideBar.optionBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
+        
+        self.leftSideBar.newVolumeAction.triggered.connect(partial(self.createNewReadable, volume=True))
+
+        # TODO: Change the reference maybe :shrug:
+        self.tabPanel:QWidget = self.leftSideBar.tabPanel
 
         
         # ToolTip/Suggestion
@@ -214,7 +228,15 @@ class MainWindow(QMainWindow):
         self.libraryWidget.openAndReadComicSignal.connect(partial(self.openReadable, switchTab=True))
         self.centerTabWidget.addTab(self.libraryWidget, "Library")
 
-        
+
+
+        # --------- Detail Pane ------- shown when new readable is made
+        self.createDetailsPane:DetailsPane = DetailsPane(gblSuggestWidget=GLOBAL_REF_OBJECT.ISW_WIDGET, 
+            parent=self)
+        self.createDetailsPane.move(200, 50)
+        self.createDetailsPane.hide()
+        self.createDetailsPane.detailsCloseSgl.connect(lambda: self.createDetailsPane.hide())
+
         # NOTE: Action needs to be added to self OTHERWISE it destroys itself or something
         # Had the same issue with QThread
         self.closeTabAction = QAction("Close Tab")
@@ -236,6 +258,8 @@ class MainWindow(QMainWindow):
 
         GLOBAL_REF_OBJECT.status1 = self.statusBarLabel
         GLOBAL_REF_OBJECT.status2 = self.statusBarLabel2nd
+
+        GLOBAL_REF_OBJECT.ISW_WIDGET.raise_()
 
     def testingTabStuff(self):
         "Testing stuff in here"
@@ -315,7 +339,10 @@ class MainWindow(QMainWindow):
             diff_s:float = (datetime.now() - DB_Manager.lastAutoSaveDt).total_seconds()
             self.autoSaveLabel.setText(f"🖫 {msToHUnits(diff_s*1000, 0)} ago")
         else:
-            self.autoSaveLabel.setText(f"🖫:Disabled")
+            if DB_Manager.WAIT_FOR_ROOT_READ:
+                self.autoSaveLabel.setText(f"🖫:Disabled")
+            else:
+                self.autoSaveLabel.setText(f"🖫:Wait")
 
     def startRootDatabaseThread(self):
         """
@@ -345,7 +372,7 @@ class MainWindow(QMainWindow):
         # self.libraryWidget.startComicQueueTimer()
         # self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
         self.logger.info("Set comicPanels")
-        self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
+        self.leftSideBar.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
 
         # Start up multiple threads to load dir items
@@ -362,8 +389,8 @@ class MainWindow(QMainWindow):
         self.logger.info(f"Finished loading Comics in {self.startupTimer.readHStr()}, displaying {len(self.DB_Manager.comicObjList)} comics")
 
         self.libraryWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)        
-        self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
-        self.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
+        # self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
+        self.leftSideBar.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
         # self.WAIT_FOR_INGEST = False
         DB_Manager.WAIT_FOR_ROOT_READ = False
@@ -403,7 +430,7 @@ class MainWindow(QMainWindow):
         dummyVolume = Volume('v_test', [], {'title':'Dummy Volume'})
         [idxSet.validateIndexes() for idxSet in dummyVolume.details.indexList]
         volumeDetailPane.setReadable(dummyVolume)
-        volumeDetailPane.move(200, 300)
+        volumeDetailPane.move(200, 200)
 
     # ==========================================================================================
     #       Page load specific stuff
@@ -568,6 +595,15 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.insertTab(0, tabClass(), tabName)
         self.centerTabWidget.setCurrentIndex(0)
 
+    def createNewReadable(self, checked:bool, volume:bool):
+        "Show the new Readable interface with an empty Readable added"
+
+        if volume:
+            newVolume = DB_Manager.createEmptyVolume()
+            self.createDetailsPane.setReadable(newVolume)
+            self.createDetailsPane.show()
+    
+    
     def quitApplicationHandler(self):
         "Main Window is closing, save database and other cleanup"
         # NOTE: set debug flag to stop all threads and other stuff
@@ -623,7 +659,6 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
 
 # ==============================================================================
 
-VERSION = '0.0.4'
 window = None
 app = None
 

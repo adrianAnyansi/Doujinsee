@@ -4,6 +4,9 @@ import logging, yaml
 from typing import Set
 
 class AppPalette(object):
+    "Stores all the App colours"
+
+    defaultFont_color = "snow"
 
     widgetBG_color = 'purple'
     widgetFont_color = 'lightgray'
@@ -12,6 +15,25 @@ class AppPalette(object):
 
     contextMenu_bg_color = "#4b2691"
     light_bg_color = "#81339c"
+
+    virtualComic_BG = "#480261"
+    comic_BG = "#613a99" # Used for DetailsPane
+
+    @staticmethod
+    def toRGBInt(text:str):
+        ptr:int = 0
+        if text.startswith('#'):
+            ptr = 1
+
+        r:int = int(text[ptr:ptr+2], base=16)
+        g:int = int(text[ptr+2:ptr+4], base=16)
+        b:int = int(text[ptr+4:ptr+6], base=16)
+        a:int = 255
+
+        if ptr+6 < len(text):
+            a = int(text[ptr+6:ptr+8], base=16)
+        
+        return (r,g,b,a)
 
     # TODO: Write function that replaces variables with .format
 
@@ -64,6 +86,7 @@ class AppSettings(object):
     
     COMIC_FILE_INT_DB:str = "comicFile"
     READABLE_INT_DB:str = "readable"
+    VOLUME_INT_DB:str = "volume"
 
     AUTO_IMPORT:bool = True
     AUTO_SAVE:bool = True

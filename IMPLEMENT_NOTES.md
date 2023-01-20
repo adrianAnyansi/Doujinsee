@@ -5,6 +5,12 @@ Contains code stuff and class explanations and implmentation details, might remo
 
 I really need to break up this file, its actually huge.
 
+I've moved a lot of stuff to TODO which reduces the rambling. This is more a documenation file which will get broken up.
+I'm also going to stop putting ideas in here (those will go in TODO), unless its implemented or solid in my head.
+
+If I want this to be documentation, I'll have to rewrite way too much of it. Leaving for later.
+
+--------------
 
 # Terms
 Explaining some Terms that I'm going to use a lot
@@ -17,6 +23,7 @@ Explaining some Terms that I'm going to use a lot
 |ComicFile:| File on disk where pages are stored
 |Comic:| list of pictures that make up a single comic  
 |Volume:| list of comics that make up a volume  (collection?)
+|Reader| Class that displays images
 
 ## Organization
 | | |
@@ -24,51 +31,50 @@ Explaining some Terms that I'm going to use a lot
 |Library:|  List of comics in the whole database
 |Shelf:|    List of comics defined either by the user or a search function.
 |ComicPanel:|    Viewable Tile with comic/volume details within a shelf/library
+|DetailsPane| Responsible for creating/editing Readables
 
 ## Databasing
 | | |
 | - | - |
-Index: | Searchable & indexed property on a readable object. See ##Index
-IndexFlag:| A unique flag that identifies an IndexTerm as part of an Index
+Index: | Searchable & indexed property on a readable object. See ##Index 
+IndexFlag:| A unique flag that identifies an IndexTerm as part of an IndexBook
 IndexTerm:| A Single term within a index.
 IndexSet:| This wraps a set-like property around IndexTerms
+IndexBook| A class that wraps property names, flags, indexes & etc together
 
 ## File-System
 | | |
 | - | - |
+DB_Manager | Class responsible for all edits to Readables and syncing Readable state, also writing & reading the database from disk
 ComicFile:| File on disk where pages are stored
 RootDatabase:| The 1st source of truth for Doujinsee. See #File/Comic/Database structure 
 DirDatabase:| 2nd source of truth. Applies only to that directory
 MonitoredDir:| Directories to search for new comicFiles
 
-
+--------------------
 
 # Search
-
-So the big advantages I plan is easy tagging, and flexible searching. So there's a lot of time spent on making search GOOD, and that's this block.
+-----
+So a big advantage of Doujinsee is easy tagging and flexible searching. So there's a lot of time spent on making search GOOD and quick, and that's this block.
 
 This is used for filtering library/shelves or creating smart shelves. 
 
-Because there are only 2 valid search cases:
-  - Case 1: I type something specific like a title or tag without the prop name. If its specific enough, searching everything doesn't matter. If it isn't then if there are enough results that I need a specific prop name then I should take the time to do that.
+Currently there are only 2 valid search cases: Generic Search and SearchExp.
+  This is cause if you want more precise searching, you need to specify certain fields since SearchExp if more expensive than other options.
 
-  - Case 2: I want to type a title/tag/artist but I don't want to pick a specific one. There I should use the compressed search syntax case or the full syntax.
+Currently, when the filterText is a valid searchExp it switches to searchExp mode.
 
-So searchWidget will handle both situations by checking for the searchExp.operator
-
-### Generic Search
+## Generic Search
 -----
 If no comparison operator is found, this is treated as a generic search. The search function will check if the searchStr is a substring of the title, artist, group or tag of all valid readables in the shelf/library.
 
-It does not allow for fuzzy matching as that takes too long to perform.
-
-# SearchExp
+## SearchExp
 SearchExp is an expression that filters a bunch of Readables.
-Think of it as a logical if statement for them. Not only can this string be dynamically parsed, it can be chained multiple times.
+Think of it as a logical if statement for Readable properties. Not only can this string be dynamically parsed, it can be chained multiple times. This gives programmable level flexibility in a user-defined string.
 
 If you try and filter a property that is not available on that Readable, it is treated as False.
 
-## Syntax
+### Syntax
 This is a single searchExpression.  Note evaluation is left to right.
 > `<obj>.<prop> <comparison> <value>` 
 
@@ -79,14 +85,14 @@ This is a single searchExpression.  Note evaluation is left to right.
 `<comparison>`|  is a typical comparison operator (>, <, ==, etc)
 `<value>`|       is a value when valid, keeps the comic in the search bar. 
 
-### Operator
+#### Operator
 >`<searchExp> <operator> <searchExp>`
 
 | | |
 |-|-|
 `<operator>`|    an logical operator that combines expressions
 
-### SearchExp Cases
+#### SearchExp Regular & Edge Cases
 > `<prop> <comparison> <value>` or `.<prop> <comparison> <value>`  
 Valid, the default object becomes all objects in library/shelf matching the query
 
@@ -114,7 +120,7 @@ Each SearchExp can be checked for validness or not
 Parser also returns a type hint for colouring/marking searchExp locations.  
 It only stores valid attributes/properties, so a searchExp with only a prop will have 1 type-hint and not 1+3 empty ones. Do not colour based on this typeHint
 
-### Properties
+#### Properties
 - `.<prop>`: This means the property is comic by default
 - `title`|`t`: Title of the comic (includes both eng & original)
 - `title_eng`: English title of the comic
@@ -122,18 +128,21 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 - `artist`|`a`: artist name(s)
 - `tag`|`tg`: tags. approx. is not allowed here
 
-### Comparisons
+#### Comparisons
 - `=`/`!=`: exactly equals (case-insentisive) or doesn't equal
 - `~`: approximately equals (string). For integers this is +- (10%+5) 
 - `>`/`<`/`>=`/`<=`: typical int comparisons (date/int/float) only
 - `v` / `^`: Find/Exclude an object within a sequence
 
-### Logical statements (operators)
+#### Logical statements (operators)
 - `&`/`^` : and/or to join multiple statements 
 NOTE: Not doing unary NOT, cause its annoying and I'm tired of expanding my class
 
 
-## Value resolving and comparisons
+---------------
+
+
+### Value resolving and comparisons
 -------
 When comparing the searchExp value (str) to a Readable python data type, here's how that works.
 
@@ -180,175 +189,55 @@ Also becoming quite obvious I need an additional flag for the approx operator
 something like ~/23 or ~/5% to control the bounds instead of hardcoding it
 
 
-
+-----
 
 # Fuzzy Match
 
-The biggie.  
-So another big thing is being able to approximately search indexed items with simple strings.  
-Current fuzzy match attempts to find the best match per query word without overlapping. Inspired by forrestthewoods implementation but with several tweaks.
+The biggie.
+So another big thing is being able to approximately search strings, and rank & score them based on how good the match is.
+Current fuzzy match attempts to find the best match per query word without overlapping. Inspired by forrestthewoods implementation but entirely reworked at this point.
 
+FuzzyMatch currently just returns an object with a score and the highlighted indexes based on input. Eventually it will be moved to C as performance at 1K is already having issues when there's a very long input string, and its one of the most important & optimized thing in the program.
 
+View notes in TODO.md, its a lot and not necessary to understand how app works
 
-### Some General Non-Performance Improvements
----
-- Because it starts to search from the beginning of the word as an anchor, it does not best match a case like: `wordbreak` = `break word`. It will only match word, and maybe break if its close enough to the anchor.
-Thought is check per letter while ruling out letters that have been visited.
-
-- It will sometimes prioritize small words over larger ones: i.e matching and/was/or over other matches. Might increase the adjacency match bonus to account of this, already did but gotta monitor
-
-|Scoring:| |
--- | -
-Matched Letter|      +3
-Matched Leading Letter| +6
-Unmatched Letter|    -1
-Adjacency letter bonus| +4
-Word match bonus| +10
-<!-- Unmatched Leading Letter| -3 -->
-
-> Im keeping my notes while I was working on this cause this took like 3 weeks jfc
-
-### Some hard implementation notes
-----
-System breaks query_str into list/array of words of letters
-Breaks target/search into letter -> idx map.
-Using the start of the letter as the anchor, it searches locally for the best recursive match and returns that.
-Then it combines the possible word matches and picks the highest score that has no overlap.
-Currently on my machine it takes around 0.030s for ~20 titles with 4 queries. Dunno if its better than the recursive JS one but its great so far.
-
-
-Optimizations thoughts
----- 
-- Binary representation: Treating the matchStrs as binary should speed up a lot. Recursive updates become int-copy+addition instead of list duplication, overlap becomes a single bitwise-and, I expect maybe 30-40% increase. But need to write a class to handle all that.
-
-- Word based scoring system will reduce how much gets looked at the edges of the recursive breadth search. Could be 10-20%+
-
-- Combinations currently generate every possible N combination, then from that generate every 2 combination (if score is higher) which is a lot of memory+time. Currently testing a generator that will heap sort the combinations in order. Will still have to do 2combination but I could do a nested-for instead.
-
-- Caching. Current worst case is multiple 1 letter words which gets evaluated separately. Naive caching on the recursive-word will get rid of duplicates, but I believe the combination gains are the issue.
-  - Also caching the target_str breakdown, hard to measure the gain of this but when doing multiple searches from library then its useful.
-  
-- Not relying on first letter so much. Need a different paradigm that can pick up slight mispellings and handle a word broken across multiple words.
-
-- Might change the limit ranges to not include center
-
-Optimization Notes
-----
-
-#### 02/10/22
----
-Notes: Gains can be made from  
-from 0.222 fuzzyWordRestricted  
-0.0566 mergeMatchTuples, binary will make this 1 operation, would eliminate this but changing tuple to int is very complicated, might make an object  
-0.0517 generate2Combinations making a generator will make this much much faster and less memory, I would guess perhaps x2 or x3  
-0.0517 scoring the fuzzyString with a retrictive positive format will make this faster by x2  
-
-#### 10/10/22  
----
-Added the comb generator, small time improvements but mostly made the worst case scenario runnable thanks to early-outs  
-overlap is only 5% of the runtime now  
-gen2comb is 10%  
-most time is in subWordScore, scoring (even the early-outs)
-
-*I thought of a new optimization during overlap code  
-Apparently this is a set-packing problem but a subset problem.  
-If Im combining 5 words, I do (N-1)! combinations of 2, or merge everything in (N-1)  
-But I can backtrack and detect which elements overlapped ONLY CAUSE my data is discrete.
-
-Say 1,2,3,4 get merged but when adding 4, I detect overlap. I know 4 & N is an overlap. I also know by stopping early which index triggered the overlap. So I can search the other matchLists @ index I, which detects the overlap and returns which indexes caused it.  
-However Im not gonna chase more optimizations as I have other work to do.
-
-#### 11/10/22
-*Implemented a clamped score function, but cause score is already in the ns, it had no benefit.
-
-*From the worst case "n n n n n n", the number of overlaps tested ballons to ~100K due to so many overlaps needing testing. Alot of these failures are just perfect matches which can be pruned from the system premptively.  
-But a match can show in 2 words without the words being equal, so I cant remove it
-
-#### 12/10/22
-With a prelim linearMerge and the frozenset handling the perfect overlap situation, this actually handles the worst case scenario excellently. There are more improvements but I want to finish SuggestionWidget first before drowning time into that.  
-1) Comb gen should return smaller combinations natively to remove the need for the worstCase. Because it cant overlap, (A, NULL) = (A) and it makes everything faster.  
-2) Create a second cache with generated fzsets. Instead of creating every subset comb, search the 2ndCache to get the largest value. This prevents empty iteration for overlapValues.  
-3) On true float up, do the same combination stuff as remainderset  
-
-#### 15/10/22
-I think linearMerge works pretty well as far as I can tell. Its gotten to complex to simply keep in my head anymore. The alphabet case is very fast (mostly cause of no overlap and an early out). But using a high comb & 1 overlap can cause a huge number of combinations and cache checks. This can be negated by only comparing words that have similar letters. HOWEVER I'm chasing this way too much. Going back to the index stuff.  
-
-#### 06/11/22
-Just a thought while brainstorming stuff. Python sets are actually hash tables, so insert/delete is O(1) optimally. So I can create sparse array's in this way by just adding indexes to a single set. This might be faster since overlap is no longer based on the full word overlap.
-
-#### 07/11/22
-Did some testing and then some more testing after I made the dumb error of doing set unions to find sparse is actually comparable to binOverlap which is nuts. Thats an easy win although I'd need to make a lot of internal changes.
-
-Another thought I had was the word overlap pre-check, but expanded to a letter pre-check. I can just take the smaller sparseSet and check.  
-So it requires a data-type where letter:set notation exists.
-
-I don't think the word isolation check is helpful since vowels exist, it works best in a scenario where there are multiple non overlap words with some overlap words. Since I only write 1-5 words at a time and vowels exist, I dont think its worth.
-
-I actually think this sparseSet will be extremely helpful, but the worst case scenarios are so unlikely that I don't think working on them is worth.
-
-Instead I want to do 2 things. 
-- 1. Do the conversion to sparseSets
-- 2. On the search, the rScore should quit when 3 letters are not matched. This prevents when its a very long input strings matching everything.
-- 3. You should be able to input a minimum score to quit out if it doesn't match, so the program doesn't search 300 strings when only 30 are close.
-
-Also score notes:
-small letter counts have higher scores than better matches in long matches cause the decrease is more than the increase. I think a general doubling of match rewards will resolve this. Or give words a bigger disadvantage for not matching letters in the query.
-
-
-
-
-
+-------
 
 # Index/IndexTerm
-An index is basically a unique case-insensitive string that describes a comic/volume in some way. Its intent to make it easy to add descriptive strings to Readables, and easy to search them when required. It should also be easy to get a list of Readables matching an Index. Unsurprisingly this requires a lot of logic to work this way.
+------
+An index is a user/system-tag, an unique string that describes a Comic/Volume in some way.
+For example, "Short" could be an index that identifies Readables that are less than 15 pages long, etc.
 
-Currently only artist/tag/groups are indexed. Each has a corresponding flag to identify it.
+Indexes are easily mutable without code and are the best way to tag, identify and sort Readables. The DB_Manager also mantains a list of Indexes -> Readables so that certain Indexes can be searched quickly.
 
-## Create/Validate Index
-Index == Index when `indexFlag+str.lower()` equal, meaning that the case_sensitive string can desync from each other. This means an index must be validated by confirming its either 
-1) not in the fullIndexDict 
-2) the same as the fullIndexDict.  
-
-Only validated indexes should be used placed in the database.
-
-## Add Readable to DB
-Once the index has been validated, a Readable can be added to the central database. 
-1) Each index gets validated
-2) The index gets added to a MasterIndexSet, which contains the indexes used so far from that tag.
-3) The IndexAppendix (Index -> Readable) has the readable added to it.
-
-
-### Notes to get deleted
-Here IndexTerm is any word that can be indexed aka artist/tag/group
-Check: terms are unique across groupings, an artist:term =/= a tag:term??
-Check: Should terms include spaces? No reason we should treat blah blah = blahblah
-
-For search, I need to have a class that can be compared case-insensitively but can store the Camel Case version for Fuzzy Searching
-
-So for the grouping termSet & booksByTerm, each term is stored in the termSet.
-When a new book is added/changed, the term is converted into the IndexTerm, meaning the comparison is case-insensitive. A helper function then checks the termSet and retrieves the most up to date term or stores the Term if not existing.
-
-When searching for a term, the entire Set can be searched in order or an exact match can be made in O(1). 
-
-Ok I have to start rolling this into a class since its getting complex. Set does not have O(1) retrieval, only O(1) checking.
-
-So index must be
-1) Case-insensitive and hashable including the indexFlag
-2) Terms and Indexed values should be retrievable in O(1) via the hash 
-3) Terms should be listable for searching
-
-1) Special class for hash + replaceable key
-2) dict {key:key} for the O(1) term retrieval
-2.5) dict {key:set(comic_id)} for the O(1) term retrieval
-3) dict.keys for key iteration
+Underneath, an index is a unique case-insensitive string local to the IndexFlag.
+So  Artist: Taylor Swift == Artist: taylor SWIFT
+but Artist: Taylor Swift != Group: Taylor Swift
 
 ```YAML
   indexTerm : {
-    true_str: str,
-    hash_str: str,
-    hash: int
+    true_str: str, # display string
+    hash_str: str, # case-insensitive string
+    hash: int      # hash using ##### algo
   }
 ```
+
+An index has some extra attributes for catergorization:
+I've split this away from the index to keep the object on Readables simple
+```YAML
+  indexTermDesc : {
+    hash_str: str,    # Link string
+    color: color,     # Color to color index as
+    aliases: List[str], # Indexes that are considered identical
+    desc: str         # User-defined text describing the index
+  }
+```
+
+## IndexGroup/IndexFlag
+Is simply an alias for Indexes with the same flag. Currently general index color is based on the IndexGroupping colour/flag
+
+## Create/Validate Index
+When an index is created, it is `not valid`. This means it could be desynced from attributes in the Main DB. The Index or IndexSet should be sent through IndexValidator (which contains the state of all Indexes) to ensure it is valid and can be added to DB_Manager.
 
 
 # TextEdit & Index input
@@ -367,7 +256,7 @@ Textbox talks to SuggestWidget in a defined way that allows for TAB & search out
 ### Read-Only Text
 CustomTextEdit now supports a read-only-text function, which locks text & the cursor around that text. The code speaks for itself but there's a lot of things to make it act like Discord names, but currently lacks mouse-support.
 
-## IndexSuggestion
+## SuggestWidget
 
 Suggestion box for getting index/string values into text boxes. Goals:
 

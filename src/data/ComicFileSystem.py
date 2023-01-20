@@ -7,6 +7,7 @@ import stat
 from typing import Tuple, List, Dict, Any
 from pathlib import Path
 from datetime import datetime
+from send2trash import send2trash
 
 from data.Read7ZipModule import Read7ZipFile
 from dds_utils import File_Formats, getFileExtension, getDataFile, pageFnBreakSort
@@ -401,12 +402,13 @@ class ComicZipFile(ComicFile):
         self.closeZip()
 
     def deleteFileOnDisk(self) -> None:
-        "Unlink zip and delete file"
+        "Delete file from disk"
         self.zip.close()
         del self.zip
         self.zip = None
         self.filepath.chmod(stat.S_IWRITE) # On Windows, remove read-only flag
-        self.filepath.unlink()
+        send2trash(self.filepath)
+        # self.filepath.unlink()
 
 
 class ComicFolderFile(ComicFile):
@@ -483,7 +485,6 @@ class ComicFolderFile(ComicFile):
                     item.unlink() # delete item
             item.rmdir() # Remove folder
         
-        # Must unlink all pages before removing folder
-        nested_dir_delete(self.folder)
-        # self.folder.rmdir()
-        self.folder = None
+        send2trash(self.folder) # Use send2trash for the folder
+        # nested_dir_delete(self.folder) # Must unlink all pages before removing folder
+        # self.folder = None

@@ -1,6 +1,6 @@
 import unittest, re, yaml
 from dds_utils import *
-from ui.UIModules import *
+from ui.ShelfModule import *
 from data.ComicFileSystem import *
 from data.DatabaseModules import *
 from util.FuzzyMatchModule import *

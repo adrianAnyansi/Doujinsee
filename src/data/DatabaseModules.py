@@ -6,17 +6,20 @@ from pathlib import Path
 from types import MethodType
 from typing import Any, List, Tuple, Set, Dict, Iterable, Callable, Union
 from datetime import datetime
+from traceback import format_exc
+from threading import Lock
 
 from PyQt6.QtGui import QImage
 from PyQt6.QtCore import pyqtSignal, QObject, QTimer, Qt, QMetaObject
 
 from data.ComicFileSystem import ComicFile
-from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz, GLOBAL_REF_OBJECT, PerfTimer
+from dds_utils import genRandomStr, parseDoujinshiFileName, fuzz, GLOBAL_REF_OBJECT, PerfTimer, \
+    VERSION
 from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 from data.ReadableModule import Readable, Comic, Volume
 from data.AppSettings import AppSettings
 from data.TorrentFileModule import TorrentFileInfo
-from traceback import format_exc
+
 
 # ====================================================================================
 
@@ -141,13 +144,20 @@ class DB_Manager(object):
 
     # TODO: Add lock for comic_id/volume_id
     comic_seed:int = 1
+    comic_seedLock:Lock = Lock()
     volume_seed:int = 1
+    volume_seedLock:Lock = Lock()
 
     # NOTE: List of objects/files in no order
     comicFileSet:Set[ComicFile] = set() # All comic-files
     comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
+    
     comicObjList:List["Comic"] = [] # All comics
+    comicById:Dict[str, Comic] = {} # Comics by id
+
     volumeObjList:List["Volume"] = [] # All volumes
+    
+
     # shelfObjList:List["Shelf"] = [] # All shelf objects
     torrentFileDict:Set[TorrentFileInfo] = set()
 
@@ -235,15 +245,16 @@ class DB_Manager(object):
 
     def getComicId():
         "Get a comic_id to be applied to new comic"
-        # "TODO: Not thread-safe"
-        comic_id = DB_Manager.comic_seed
-        DB_Manager.comic_seed += 1
-        return f"c_{comic_id}"
+        with DB_Manager.comic_seedLock:
+            comic_id = DB_Manager.comic_seed
+            DB_Manager.comic_seed += 1
+        return f"{Readable.ID_Type.COMIC}{comic_id}"
 
-    def getVolumeId(): # TODO: Not thread-safe
-        vol_id = DB_Manager.volume_seed
-        DB_Manager.volume_seed += 1
-        return f"v_{vol_id}"
+    def getVolumeId():
+        with DB_Manager.volume_seedLock:
+            vol_id = DB_Manager.volume_seed
+            DB_Manager.volume_seed += 1
+        return f"{Readable.ID_Type.VOLUME}{vol_id}"
 
     # ========================================================
 
@@ -290,6 +301,7 @@ class DB_Manager(object):
         if not comic:
             return
         DB_Manager.comicObjList.append(comic) # Add to total library set
+        DB_Manager.comicById[comic.id] = comic
         DB_Manager.addReadableIndexes(comic) # Update indexes
         DB_Manager.DB_ANTENNA.comicAddedSgl.emit(comic)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Comic")
@@ -298,12 +310,46 @@ class DB_Manager(object):
         "Delete Comic, delete indexes, then delete Volume references"
 
         DB_Manager.comicObjList.remove(comic) # NOTE: ew remove from list
+        if DB_Manager.comicById.get(comic.id):
+            del DB_Manager.comicById[comic.id]
         DB_Manager.removeComicFromIndexes(comic)
-        # Delete volume links
-        # TODO: Whatever the volume link + PageMapping is, resolve this here
+        # No need to delete volume links
+        # NOTE: If anything other than volumeLink is calc'ed from comicList, use a helper function
+        for volume in volumeList:
+            if comic in volume.comicList:
+                volume.comicList.remove(comic)
+        
         DB_Manager.cls_logger.info(f"Comic {comic} deleted from the DB")
         DB_Manager.DB_ANTENNA.comicDeletedSgl.emit(comic)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Deleted Comic")
+
+    def retrieveComic(comic_json:Dict):
+        """
+        If comic_id, retrieve comic for DB.
+        If a comic_id is in valid, retrieve from DB.
+            If not in DB, turn into virtual comic
+        If virtual_id, create the Comic and add
+        """
+
+        comic_id:str = comic_json[Readable.JSONName.ID]
+        # comic:Comic = None
+
+        if comic_id.startswith(Readable.ID_Type.COMIC):
+            if DB_Manager.comicById.get(comic_id):
+                return DB_Manager.comicById[comic_id]
+            else: # Error, make into virtual comic
+                DB_Manager.cls_logger.warning("Failed to retrieving Comic from DB, creating virtual comic.")
+                # TODO: If a volume has a comic but comic isnt in DB, should I put comic in DB?
+        
+        return DB_Manager.createComicWithDB(comic_json)
+                
+    def createComicWithDB(c_json:Dict, keepId:bool=False):
+        """
+        Create comic from JSON, pulling comicFile from DB
+        """
+        cf:ComicFile = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+        c_comic:Comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
+        return c_comic
 
     def addReadableIndexes(readable:Readable):
         """
@@ -339,7 +385,6 @@ class DB_Manager(object):
                 indexRef = DB_Manager.indexBookByFlag[ind_index.flag].indexAppendix
                 indexRef[ind_index].remove(readable)
 
-
     def addVolume(volume:Volume):
         """
         Add Volume to DB, and update indexes
@@ -357,9 +402,40 @@ class DB_Manager(object):
         """
         DB_Manager.volumeObjList.remove(volume) # ew list removal
         DB_Manager.removeComicFromIndexes(volume)
+        for comic in volume.comicList:
+            try:
+                comic.volumeLink.remove(volume)
+            except KeyError as e:
+                DB_Manager.cls_logger.warning(f"DNE volume {volume} for link to  {comic}")
+
         DB_Manager.cls_logger.info(f"Volume {volume} deleted from the DB")
         DB_Manager.DB_ANTENNA.volumeDeletedSgl.emit(volume)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Deleted Volume")
+
+    def createEmptyVolume() -> Volume:
+        "Create an empty Volume no ComicList and default title"
+        vol = Volume(Readable.ID_Type.VOLUME, 
+                [], {'title':f'New Volume id:{DB_Manager.volume_seed}'})
+        [idxSet.validateIndexes() for idxSet in vol.details.indexList]
+        return vol
+
+    def createVolumeWithDB(v_json) -> Volume:
+        "Build Volume using Comics or VirtualComics in current DB"
+        comicList:List[Comic] = [DB_Manager.retrieveComic(comic_json) for comic_json in v_json[Volume.JSONName.COMIC_LIST]]
+        return Volume.Build(v_json[Readable.JSONName.ID], comicList, v_json)
+
+    def addNewReadableToDB(readable:Readable):
+        "If without id, add an id and add to DB"
+
+        if readable.isNotInDB:
+            if readable.isVolume:
+                readable.id = DB_Manager.getVolumeId()
+                DB_Manager.addVolume(readable)
+            elif readable.isComic:
+                readable.id = DB_Manager.getComicId()
+                DB_Manager.addComic(readable)
+            else:
+                DB_Manager.cls_logger.warning(f"Invalid Readable to be added to DB {readable}")
 
     # ====================================================================================
     # Shelving thingy
@@ -408,6 +484,8 @@ class DB_Manager(object):
             DB_Manager.updateReadableGenericDetail(readable, propName, add_prop)
         elif propName in DB_Manager.PropEdit.L_INDEXES:
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
+        elif propName == Volume.JSONName.COMIC_LIST:
+            readable.setComicList(add_prop) # NOTE: Because order is important, diff is ignored
         
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Readable Prop Changed")
         
@@ -500,20 +578,27 @@ class DB_Manager(object):
         logger = logging.getLogger('DBManager:RootDBLoad')
             
         # TODO: Formalize errors, do try-catch, throw fileNotFound error?
-        loadedDB = {'load':False, 'file':False}
+        #       I want better error handling if this quits early, although with try-catch 
+        #       its rare a single error can kill the ingest
+        loadedDB = {'load':False, 'file':False, 'json':False}
+
         highestComicId = 0 # NOTE: Still track used ids and update DB
         highestVolumeId = 0
+
+        # Begin ingest
         try:
             with open(db_save_filename, mode='r', encoding='utf8') as root_db_file: # read-only
                 loadedDB['file'] = True
                 json_text = root_db_file.read()
                 json_obj = json.loads(json_text)
+                loadedDB['json'] = True
 
                 logger.info(f"Reading Root Database at {db_save_filename}")
-                # Load ComicFiles
+                
+                # ---------------- ComicFiles
                 for cf_json in json_obj[AppSettings.COMIC_FILE_INT_DB]:
                     if DB_Manager.stopThread:
-                        logger.warn("Stopping rootLoad thread early")
+                        logger.warning("Stopping rootLoad thread early")
                         return
                     try:
                         cf = ComicFile.Build(cf_json, skipDirList=True)
@@ -523,29 +608,50 @@ class DB_Manager(object):
                         logger.warning(f"Failed to load ComicFile {cf_json} exception: {str(e)}")
                 
                 logger.info(f"Pulled {len(DB_Manager.comicFileSet)} comicFiles from Root DB")
-                # Load Readables
+
+                # ---------------- Comics
                 for c_json in json_obj[AppSettings.READABLE_INT_DB]:
                     if DB_Manager.stopThread:
-                        logger.warn("Stop rootLoad thread early")
+                        logger.warning("Stop rootLoad thread early")
                         return
-                    # NOTE: Comic id is trusted for ROOT DB
-                    try:
-                        cf:ComicFile = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                    
+                    try:    # NOTE: Comic id is trusted for ROOT DB
+                        c_comic:Comic = DB_Manager.createComicWithDB(c_json)
+                        highestComicId = max(highestComicId, c_comic.getIdNum())
                         
+                        # cf:ComicFile = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
+                        # highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
                         # CF has a missing tag if file is not on disk
-                        c_comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
-                        highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
+                        # c_comic:Comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
+
                         DB_Manager.addComic(c_comic)
                         DB_Manager.updateStatusText(len(DB_Manager.comicObjList), "Read {length} Comics")
                     except Exception as e:
                         logger.warning(f"Failed to load Comic {c_json} exception: {str(e)}")
-
-                # FIXME: Implement everything else
-
+                    
                 logger.info(f"Built {len(DB_Manager.comicObjList)} readables from Root DB")
 
+                # ---------- Volume readin
+                for v_json in json_obj[AppSettings.VOLUME_INT_DB]:
+                    if DB_Manager.stopThread:
+                        logger.warning("Stop rootLoad thread early")
+                        return
+                    
+                    try:    # NOTE: Volume id is trusted for ROOT DB
+                        n_volume:Volume = DB_Manager.createVolumeWithDB(v_json)
+                        n_volume.getIdNum()
+                        highestVolumeId = max(highestVolumeId, n_volume.getIdNum())
+                        DB_Manager.addVolume(n_volume)
+                        DB_Manager.updateStatusText(len(DB_Manager.volumeObjList), "Read {length} Volumes")
+                    except Exception as e:
+                        logger.warning(f"Failed to load Volume {v_json} exception: {str(e)}")
+
+                logger.info(f"Built {len(DB_Manager.volumeObjList)} readables from Root DB")
+
+                # Clean-up DB stuff
                 loadedDB['load'] = True
                 DB_Manager.comic_seed = highestComicId+1
+
         except FileNotFoundError as fne:
             logger.warning(f"Root database. File not found {fne}")
         except Exception as e:
@@ -570,18 +676,25 @@ class DB_Manager(object):
         # TODO: Add schema
         root_obj = {AppSettings.COMIC_FILE_INT_DB:[],
                     AppSettings.READABLE_INT_DB: [],
-                    "namespace":namespace,
-                    "authority":"MAIN"}
+                    AppSettings.VOLUME_INT_DB: [],
+                    'write_date': datetime.now(),
+                    'version':  VERSION,
+                    "namespace": namespace,
+                    "authority": "MAIN"}
         
         # Write all comicFiles
-        comicFileRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
-        for comicFile in DB_Manager.comicFileSet:
-            comicFileRef.append(comicFile)
+        # comicFileRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
+        # for comicFile in DB_Manager.comicFileSet:
+        #     comicFileRef.append(comicFile)
+        root_obj[AppSettings.COMIC_FILE_INT_DB] = DB_Manager.comicFileSet
         
         # TODO: Write all readables
-        readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
-        for comic in DB_Manager.comicObjList:
-            readableRef.append(comic)
+        # readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
+        # for comic in DB_Manager.comicObjList:
+        #     readableRef.append(comic)
+        root_obj[AppSettings.READABLE_INT_DB] = DB_Manager.comicObjList
+
+        root_obj[AppSettings.VOLUME_INT_DB] = DB_Manager.volumeObjList
 
         # TODO: Write to temp file before overwriting?
         # FIXME: If an object fails to deserialize, must handle crash and retry
@@ -716,6 +829,7 @@ class DB_Manager(object):
         logger.info(f"Loaded {len(comicFileSet)} comicFiles from {dir_path}")
 
         # FIXME: If auto-import, create new comics
+        # ------------------------------------------------------------------------------
         logger = logging.getLogger("DBManager:DirReader")
         logger.debug(f"Generating Comics from {len(comicFileSet)} comicFiles")
 
@@ -725,6 +839,7 @@ class DB_Manager(object):
                 logger.warn(f"Stop ingestDir {str(dir_path)} thread early")
                 return
             try:
+                # TODO: Move this to create new comic?
                 comic_details = parseDoujinshiFileName(comicFile.filename, comicFile.filepath)
                 comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
                 DB_Manager.addComic(comic)
@@ -773,8 +888,7 @@ class DB_Manager(object):
                     torrentNoMatch.append(torrentInfo)
             except Exception as e:
                 logger.warning(f"Error reading torrent file {file.name}", e)
-                
-
+        
         # Finally output/return mismatch
         return torrentFileSet, torrentNoMatch
     
@@ -814,15 +928,21 @@ class DB_Manager(object):
         duplCFSet:Set = DB_Manager.comicFileSet.copy() # shallow copy
 
         for comic in DB_Manager.comicObjList:
+            DB_MAP.comic_Volume[comic] = [] # Setup for later
             DB_MAP.comic_CF[comic] = comic.comicFile
-            DB_MAP.CF_Comic.setdefault(comic.comicFile, []).append(comic)
-            duplCFSet.remove(comic.comicFile)
+            if not comic.comicFile:
+                DB_MAP.CF_Comic.setdefault(comic.comicFile, []).append(comic)
+                duplCFSet.remove(comic.comicFile)
 
         for comicFile in duplCFSet:
-            DB_MAP.CF_Comic[comicFile] = []
+            DB_MAP.CF_Comic[comicFile] = [] # set remaining comicfiles to empty
 
-        # comicFiles & comics are accounted for
-        # TODO: Volume stuff
+        for volume in DB_Manager.volumeObjList:
+            DB_MAP.volume_Comic[volume] = []
+            for comic in volume.comicList:
+                if comic.isComic: # Don't add virtual
+                    DB_MAP.volume_Comic[volume].append(comic)
+                    DB_MAP.comic_Volume[comic].append(volume)
 
         DB_Manager.cls_logger.debug(f'Build DB_MAP in {start_clock.readHStr()}')
         return DB_MAP

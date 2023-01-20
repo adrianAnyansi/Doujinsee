@@ -16,6 +16,7 @@ from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
+VERSION = "0.0.5"
 
 class GLOBAL_REF_OBJECT(object):
 
@@ -431,7 +432,7 @@ class LLNodeIterator(Iterable):
         else:
             raise StopIteration()
             
-def fuzz(maxSecs=2):
+def fuzz(maxSecs:int=2):
     """
     I watched the multi-threading Python video
     """
