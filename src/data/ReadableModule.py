@@ -204,11 +204,15 @@ class Readable(object):
         """
         raise NotImplementedError("Abstract ComicReadable doesn't implement")
 
-    def mapToPageComicFileIdx(self, page_idx:int) -> int:
-        """
-        Return the mapping of the page_idx to the page_idx on disk/comicFile
-        """
-        raise NotImplementedError("Abstract ComicReadable doesn't implement page mapping")
+    def mapToChapter(self, page_idx:int) -> "Comic":
+        "Return the Comic the page is being read from"
+        raise NotImplementedError("Abstract ComicReadable doesn't implement")
+
+    # def mapToPageComicFileIdx(self, page_idx:int) -> int:
+    #     """
+    #     Return the mapping of the page_idx to the page_idx on disk/comicFile
+    #     """
+    #     raise NotImplementedError("Abstract ComicReadable doesn't implement page mapping")
 
     def getAllComicFiles(self) -> Tuple[ComicFile]:
         "Return the list of comicFiles* in order"
@@ -332,7 +336,7 @@ class Comic(Readable):
         self.skipCover:bool = False
         self.coverPageTrueIdx:int = None
         if self.pageMapping:
-            self.coverPageTrueIdx = self.pageMapping[0]
+            self.coverPageTrueIdx = Comic.DEFAULT_PAGE_COVER_IDX
         # self.coverImage:QImage = None
         self.coverImageFileName:Path = None
 
@@ -382,10 +386,13 @@ class Comic(Readable):
         "Return a list of all comicFiles for this Readable"
         return (self.comicFile,) if self.comicFile else tuple()
 
-    def mapToPageComicFileIdx(self, page_idx: int) -> int:
-        "Map page_idx of overall Comic to internal ComicFile"
-        if page_idx >= len(self.pageMapping): raise IndexError("Page out of bounds")
-        return self.pageMapping[page_idx]
+    # def mapToPageComicFileIdx(self, page_idx: int) -> int:
+    #     "Map page_idx of overall Comic to internal ComicFile"
+    #     if page_idx >= len(self.pageMapping): raise IndexError("Page out of bounds")
+    #     return self.pageMapping[page_idx]
+    def mapToChapter(self, page_idx: int) -> "Comic":
+        ""
+        return self
 
     def mapToComicFileAndFileIdx(self, page_idx: int) -> Tuple[ComicFile, int]:
         """
@@ -479,7 +486,7 @@ class Comic(Readable):
         
         else: # Use default coverPageTrueIdx
             if self.coverPageTrueIdx == None:
-                self.coverPageTrueIdx = Comic.DEFAULT_PAGE_COVER_IDX
+                self.coverPageTrueIdx = self.pageMapping[0]
             coverImgFull = self.getPage(self.coverPageTrueIdx, False)
 
         coverImgFull = getQImg(coverImgFull)
@@ -649,38 +656,35 @@ class Volume(Comic):
         "Return the list of Comics for this Volume"
         return tuple([comic.comicFile for comic in self.comicList])
 
-    def mapToPageComicFileIdx(self, page_idx: int) -> int:
-        "Map page_idx of overall Volume to internal Comic"
-        # Volume has no page mapping, comicList is the pageMapping
-        if page_idx >= self.pageCount: raise IndexError("Page out of bounds.")
-        return page_idx
+    # def mapToPageComicFileIdx(self, page_idx: int) -> int:
+    #     "Map page_idx of overall Volume to internal Comic"
+    #     # Volume has no page mapping, comicList is the pageMapping
+    #     if page_idx >= self.pageCount: raise IndexError("Page out of bounds.")
+    #     return page_idx
 
-    def mapToComicFile(self, page_idx:int) -> Tuple[ComicFile, int]:
-        "Get comicFile based on page_idx & comicList"
+    def mapToComic(self, page_idx:int) -> Tuple[Comic, int]:
+        "Get Comic based on page_idx & comicList"
         if page_idx >= self.pageCount: raise IndexError("Page out of bounds.")
         page_st:int = 0
         for comic in self.comicList:
             if page_idx < comic.pageCount+page_st:
-                return comic.comicFile
+                return (comic, page_idx-page_st)
             page_st += comic.pageCount
+
+        raise IndexError(f"Failed to find page_idx {page_idx}")
+
+    def mapToChapter(self, page_idx:int) -> Comic:
+
+        return self.mapToComic(page_idx)[0]
 
     def mapToComicFileAndFileIdx(self, page_idx: int) -> Tuple[ComicFile, int]:
         """
         Return the comicFile & pageMapping idx
         """
-        if page_idx >= self.pageCount: raise IndexError("Page out of bounds.")
-        page_st:int = 0
-        cf:ComicFile = None
-        for comic in self.comicList:
-            if page_idx < comic.pageCount+page_st:
-                cf = comic.comicFile
-                break
-            page_st += comic.pageCount
-        
-        return (cf, page_idx-page_st)
+        comic, norm_page_idx = self.mapToComic(page_idx)
+        return (comic.comicFile, norm_page_idx)
 
     # NOTE: getPage & loadPage should work by default
-
     # TODO: Get range for Comics so ComicReader can skip ahead
     # TODO: Helper function to know when I pass a chapter boundary
 
@@ -762,3 +766,33 @@ class Volume(Comic):
             comic._antenna.detailChangedSgl.emit()
 
         self._antenna.detailChangedSgl.emit()
+
+    def enteredNewChapter(self, pageIdx:int, prevPageIdx:int) -> Tuple[bool, Comic]:
+        "Helper function to check if a chapter boundary was crossed"
+
+        if len(self.comicList) <= 1:
+            return (False, self.comicList[0])
+        else:
+            comic1:Comic = self.mapToChapter(prevPageIdx)
+            comic2:Comic = self.mapToChapter(pageIdx)
+
+            return (comic1 != comic2, comic2)
+
+    def chapterList(self) -> List[Tuple[Comic, int]]:
+        "Loop through Comics and get Chapter Comic + start position"
+
+        retVal:List[Tuple[Comic, int]] = []
+        pg_st:int = 0
+        for comic in self.comicList:
+            retVal.append(tuple(comic, pg_st))
+            pg_st += comic.pageCount
+        
+        return retVal
+
+    def getCurrentChapter(self, page_idx:int) -> Tuple[Comic, int]:
+        "Get the current Chapter and what index"
+        pg_st:int = 0
+        for c_idx, comic in enumerate(self.comicList):
+            if page_idx < comic.pageCount+pg_st:
+                return (comic, c_idx)
+            pg_st += comic.pageCount

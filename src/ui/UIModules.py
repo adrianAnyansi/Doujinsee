@@ -61,7 +61,7 @@ class MainSideBar(QFrame):
         # self.optionBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
 
         self.newComicBtn = QToolButton()
-        self.newComicBtn.setText('New...')
+        self.newComicBtn.setText('Add New...')
         self.newComicBtn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         
         self.newMenuPopup = QMenu()

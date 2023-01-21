@@ -35,7 +35,7 @@ from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
      TransparentScrollBar, SettingsProperty, QCustomTextEdit
 from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
     genRandomStr, getFirstTrue, is_release, GLOBAL_REF_OBJECT, PerfTimer, bytesToUnits, \
-        ternaryIfIfElse, getDataFile, getQImg
+        ternaryIfIfElse, getDataFile, getQImg, NEWLINE
 
 from util.SearchExpModule import SearchExp
 from data.ComicFileSystem import ComicFile
@@ -1296,7 +1296,11 @@ class ComicReader(QScrollArea):
             
             cf, pg_map_idx = self.readable.mapToComicFileAndFileIdx(self.currPageIdx)
             # TODO: Show the volume/chapter name??
-            self.readableTitle.setText(f"{cf.directoryList[pg_map_idx]}")
+            volumeText = '' 
+            if isinstance(self.readable, Volume): 
+                c, i = self.readable.getCurrentChapter(self.currPageIdx)
+                volumeText = [f"{NEWLINE}{i+1}/{len(self.readable.comicList)} - {c.details.title}"]
+            self.readableTitle.setText(f"{cf.directoryList[pg_map_idx]}{volumeText}")
             self.readableTitle.adjustSize()
 
             bci = lambda x: f"|{x}|" if x == self.currPageIdx else str(x)

@@ -18,7 +18,7 @@ import ext_lib.rarfile as rarfile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
 
 from PyQt6.QtGui import QImage, QPixmap, QMovie
-from PyQt6.QtCore import QBuffer, QByteArray, QIODevice
+from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 
 class ComicFile(object):
     """
@@ -38,6 +38,8 @@ class ComicFile(object):
     IMG = "IMG" # Individual image in the parent folder
 
     classLogger = logging.getLogger(__name__)
+
+    QIMAGE_WIDTH_LIMIT:int = 2000
 
     class UninitException(Exception):
         """
@@ -288,6 +290,16 @@ class ComicFile(object):
         else:
             return None
 
+    @staticmethod
+    def createQImage(img_bytes:bytes, img_file_ext:str) -> str:
+        qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
+        if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
+            ComicFile.classLogger.warning("Invalid image parsed")
+            qimg = QImage.fromData(img_bytes)
+        # TODO: Confirm this order is faster
+        if qimg and qimg.size().width() > ComicFile.QIMAGE_WIDTH_LIMIT:
+            qimg = qimg.scaledToWidth(ComicFile.QIMAGE_WIDTH_LIMIT)
+        return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
 
 class ComicZipFile(ComicFile):
     """
@@ -389,11 +401,7 @@ class ComicZipFile(ComicFile):
             return qmovie
         
         else:
-            qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
-            if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
-                self.classLogger.warning("Invalid image parsed")
-                qimg = QImage.fromData(img_bytes)
-            return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
+            return ComicFile.createQImage(img_bytes, img_file_ext)
 
     # TODO: Overload zip so the qmovie & obj refs will be deleted
 
@@ -465,12 +473,8 @@ class ComicFolderFile(ComicFile):
         if img_file_ext.lower() == File_Formats.GIF:
             qmovie:QMovie = QMovie(str(self.filepath / self.directoryList[page_idx]))
             return qmovie
-            
-        qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
-        if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
-            self.classLogger.warning("Invalid image parsed")
-            qimg = QImage.fromData(img_bytes)
-        return qimg.convertToFormat(QImage.Format.Format_RGB32)
+        else:
+            return ComicFile.createQImage(img_bytes, img_file_ext)
 
     def deleteFileOnDisk(self) -> None:
         "Unlink zip and delete file"

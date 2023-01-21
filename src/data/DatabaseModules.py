@@ -935,7 +935,7 @@ class DB_Manager(object):
         for comic in DB_Manager.comicObjList:
             DB_MAP.comic_Volume[comic] = [] # Setup for later
             DB_MAP.comic_CF[comic] = comic.comicFile
-            if not comic.comicFile:
+            if comic.comicFile:
                 DB_MAP.CF_Comic.setdefault(comic.comicFile, []).append(comic)
                 duplCFSet.remove(comic.comicFile)
 

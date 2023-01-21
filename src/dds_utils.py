@@ -16,7 +16,8 @@ from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
-VERSION = "0.0.5"
+VERSION = "0.1.0"
+NEWLINE = "\n"
 
 class GLOBAL_REF_OBJECT(object):
 
@@ -899,7 +900,8 @@ def getQImg(qImgLike, useFrameNum:int=0) -> QImage:
     if isinstance(qImgLike, QImage):
         return qImgLike
     elif isinstance(qImgLike, QMovie):
-        if qImgLike.currentFrameNumber() not in [-1, useFrameNum]:
+        print(f"currframenumber is {qImgLike.currentFrameNumber()}")
+        if qImgLike.currentFrameNumber() != useFrameNum:
             qImgLike.jumpToFrame(useFrameNum)
         qimg:QImage = qImgLike.currentImage()
         return qimg

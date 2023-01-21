@@ -1,42 +1,57 @@
 # Active thoughts
 
+  I've moved up to 0.1.0
+  
+  I've been working on this hard for around 2-3 weeks no stop, more if you count the December holiday peckings. 2 months ago I barely hard GIF support. Now I have nearly perfect Database control and Volume.
+  
+  I'm also realising that I was rushing towards a "completed" product where all that would remain is QOL stuff like better icons, saving tabs and etc. I was slightly burning out so I'm going to take a break, and use the product to rack up bugs and thoughts.
+  <sub>It works pretty great so far</sub>
+
   **Library Management MVP**
-  Volume is done-ish, Im gonna be testing (and making a backup) so I know its stable before moving forward. Fixed a lot of impl details so I'd like to clean things up. When that's stable, I'll move to Page Editor & Index Editor or etc.
+  There are 1 things I want for 1.0.0 where I'd really start working on my database and then everything else is QOL.
 
-## BIG BUG
-The sizeHint for DetailPane is inconsistent 
-  It was a silly spot to resize, need to review how that layout should work & react
+  Database control
+    Once Volume is done and I have CRUD tested, the DB is in its "final state" where there will be no major system changes, just fixing cover images, chapters and page mapping.
+  
+  I want to have index Editor here, but I'm realizing its too big & it doesn't by itself solve the issue.
+    My idea is auto-imported comics are given the tag- [untagged], which I remove when the Readable is updated. But not only do I need Scripting for that, I'm realizing I need a style guide rather than this tag. And since library is already sorted by import date, I can simply go in order.
 
-Test Comic.comicFile == None 
-  Make sure you cannot open Comics that have CF = None
+    Index Editor itself is simple. The other stuff is not, and scripting might be required for style guide enforcement**.
 
-When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
+    So I'm going to write up my style guide, do stuff in order and then I'll report back in some days about my thoughts.
 
-When the deleteSgl is handled and closeTabSgl is thrown, it targets the tab currently open and not the tab in the background
 
-Sometimes on slow page loading, the page load fails and is not picked up by the callback?? (hard to define)
+# BIG BUG LIST
+- The sizeHint for DetailPane is inconsistent 
+  - It was a silly spot to resize, need to review how that layout should work & react
 
-## Active
+- Test Comic.comicFile == None 
+  - Make sure you cannot open Comics that have CF = None
 
-In order to test Volume, I need: 
-  GOTO: Just start loading the images as if I swapped to that page manually
-  Volume.transfer: need a function that tells me if I swapped to a new Chapter.
+- When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
 
-  Allow ComicFile Editing and clearing. Gonna look into the in-place editing of certain widgets.
-  Need to write the tab that lets you edit Virtual Comics, but that wants pageEditor sooo
-  Gonna think bout it
+- When the deleteSgl is handled and closeTabSgl is thrown, it targets the tab currently open and not the tab in the background
 
-  DB Viewer needs a sort, its painful to look for things
-  CLEARLY show if a Comic has a missing /None comicFile
-  Maybe write tests for the simple Volume/Comic/ComicFile generation
+- Sometimes on slow page loading, the page load fails and is not picked up by the callback?? (hard to define)
+- On blur, the cursor does not disappear (Qt cursor not mine)
+- Bug when you resize ComicReader and switch pages, the curr page is not resized
+- Disable the undo/redo cache when saves occur- also review that about read-only in general
 
-  For sanity, might set upper resize limit of 2000x2000 to the DB, people will literally scan to the depths of the earth and make huge goddamn uncompressed files
+# Work for today-ish
+
+- Page Editor prob
+  - Need to write the tab that lets you edit Virtual Comics, but that wants pageEditor sooo
+  - Allow ComicFile Editing and clearing. Gonna look into the in-place editing of certain widgets.
+    - Also From ComicFile links into this
+
+- DB Viewer needs a search, its painful to look for things
+- CLEARLY show if a Comic has a missing /None comicFile
+- Maybe write tests for the simple Volume/Comic/ComicFile generation
+
+- Volume
+  - Chapter funcs: Need UI for new chapter but dont want to do animation yet
 
 ## TODO:
-- ComicReader
-  - Review page resizing
-  - Review all
-  - Add Volume to debug
 - Page Editor & Volume expansion
   - Reset Mapping
   - Update Cover Image
@@ -48,7 +63,6 @@ In order to test Volume, I need:
 - Index Editor/Viewer
   - Edit colours
   - ComicPanel Display + Tooltip
-
 
 
 ## Optional
@@ -71,12 +85,23 @@ In order to test Volume, I need:
   - Release Date
   - Download Date
 - Create virtual comic + comicReader if a file is dragged onto the program (or open from DB)
-
-
+- Automatically track monitored folder
+- When a library/shelf is being filtered, it should display an icon so I know the entire library isnt being shown. Similar effect with sorting
+- Copy/Paste functionality for the indexes*
 - Make the StackedWidgets only keep the Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
+    - Make the whole ComicReader capable of handling QPixmaps for testing
+  - is it faster to scale pixmap or qimage? I feel I've tested this before. Or use a QPainter transform? (which could be GPU)
+- Need feedback on already used tags, maybe changing the colour used in the optionlist
+- stuff is coloured even if its not been used/saved (should I also show removed tags before save?)
+- On switching pages, make page blink if there's more image below the screen
+- Formalize searchExp coloring (Also add support for lists/arrays)
+  - Under searchBar, make a disambigation so I know what symbols are what and what the value is evaluating as, or if the prop is available
+- searchExp != [] does not work correctly while = does
+- custom mouse cursor maybe?
+- Add a "Open On Disk" to right-click/Detail Pane
 
 
-### Some Comic/Volume creation stuff
+## Nested folders
   
   Both folders & archive are folder formats. Obviously these can be nested and that causes issues cause 
   1) This makes the directoryList hard to retrieve
@@ -84,28 +109,25 @@ In order to test Volume, I need:
 
   Nested formats should be considered ComicFiles because all top-level folders should be considered a ComicFile. Because of the Volume paradigm, a single Comic or Volume can be built from any ComicFile if you should put multiple chapters in a single folder or even different Comics in a single folder.
 
-  1) Explaining how to pull from Nested formats
-    * In any case where the nested value is singular, i.e Folder -> 1 archive 
-      Simply return the nested object as comicFile but use parent filepath*
-
-    folder -> folder:   Already have a function that pulls all files from this
-    archive -> folder:  Natively all files within the folder are considered top level
-    
-    folder -> archive:  Issue here is a comicfile designed for folders wants data from an archive which requires special functionality.
-    archive -> archive: Need to unarchive each one and use the total combination
-
-  2) Volume guessing
+  [x] Folder -> Folder
+  [ ] Folder -> Zip
+  [x] Zip -> Folder
+  [ ] Zip -> Zip
 
   For folder -> zip, I only have one case where there's a folder -> zip
+    And Im gonna replace that file
+  No Zip -> Zip examples
   
-  I'm done some tests to show that zips can be within zips (this seems unlikely however)
+  So no plans on working on this right now
 
 
 ## Torrent checker
 
-  I think I'd prob have a separate script for torrent <-> file comparison since its easier to do, and show it like a Git diff. I could add that to a tab but its just something I'd dont care to do since I need to identify both directories and I'm lazy.
-  Could write a script that does the work and then displays it in terminal so I can clean up without needing to write a whole UI and stuff.
-  TBF, I could just do a list Widget for both sides. I really don't care though, its a huge edge case.
+  I'm going to add Torrent as dropdown widget in Database Viewer.
+  Header will have a button that runs the torrent read in the background.
+  If torrent dir exists and torrentMatchDir exists, then create a Git Diff using listWidget.
+  Need deletion for torrents (which shouldnt be hard)
+  Display number of CFs & Torrents as headers
 
 # Volume is done
 
@@ -126,20 +148,54 @@ In order to test Volume, I need:
   1) rubberband support
   2) Ability to resize widgets (for comicList proper size*)
   3) A good reorder icon/drag feedback
+  4) Deletion
 
   To explain how it'd work
   Volume:
-    L->R layout, Widget width is based on pageCount
-    Right-click to delete comic
+    L->R layout, Widget height* (width) is based on pageCount
+    Right-click/Delete to delete comic
+    Double click switches tab
+    DragnDrop order
   Comic:
     Reset pageMapping
     L->R layout, consistent size
     Colour gradient in order, unless page is hidden/disabled
     Right-click to label, disable, set cover image
+    star above cover image (if set)
+
+  virtual comic conversion flag also needs to be set, separate from the logic of deleting a comic (just convert the comic before deletion)
 
   I'm thinking a horizontal scrolling box with selectable widgets in a hlayout, then there's a toolbar saying N selected
 
-## Main Menu
+  Drag & Drop API to move them using a big indicator
+
+## Virtual Volume Comic - Creation
+    From here, can pick a ComicFile which then goes into the Page Editor
+    Can make a selection, and then set that as a virtual comic
+      A list is shown below, same delete strat
+      No overlaps permitted
+      Different colours for each
+    
+    Exit closes the widget
+    Save creates a new Volume using those virtual Comics and opens the DetailPane for that
+  
+  This is a bottom-up editor instead of a top-down, I can skip this as long as I dont care about chapters in certain comics
+
+## Auto-Volume Creator
+  See the nested notes but basically
+  Looking at the directory can infer a Volume so I writing thoughts here.
+  
+  1. If nested folders/archives exist, 
+    Make into virtual comics with folder name = parsed title
+  2. If pages > 5 have different prefixes,
+    Prefix = virtual comic name
+  
+  Don't do automatically, instead make a dialog for the user.
+  Also user can choose which Comics should be virtual or not
+
+  Since this requires a lot of inferrence, I'm very much not doing it right now.
+
+# Main Menu
 
   Icon-Text looks ugly, needs a UI pass.
   Currently the formula is everything is a tab, not a sidebar like most things.
@@ -187,7 +243,7 @@ Current impl
     Go through each comic and remove the volumeLink 
 
 
-### Index Editor
+# Index Editor
   This seems pretty important too for management. Seeing indexes & changing colours is really helpful too. I also want descriptions quickly so I can keep track of how I tag things- and how many things are tagged.
 
   This needs listView AND a collapsable editor.
@@ -197,28 +253,6 @@ Current impl
     color |   
     aliases:  (checkbox to replace or add all)
     desc textbox:
-
-
-
-
-# abroad thoughts
-
-- Maybe preload the thumbnail folder to get images into memory faster?
-- is it faster to scale pixmap or qimage? I feel I've tested this before. Or use a QPainter transform? (which could be GPU)
-- Need feedback on already used tags, maybe changing the colour used in the optionlist
-- stuff is coloured even if its not been used/saved (should I also show removed tags before save?)
-
-- On switching pages, make page blink if there's more image below the screen
-- Formalize searchExp coloring (Also add support for lists/arrays)
-  - Under searchBar, make a disambigation so I know what symbols are what and what the value is evaluating as, or if the prop is available
-- searchExp != [] does not work correctly while = does
-- Find a way to stop drawing other text cursor
-- custom mouse cursor maybe?
-- Seems like there's a race condition on loading images(GIFs in particular).
-  - Thought is if the same page is targetted twice, the 1st load (now invalidated) can return 2nd and overwrite
-- Add a "Open On Disk" to right-click/Detail Pane
-- Review the Delete/Hide functionality
-- Torrent flagging and thoughts
 
 
 # Searching Notes
@@ -237,13 +271,15 @@ SearchExp is mostly done, need to add more tests
   - Gotta fix/work with SuggestionWidget for testing the names and such
 
 
-## Optional
 
-- Momentum scroll
-  - Makes it look nice
+# Scripting
+Will put way more notes here
 
-- Scripting
-  I need to sketch this UI. Also the how to handle stuff that's not on the main thread?
+- Need to at least
+  - Pick out comics with no tags, or add an imported tag
+  - Sort by folder  
+
+I need to sketch this UI. Also the how to handle stuff that's not on the main thread?
   - For DB organization, I want to run check programs. 
   - Need a sort of Interface that reports the status of threads
     - This will enhance feedback of the script. Will also help understanding startup
@@ -252,56 +288,6 @@ SearchExp is mostly done, need to add more tests
       - Number of steps with names & percentage.
       - A signal that updates the UI with the progress of a thread/step
       - completetion signal
-- Save open tabs on exit
-
-## Working bugs
-
-- cursor issue
-  - fixed the cursor timer, based on time rather than paint events
-    completely disabled the original cursor (thank god) so dont gotta deal with that now
-
-### Notes that I should put somewhere else
-- When a library/shelf is being filtered, it should display an icon so I know the entire library isnt being shown. Similar effect with sorting
-
-
-# Options
-
-  Will think more about what's supposed to be in here, I'm tired tho
-
-## Library
-Shelving will be nice, but searchExp needs to be expanded quite a bit.
-I need to develop and sketch out the left side bar to fit all this stuff.
-
-Grouping isn't something I use a lot, but it's helpful.
-
-Would like to group panels by artist/tag but not MVP worthy.
-- Implement middle-click scroll?
-
-## Other/Widgets
-- Copy/Paste functionality for the indexes*
-
-## Readable / ComicReader
-Wanna support stories, HTML/TXT. Probably excluding doc.
-
-## Details
-- Need page re-ordering
-- Implement drag button
-    Find good place to put the thing (or flick to different corners*)
-    Or make draggable over everything else
-- Add page editor
-
-# Scripting
-- Need to at least
-  - Pick out comics with no tags, or add an imported tag
-  - Sort by folder  
-
-# Database
-If the DB isnt stable, then it will be difficult to transfer labels after I've done it, although its much faster than ComicRack. So a focus is to have it mostly complete or have it able to recover old versions, which isnt too hard.
-
-- Directory database seems like it should just be a copy of root database with restrictions to the comics written.
-
-## Indexing
-- tags need different/unique colours
 
 # FuzzyMatch implementation Notes
 
@@ -416,17 +402,13 @@ small letter counts have higher scores than better matches in long matches cause
 
 
 
-# Bug list:
-- On blur, the cursor does not disappear (Qt cursor not mine)
-- Bug when you resize ComicReader and switch pages, the curr page is not resized
-- Disable the undo/redo cache when saves occur- also review that about read-only in general
 
 
 
 # The Big List
 This is where all the features go to. None get removed so I can see progress
 
-### Startup
+## Startup
 - [x] Threaded startup
   - [x] basic threading
   - [x] Optimize startup thread (GUI freezes when multiple updates go in a row)
@@ -437,74 +419,90 @@ This is where all the features go to. None get removed so I can see progress
 - [x] Settings are read/written from a config file
 - [ ] Settings to remember last opened tabs
 
+
+## UI
+-----
 ### Overall/Main Window
 - [-] Styling for the whole app
 - [ ] Remove or style window header
       - This seems hard, the benefits aren't much to just not have the white header
-- [x] Add status bar
+- [ ] Move status bar to new class
   - [x] Update the status by adding to the text unless a clear comes in.
-  - [ ] Generic slot for updating statusBar from anywhere
-  - [ ] 
+  - [-] Generic slot for updating statusBar from anywhere
+  - [ ] Formalize the fields into the global_ref_obj
+- [ ] Move tabPanel into global_ref
+- [ ] Formalize global pageLoad code
 
-### Left Sidebar (Activity)
-- [x] Home icon should switch to Home tab
-- [ ] Better icons & labels on left sidebar
+#### Left Sidebar (Activity)
+- [x] Library icon should switch to Library tab
+- [x] Move to own class
+- [-] Better icons & labels on left sidebar
 - [ ] Shelves (List) Lists
-  - [ ] Add collapsable list widget
-  - [ ] Add + widget to add shelf
+  - [x] Create collapsable list widget
+  - [ ] Add line spacer for smart shelves
+- [ ] Add New dropdown
+  - [/] Add Volume
+  - [ ] Add from ComicFile
+  - [ ] Add Shelf
 - [ ] Style total comics/open comics from library better
 
-### CenterTabs (Mostly TabBar & MainLayout stuff)
+#### CenterTabWidget (Stuff around the Tab, not tab itself)
   <sub>Prob swap to custom tab + stack widget so I can scroll the tabs without moving stuff</sub>
 
 - [x] Display comicReader
-- [ ] Override all the key inputs (Ctrl+tab/Ctrl+Shift+Tab can stay)
+- [ ] Use 1,2 to cycle tabs
 - [ ] Tabbar tweaks
   - [ ] Put button on right to show all opened comics in a dropdown
-  - [ ] Hovering over the tab should show the picture (Opera stuff)
+  - [x] Hovering over the tab should show the picture (Opera stuff)
   - [ ] Right-click on TabBar for context menu
+  - [ ] Tab icons
+  - [ ] Close icon shows when tab selected
 - [x] Home tab should not be closeable?
-  - It can be hidden but not closed. Might not want to load all coverImages on startup
-- [ ] Drag & Drop tab order
+  - It can be hidden but not closed.
+- [-] Drag & Drop tab order
+- [ ] Move mainTabBar into global_ref
+- [ ] Consider if centerTab logic can be its own class
+- [x] Tooltip
+  - [ ] Recreate tooltip when switching pages
+
+#### TabPanel
+  - [x] Move to own class
+  - [ ] Library/Shelf panel
+    - [x] Add sort options
+      - [x] Title
+      - [ ] Artist
+      - [ ] Date
+    - [x] Total comics num
+    - [x] Random button
+    - [x] Shuffle
 
 ### Library
 - [x] Move to its own class
 - [x] Search bar (pin this either at left toolbar or below tab bar)
-- [x] Layout
+- [x] Layout/view
   - [x] Grid Layout
   - [x] Create Flow Layout (height determined automatically, width is per image based)  
       <sub>Layout dynamically based on image width, height is fixed based on icons</sub>
-  - [x] Widget should fit height but scale dynamically with width
-  - [ ] Flow Layout should space contents depending on panels
-  - [ ] Animated locations for filter/sorting
-- [x] Middle click opens without switching
-- [x] Right-click should open Details sidebar/other
+    - [x] Flow Layout should space contents depending on panels
+    - [x] Widget should fit height but scale dynamically with width
+    - [ ] Animated locations for filter/sorting
+  - [ ] List View
+- [ ] Drag and Drop into shelving
 - [ ] Keyboard selection for comics (key/mouse input)
+- [ ] Shelving support
+  - [x] Add filter to class
+- [x] Dynamically load comics as they're created
+  - [x] Comic queue
+  - [ ] Disable queue for quicker UI load
+- [x] Change UI buttons
+  - [x] Sort
+  - [ ] View
+- [x] Detail Pane
+- [ ] Deletion
+- [ ] Toggle options for Volume/Virtual
+- [ ] PgUp/PgDown to scroll to end
 
-### Options
-- [ ] TODO: Provide options here
-
-### DetailsPane
-- [x] Add comic book details in form
-    - [x] Editable fields
-    - [ ] Drag button 
-- [ ] Add page editor/viewer
-  - [ ] Drag and drop for page title
-- [ ] Add volume links
-
-### Database & data stuff
-- [x] RAR file support
-  - [x] unar works but rarfile cant read stuff (using UnRar + modified rarfile.py)
-- [ ] Movie support for gifs
-- [ ] Document support
-- [x] formalize loadPage, loadPageNum & getPage differences
-- [x] Write ComicData object (for data outside file)
-- [x] Search
-  - [x] Create objects for tracking parsing
-  - [x] Create simple parser  
-- [ ] Keep reference of comicFile locations
-
-### Scripts
+### Scripting
 - [ ] Make script icon and tab (class)
 - [ ] Make script to generate comics based on unlinked comicFiles
 - [ ] Make thumbnails based on current comics
@@ -515,21 +513,29 @@ This is where all the features go to. None get removed so I can see progress
 - [x] Generate sizes
   - [x] Med Icon size
   - [ ] Small Icon
-  - [ ] List view
 - [x] Show scaled image
 - [x] Scale horizontal images to width
 - [x] Show comic details
   - [ ] Show tags / tag colours
+    - [ ] Tag tooltip
   - [ ] Show rating
   - [x] Add title
   - [x] Artist
+- [x] Double-click opens Readable
+- [x] Middle click opens without switching
+- [x] Right-click should open Details sidebar/other
+- [ ] Right-click show menu
+  - [ ] Detail option
+  - [ ] Delete Readable
+- [x] Generate thumbnail when loaded
 
 ### ComicReader
 - [ ] Support
   - [x] Images
-  - [ ] GIFS
+  - [x] GIFS
   - [ ] Documents
   - [ ] Movies?
+- [ ] Show GIF progress
 - [x] Show pages in order
 - [x] Debug (show loaded pages)
   - [x] Title
@@ -540,17 +546,132 @@ This is where all the features go to. None get removed so I can see progress
   - [ ] (note details sidebar should still be available?)
 - [ ] Indicate read direction
 - [x] Use minimized scrollbar
-- [ ] If resized vertically, scrollbar does not adapt to internal container
+- [x] If resized vertically, scrollbar does not adapt to internal container
       - I forgot why I wrote this. Resizing doesn't affect the current sizing
 - [x] Unload all pages when tab is closed
-- [ ] Review all the resize/image coding
-- [ ] Can I center horizontal images?
+- [x] Review all the resize/image coding
+- [x] Can I center horizontal images?
 - [ ] Throw a page/count on the status/left sidebar 
+- [ ] On first move, add to readHistory and truncate
+
+### DetailsPane
+- [x] Add comic book details in form
+    - [x] Editable fields
+    - [ ] Drag button 
+- [ ] Add page editor/viewer
+  - [ ] Drag and drop for page title
+- [ ] Add volume links
+- [x] Volume comicList Editor
+  - [ ] Extra panels for comicList
+- [x] Swap between textfields with shortcut (PgUp/PgDown)
+
+### DatabaseView
+- [x] ComicFile
+  - [x] Deletion support
+- [x] Comic List
+  - [x] Deletion support
+- [ ] Volume List
+  - [ ] Deletion support
+- [ ] Torrent diff
+  - [ ] Torrent Deletion support
+  - [ ] Button to calculate value
+- [ ] All item sort (with searchWidget?)
+
+### Widgets
+- [x] SettingsProperty
+- [x] CustomTextEdit
+- [x] SearchWidget
+- [x] Transparent Scrollbar
+  - [x] Custom styling
+
+## Database & data stuff
+----
+- [x] Root database
+  - [x] Read
+  - [x] Write
+- [x] Ingest comicFiles from directory
+
+- [x] ComicFile CD
+- [x] Comic CRUD
+  - [x] Add to index
+  - [x] CF retrieval creation
+  - [x] Update property
+- [x] Volume CRUD
+  - [ ] Virtual comic convert
+  - [x] Comic retrieval creation
+  - [x] Update property
+
+- [x] Auto-save
+  - [x] auto-save signal
+  - [x] queue
+
+- [ ] Add readable to shelf
+- [x] Search
+  - [x] Create objects for tracking parsing
+  - [x] Create simple parser
+
+- [x] Build connected graph of DB_objs
+
+### ComicFile
+- [x] Archive support
+  - [x] 7z
+  - [x] zip
+  - [x] rar
+    - [x] using unrar.exe and rarfile
+- [x] Folder support
+- [ ] Nested support
+  - [x] Folder -> Folder
+  - [ ] Archive -> Archive
+  - [x] Archive -> Folder
+  - [ ] Folder -> Archive
+- [ ] Document support
+- [x] Movie support for gifs
+- [x] formalize loadPage, loadPageNum & getPage differences
+- [x] Write ComicData object (for data outside file)
+- [x] toJSON serial + deserialize
+  
+
+### Readable
+- [x] Readable
+  - [x] Readable generics
+  - [x] Readable ID_Type enum
+  - [x] change Signals
+  - [x] JSON serialization
+  - [x] SearchExp matcher
+  - [x] mapPage/mapComicFile
+  - [x] loadPage/getPage
+- [x] Details
+  - [x] IndexSets & etc
+- [x] Comic
+  - [x] pageMapping
+  - [x] orphaned prop
+  - [x] generate/save cover thumbnail
+  - [x] JSON serialization
+- [x] Volume
+  - [x] comicList set/get
+  - [x] comicReader helper funcs
+  - [x] JSON serialization
 
 
-###  Logging
+
+## Options & AppSettings
+- [ ] Change monitored folders
+- [ ] Torrent options
+- [ ] Change prefetch amount
+- [ ] Change Bool
+  - [ ] Auto save
+  - [ ] auto import
+  - [ ] write db
+  - [ ] read db
+  - [ ] tab preview
+
+##  Logging
 - [x] Output to console and to file
   - [x] File is debug, console is warning+
 - [x] Timestamp everything
-- [ ] Log rotation
+- [x] Log rotation
 - [x] Capture libpng & other C-library warnings
+- [ ] Add log UI
+
+## Icon
+  - [ ] Redraw all icons

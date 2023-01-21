@@ -84,7 +84,7 @@ class AppSettings(object):
     DB_FOLDER:str = ".dd_db"
     LIBRARY_DB:str = "library.json"
     
-    COMIC_FILE_INT_DB:str = "comicFile"
+    COMIC_FILE_INT_DB:str = "comicFile" # TODO: Make these constant
     READABLE_INT_DB:str = "readable"
     VOLUME_INT_DB:str = "volume"
 
