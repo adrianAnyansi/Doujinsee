@@ -193,7 +193,7 @@
   Don't do automatically, instead make a dialog for the user.
   Also user can choose which Comics should be virtual or not
 
-  Since this requires a lot of inferrence, I'm very much not doing it right now.
+  Since this requires a lot of inferrence based on directoryList, I'm very much not doing it right now.
 
 # Main Menu
 
@@ -418,6 +418,7 @@ This is where all the features go to. None get removed so I can see progress
 - [x] Read from file database* for fast load
 - [x] Settings are read/written from a config file
 - [ ] Settings to remember last opened tabs
+- [ ] Put default location in AppData?
 
 
 ## UI
