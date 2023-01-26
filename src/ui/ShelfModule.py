@@ -187,6 +187,7 @@ class ComicPanel (QFrame):
         paintbrush:QPainter = QPainter(qpixmap)
         
         if self.readable.orphaned:
+
             paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.DarkBlue)
 
         elif self.readable.isVolume:
@@ -234,13 +235,19 @@ class ComicPanel (QFrame):
 
     def mouseDoubleClickEvent(self, event:QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
-            self.classLogger.debug(f"Double-click = Read {self.readable}")
-            self.openAndReadComicSignal.emit(self.readable) # TODO: Fix this btw
+            if self.readable.orphaned:
+                GLOBAL_REF_OBJECT.status1.setText(f"Can't open orphaned {self.readable.id}")
+            else:
+                self.classLogger.debug(f"Double-click = Read {self.readable}")
+                self.openAndReadComicSignal.emit(self.readable) # TODO: Fix this btw
 
     def mousePressEvent(self, event:QMouseEvent):
         if event.button() == Qt.MouseButton.MiddleButton:
-            self.classLogger.debug(f"Middle-click = Open {self.readable}")
-            self.openComicSignal.emit(self.readable)
+            if self.readable.orphaned:
+                GLOBAL_REF_OBJECT.status1.setText(f"Can't open orphaned {self.readable.id}")
+            else:
+                self.classLogger.debug(f"Middle-click = Open {self.readable}")
+                self.openComicSignal.emit(self.readable)
         elif event.button() == Qt.MouseButton.RightButton:
             self.classLogger.debug(f"Right-click = Edit/Details {self.readable}")
             self.editComicDetailsSignal.emit(self.readable)

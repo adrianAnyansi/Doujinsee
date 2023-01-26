@@ -36,6 +36,8 @@
 - On blur, the cursor does not disappear (Qt cursor not mine)
 - Bug when you resize ComicReader and switch pages, the curr page is not resized
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
+- TODO: Bug where the detailPane in ComicReader cannot be opened with the Ctrl+D shortcut. Not sure what causes this
+- When shrunk, the detailPane does not expand when a large amount of tags are written.
 
 # Work for today-ish
 
