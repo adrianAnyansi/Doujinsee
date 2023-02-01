@@ -98,6 +98,7 @@ class ComicPanel (QFrame):
         # set up imageLabel later, for now set to default vertical size
         # self.imageLabel.setFixedSize(ComicPanel.COVER_PAGE_V_WIDTH, ComicPanel.COVER_PAGE_H_HEIGHT)
         self.imageLabel.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter) # NOTE: Maybe center based on vertical/horiz
+        # TODO: Better loading/unloaded images here
         self.imageLabel.setStyleSheet("QLabel { background-color: lightgray }")
 
         # Set title to max width
@@ -699,7 +700,7 @@ class ReadableLibrary(QScrollArea):
         Return True if the Readable matches this search_txt
         """
 
-        searchableStringList = [readable.details.title.lower()]
+        searchableStringList = [readable.details.title.lower(), readable.details.jpnTitle.lower()]
         allIndexStrs = [n.lower() for n in readable.details.artists.strList + readable.details.tags.strList +readable.details.groups.strList]
         allSearchableStrs = searchableStringList + allIndexStrs
 
@@ -1008,7 +1009,8 @@ class DetailsPane(QScrollArea):
         # self.resize(resizeEvent.size().width(), 600)
         # self.containerWidget.resize(resizeEvent.size().width(), DetailsPane.MAX_HEIGHT)
         # rs_size = resizeEvent.size()
-        self.containerWidget.resize(resizeEvent.size().width(), self.containerWidget.sizeHint().height())
+        # self.containerWidget.resize(resizeEvent.size().width(), self.containerWidget.sizeHint().height())
+        self.containerWidget.resize(resizeEvent.size().width(), max(resizeEvent.size().height(), self.containerWidget.sizeHint().height()))
 
     def handleValueDiffSgl(self, setWidget, bool_value):
         "Keep a running tab of changed values"
@@ -1094,24 +1096,9 @@ class ComicReader(QScrollArea):
         self.logger:logging.Logger = logging.getLogger("ComicReader")
         self.logger.debug(f"ComicReader displaying {readable.details.title}")
 
-        self.setStyleSheet("""
-            QMenu {
-                background-color:purple; 
-                color: white;
-                font-weight: bold;
-                }
-            QMenu::item[objectName^="closeMenu"]:selected {
-                background-color: red; 
-                color: darkblue;
-                }
-            QMenu::item#closeMenu:selected {
-                background-color: red; 
-                color: darkblue;
-                }
-            QMenu::item:selected {
-                background-color: pink; 
-                color: darkblue;
-                }
+        self.setStyleSheet(f"""
+            {AppPalette.qmenu_stylesheet}
+            
             """)
 
         # TODO: Separate UI and logic if possible
@@ -1256,11 +1243,20 @@ class ComicReader(QScrollArea):
 
         self.detailAction = QAction("Open Detail", self)
         # self.detailAction.setShortcut(QKeySequence("Ctrl+D")) # Cannot set 2 things to same shortcut
-        self.detailShortcut = QShortcut(QKeySequence("Ctrl+D"), self, self.toggleDetailPane)
+        # self.detailShortcut = QShortcut(QKeySequence("Ctrl+D"), self, callingX)
+        # NOTE: There is a bug where (I believe)
+        # deleting a tab with Ctrl+W causes the Ctrl+D QShortcut to break. I don't see a bug
+        # filed or any trailing pointers or something. Seems like using a QAction fixes this issue#
+        # The QAction is also separate so the context menu can use it. (I assume it takes control from the parent?)
+        
+        self.detail2Action = QAction('Toggle Detail*', self)
+        self.detail2Action.setShortcut(QKeySequence("Ctrl+D"))
         self.detailAction.triggered.connect(self.toggleDetailPane)
+        self.detail2Action.triggered.connect(self.toggleDetailPane)
 
         self.addActions([self.nextPageAction, self.prevPageAction, 
-            self.toggleDebugAction, self.detailAction, self.goToStart])
+            self.toggleDebugAction, self.detailAction, self.detail2Action,
+            self.goToStart])
 
 
     def buildDebugMenu(self):
@@ -1369,6 +1365,7 @@ class ComicReader(QScrollArea):
         ctxMenu:QMenu = QMenu(self)
         ctxMenu.addAction(self.detailAction)
         closeAction = QAction("Close", self)
+        # TODO: Figure out some way to style close Menu
         closeAction.setObjectName("closeMenu")
         closeAction.triggered.connect(lambda: self.closeReaderSgl.emit())
         ctxMenu.addAction(closeAction)
@@ -1395,6 +1392,7 @@ class ComicReader(QScrollArea):
         else:
             self.detailPaneFocusEl = self.detailPane.focusWidget()
             self.detailPane.hide()
+
 
     # ----------- Page resizing & changing ------------------
 
@@ -1765,6 +1763,7 @@ class ComicReader(QScrollArea):
         # TODO: Make sure this is fast and redone per page change event
         self.tabBarTab:QTabBar = tabBarTab
         self.tabIndex = index
+        # TODO: Throw into a thread
         self.refreshTabToolTip()
 
     def refreshTabToolTip(self):

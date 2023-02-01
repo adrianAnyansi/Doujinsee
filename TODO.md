@@ -24,6 +24,7 @@
 # BIG BUG LIST
 - The sizeHint for DetailPane is inconsistent 
   - It was a silly spot to resize, need to review how that layout should work & react
+  - If I fix the sizeHint to respect the expanding text box, it will probably work fine
 
 - Test Comic.comicFile == None 
   - Make sure you cannot open Comics that have CF = None

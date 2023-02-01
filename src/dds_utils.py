@@ -16,9 +16,10 @@ from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 NEWLINE = "\n"
 
+# TODO: Move this to UIWidget
 class GLOBAL_REF_OBJECT(object):
 
     ISW_WIDGET = None # TODO: Circular dependancy, might move this or ISW somewhere else
@@ -905,3 +906,9 @@ def getQImg(qImgLike, useFrameNum:int=0) -> QImage:
             qImgLike.jumpToFrame(useFrameNum)
         qimg:QImage = qImgLike.currentImage()
         return qimg
+
+def minmax(min_value:int, value:int, max_value:int):
+    """
+    Return value within min/max
+    """
+    return min(max(value, min_value), max_value)

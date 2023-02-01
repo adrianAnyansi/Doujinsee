@@ -113,10 +113,7 @@ class DatabaseView(QFrame):
                 color: {AppPalette.widgetFont_color};
                 alternate-background-color: {AppPalette.widgetBG_alt_color};
             }}
-            QMenu {{
-                background-color: {AppPalette.contextMenu_bg_color}
-                color: {AppPalette.widgetFont_color}
-            }}
+            {AppPalette.qmenu_stylesheet}
         """)
         
         # ComicFile Header+table
@@ -426,7 +423,7 @@ class DeleteDialog(QFrame):
         # Volume section TODO: the thing
         self.volumeWgt:QTreeWidgetItem = QTreeWidgetItem(self.treeWgt, ["Volume [X]"])
         for volume in self.connMap.volumes:
-            twi = QTreeWidgetItem(self.comicTWgt, [f"{volume.details.title}"])
+            twi = QTreeWidgetItem(self.volumeWgt, [f"{volume.details.title}"])
             twi.setData(0, Qt.ItemDataRole.UserRole, volume)
             twi.setFlags(Qt.ItemFlag.ItemIsUserCheckable)
             twi.setCheckState(0, CHECK_STATE[boolDipole(volume == deleteDB_obj)])

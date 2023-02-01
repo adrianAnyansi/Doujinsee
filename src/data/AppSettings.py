@@ -8,16 +8,33 @@ class AppPalette(object):
 
     defaultFont_color = "snow"
 
+    widgetBG_dark_color = '#441654'
     widgetBG_color = 'purple'
     widgetFont_color = 'lightgray'
     widgetBG_alt_color = '#7f3ab0'
     widgetPopup_color = "#ce1cff"
 
+    qmenu_hover_color = "#9130b3"
+
     contextMenu_bg_color = "#4b2691"
     light_bg_color = "#81339c"
 
-    virtualComic_BG = "#480261"
+    virtualComic_BG = "#9a56b3"
     comic_BG = "#613a99" # Used for DetailsPane
+    
+    tabPanel_BG = "#5e1e47"
+
+    qmenu_stylesheet = f"""
+        QMenu {{
+                background-color:purple; 
+                color: snow;
+                font-weight: bold;
+        }}
+        QMenu::item:selected {{
+                background-color: {qmenu_hover_color}; 
+                color: white;
+                }}
+    """
 
     @staticmethod
     def toRGBInt(text:str):

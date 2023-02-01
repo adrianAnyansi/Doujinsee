@@ -3,7 +3,7 @@
 from typing import Any, List, Tuple, Set, Dict, Iterable
 from PyQt6.QtGui import QColor
 import logging
-
+from dds_utils import minmax
 
 class IndexTerm(object):
     """
@@ -62,24 +62,45 @@ class IndexTerm(object):
 
 class IndexTagColor(object):
 
-    PUNC_WHITESPACE = ' '
+    # PUNC_WHITESPACE = ' '
+    
+    class ColorRange(object):
+        def __init__(self, baseColor:QColor, band:int=30, range:int=120) -> None:
+            self.baseColor:QColor = QColor(baseColor)
+            self.band:int = band
+            self.range:int = range
 
-    ARTIST = QColor("#20248a") # dark blue
-    GROUP = QColor("#8a206a") # Purplish
-    TAG = QColor("#298a20") # ForestGreen
+    # ARTIST = QColor("#20248a") # dark blue
+    ARTIST = ColorRange(QColor("#0b106d"), 30, 90)
+    GROUP = ColorRange(QColor("#b53995"), 36, 65) # Purplish
+    TAG = ColorRange(QColor("#1b8c00"), 46, 68) # ForestGreen
 
-    NEW_INDEX = QColor("#2b2e33")
-    DEFAULT = QColor("#fa6a2d")
+    NEW_INDEX = ColorRange(QColor("#2b2e33"), 0, 0) # Gray-ish
+    # DEFAULT = QColor("#fa6a2d") # Orange
     
     dict = {
         IndexTerm.Flag.ARTIST: ARTIST,
         IndexTerm.Flag.GROUP: GROUP,
         IndexTerm.Flag.TAG: TAG
     }
+
+    tag_const = {
+        # Futa tags
+        'TG:futanari': QColor("#B60E84"), # deep purple
+        'TG:shemale': QColor("#B60E84"), # deep purple
+        # Transformation tags
+        'TG:transformation': QColor("#6830D0"), # dark purple-pink
+        'TG:f:transformation': QColor("#6830D0"),
+        'TG:m:transformation': QColor("#6830D0"),
+        # Caution tags
+        'TG:NTR': QColor("red"),
+        'TG:cuck': QColor("red"),
+        'TG:yaoi': QColor("red"),
+        # Yellow for caution
+    }
+
     
-    HASH_WIDTH = 16
-    COLOR_BAND = 15
-    COLOR_RANGE = 70
+    HASH_BIT_WIDTH = 16 # Width of the string hash
 
     @staticmethod
     def hash(hash_str:str, lowerNow=False) -> int:
@@ -91,27 +112,55 @@ class IndexTagColor(object):
         for lt in hash_str:
             hash = ((hash << 5) + hash) + ord(lt)
         
-        return hash & (2**IndexTagColor.HASH_WIDTH-1)
+        return hash & (2**IndexTagColor.HASH_BIT_WIDTH-1)
 
     @staticmethod
     def calcColor(indexTerm:IndexTerm=None, flag:IndexTerm.Flag=None) -> QColor:
+        
         if indexTerm and isinstance(indexTerm, IndexTerm):
-            tagColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
+            # tagColor:QColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
         
-            if indexTerm.flag != IndexTerm.Flag.TAG:
-                hash_str = indexTerm.hash_str
-                index_hash_num = IndexTagColor.hash(hash_str)/2**IndexTagColor.HASH_WIDTH
-                index_darker_offset:int = (((index_hash_num * 120) // 30)*30) + 50
-                tagColor = tagColor.darker(int(index_darker_offset))
+            if indexTerm.hash_str in IndexTagColor.tag_const:
+                return IndexTagColor.tag_const[indexTerm.hash_str]
+            else:
+                hash_str:str = indexTerm.hash_str
+                indexColorRange:IndexTagColor.ColorRange = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
+                if indexColorRange.range == 0:
+                    return indexColorRange.baseColor
+                else:
+                    # calc float between [0,1]
+                    index_hash_ratio:float = IndexTagColor.hash(hash_str)/(2**IndexTagColor.HASH_BIT_WIDTH)
+                    color_offset:int = (((index_hash_ratio * indexColorRange.range) // indexColorRange.band)*indexColorRange.band)
+                    return IndexTagColor.shadeColor(indexColorRange.baseColor, int(color_offset))
+                # tagColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX).calcColor(hash_str)
+                # float between [0,1]
+                # index_hash_ratio:float = IndexTagColor.hash(hash_str)/(2**IndexTagColor.HASH_BIT_WIDTH)
+
+                # index_darker_offset:int = (((index_hash_ratio * 120) // 30)*30) + 50
+                # tagColor = tagColor.darker(int(index_darker_offset))
                 # logging.getLogger("IndexTagColor").info(f"For term:{hash_str}, calc is {tagColor.name()}")
+
         elif flag:
-            tagColor = IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX)
+            return IndexTagColor.dict.get(flag, IndexTagColor.NEW_INDEX).baseColor
         else: # return default
-            tagColor = IndexTagColor.DEFAULT
+            return IndexTagColor.NEW_INDEX.baseColor
         
-        return tagColor
 
+    @staticmethod
+    def shadeColor(init_color:QColor, offset:int) -> QColor:
+        """
+        Offset a colour linearly by an integer amount
+        Does not affect transparency
+        """
+        if offset == 0:
+            return init_color
+        
+        retColor:QColor = QColor(init_color)
+        retColor.setRed(minmax(0, init_color.red() + offset, 255))
+        retColor.setBlue(minmax(0, init_color.blue() + offset, 255))
+        retColor.setGreen(minmax(0, init_color.green() + offset, 255))
 
+        return retColor
 
 class IndexSet(object):
     """

@@ -773,7 +773,7 @@ class QCustomTextEdit(QTextEdit):
         # TODO: Finish, also unformat everything after the fact(?)
 
     def setReadOnlyText(self, text_str:str=None, st_idx:int=None, end_idx:int=None, 
-            BG_color:QColor=None, FG_color:QColor=None):
+            BG_color:QColor=None, FG_color:QColor=None, BrushPattern:Qt.BrushStyle=Qt.BrushStyle.SolidPattern):
         """
         Set read-only text based on text. Highlight text by blue currently
         Decide if exceptions should be raised*
@@ -790,8 +790,13 @@ class QCustomTextEdit(QTextEdit):
         currTextFormat = self.currentCharFormat() # Hope this is a copy
         if FG_color:
             currTextFormat.setForeground(FG_color)
-        currTextFormat.setBackground(BG_color or 
-            QBrush(IndexTagColor.NEW_INDEX, Qt.BrushStyle.Dense3Pattern))
+
+        if not BG_color:
+            BG_color = IndexTagColor.NEW_INDEX.baseColor
+        
+        BG_brush = QBrush(BG_color, BrushPattern)
+        currTextFormat.setBackground(BG_brush)
+        
         # currTextFormat.setFontUnderline(True)
         # currTextFormat.setUnderlineStyle(QTextCharFormat.UnderlineStyle.SingleUnderline)
 
@@ -982,10 +987,10 @@ class QCustomTextEdit(QTextEdit):
             pass # Ignore new-line events
 
         elif Qt.KeyboardModifier.ControlModifier in QGuiApplication.queryKeyboardModifiers() and \
-            (keyEvent.key() in [Qt.Key.Key_Down, Qt.Key.Key_Up] or \
-                keyEvent.key() == Qt.Key.Key_Tab):
+            (keyEvent.key() in [Qt.Key.Key_Down, Qt.Key.Key_Up]): # or \
+                # keyEvent.key() == Qt.Key.Key_Tab): # Disabling Tab
                 # Emit signal to focus next possible field
-                if Qt.Key.Key_Down:
+                if keyEvent.key() == Qt.Key.Key_Down:
                     self.focusNextSgl.emit()
                 else:
                     self.focusPrevSgl.emit()
@@ -1391,7 +1396,7 @@ class SettingsProperty(QWidget):
         return False
             
 
-    def addPaddedIndexStr(self, ro_text:str, bg_color:QColor=None):
+    def addPaddedIndexStr(self, ro_text:str, bg_color:QColor=None, new_index_bool:bool=False):
         "Helper func to add read-only text"
         padIndexStr = IndexTerm.toDisplayStr(ro_text)
         # padIndexStrExr = IndexTerm.HALF_WHITESPACE+padIndexStr+IndexTerm.HALF_WHITESPACE
@@ -1399,7 +1404,8 @@ class SettingsProperty(QWidget):
         self.textBox.textChanged.disconnect(self.manageIndexTextChangeEvent)
         self.textBox.insertPlainText(padIndexStr)
         # self.textBox.insertPlainText(padIndexStrExr)
-        self.textBox.setReadOnlyText(text_str=padIndexStr, BG_color=bg_color)
+        brush:Qt.BrushStyle = Qt.BrushStyle.Dense3Pattern if new_index_bool else Qt.BrushStyle.SolidPattern
+        self.textBox.setReadOnlyText(text_str=padIndexStr, BG_color=bg_color, BrushPattern=brush)
         # self.textBox.setReadOnlyText(text_str=padIndexStr)
         # st_idx = self.textBox.toPlainText().find(padIndexStr)
         # self.textBox.highlightText(st_idx+1, st_idx+len(padIndexStr)-1, back=bg_color)
@@ -1441,11 +1447,16 @@ class SettingsProperty(QWidget):
         self.textBox.setTextCursor(currCursor)
         self.textBox.blockSignals(False)
         
-        if not new_index_bool and self.indexList:
+        # TODO: Use different brush when adding to tags?
+        if item_idx != None and self.indexList:
+            # bg_color = IndexTagColor.calcColor(self.optObjList[item_idx])
             bg_color = IndexTagColor.calcColor(self.optObjList[item_idx])
+        elif new_index_bool and self.indexList:
+            bg_color = IndexTagColor.calcColor(flag=self.indexList.indexFlag)
         else:
             bg_color = None
-        self.addPaddedIndexStr(new_index, bg_color=bg_color)
+        
+        self.addPaddedIndexStr(new_index, bg_color=bg_color, new_index_bool=new_index_bool)
         
         if self.textBox.suggestWidget:
             self.textBox.suggestWidget.hide()

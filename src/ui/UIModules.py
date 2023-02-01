@@ -30,6 +30,7 @@ class MainSideBar(QFrame):
             QWidget {{
                 background-color: #441654; 
                 color: {AppPalette.widgetFont_color};
+                font-family: Candara;
             }}
             QPushButton:disabled {{
                 background-color: gray
@@ -85,8 +86,8 @@ class MainSideBar(QFrame):
         
         # TabPanel section
         self.tabPanel = QFrame()
-        self.tabPanel.setStyleSheet("""
-            background-color: #b247d6;
+        self.tabPanel.setStyleSheet(f"""
+            background-color: {AppPalette.widgetBG_color};
         """)
         self.tabPanel.setContentsMargins(0,0,0,0)
         

@@ -198,7 +198,7 @@ class MainWindow(QMainWindow):
                 background-color: #412045;
                 color: gray;
                 font-weight: bold;
-                font: Candara;
+                font-family: Candara;
                 font-size: 10px;
             }
             QTabBar::tab:selected {
@@ -212,8 +212,8 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.tabBar().setMovable(True)
         self.centerTabWidget.tabBar().setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectPreviousTab)
         self.tabDropDownBtn = QPushButton('v')
-        # self.tabDropDownBtn.setFixedWidth(20)
-        self.tabDropDownBtn.setStyleSheet("color:white; font-weight: bold; background: pink")
+        self.tabDropDownBtn.setFixedWidth(30)
+        self.tabDropDownBtn.setStyleSheet("color:white; font-weight: bold;")
         self.centerTabWidget.setCornerWidget(self.tabDropDownBtn)
         self.centerTabWidget.currentChanged.connect(self.currentTabChanged)
         # self.centerTabWidget.setUsesScrollButtons(False)
@@ -240,7 +240,18 @@ class MainWindow(QMainWindow):
         self.closeTabAction = QAction("Close Tab")
         self.closeTabAction.setShortcuts([QKeySequence('Ctrl+W')])
         self.closeTabAction.triggered.connect(self.closeTabHandler)
-        self.centerTabWidget.addAction(self.closeTabAction)
+
+        self.cycleFwdAction = QAction("Go Next Tab")
+        self.cycleBackAction = QAction("Go Prev Tab")
+        self.cycleFwdAction.setShortcut(QKeySequence('Ctrl+1'))
+        self.cycleBackAction.setShortcut(QKeySequence('Ctrl+2'))
+        self.cycleFwdAction.triggered.connect(self.cycleTabs)
+        self.cycleBackAction.triggered.connect(partial(self.cycleTabs, True))
+
+        self.centerTabWidget.addActions([self.closeTabAction,
+            self.cycleFwdAction, self.cycleBackAction])
+
+        self.centerTabWidget.keyPressEvent = self.keyPressEvent
 
 
         # Status text 1(left) & 2(right) TODO: Prob rename
@@ -487,17 +498,21 @@ class MainWindow(QMainWindow):
         self.logger.info(f"Finished adding all comicPanels and thumbnails {self.startupTimer.readHStr()}") 
         # self.logger.info(f"available fonts are: {QFontDatabase.families()}")
 
+    def keyPressEvent(self, a0: QKeyEvent) -> None:
+        "Disable key press event"
+        # disable tab default key-events
+        return
 
-    def keyPressEvent(self, event:QKeyEvent):
-        "Handle key press events"
+    # def keyPressEvent(self, event:QKeyEvent):
+    #     "Handle key press events"
 
-        if event.modifiers() & Qt.KeyboardModifier.ControlModifier & Qt.KeyboardModifier.ShiftModifier:
-            if event.key() == Qt.Key.Key_Tab:
-                self.cycleTabs(False)
+    #     if event.modifiers() & Qt.KeyboardModifier.ControlModifier & Qt.KeyboardModifier.ShiftModifier:
+    #         if event.key() == Qt.Key.Key_Tab:
+    #             self.cycleTabs(False)
 
-        elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            if event.key() == Qt.Key.Key_Tab:
-                self.cycleTabs()
+    #     elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+    #         if event.key() == Qt.Key.Key_Tab:
+    #             self.cycleTabs()
 
 
     # ==================================================================
@@ -554,11 +569,11 @@ class MainWindow(QMainWindow):
 
     def cycleTabs(self, forwards=True):
         "Cycle tab shortcut called"
-        self.logger.debug(f"Cycle tab forwards{forwards}")
+        self.logger.debug(f"Cycle tab forwards {forwards}")
         tab_move_dir = 1 if forwards else -1
         next_idx = (self.centerTabWidget.currentIndex() + tab_move_dir) % self.centerTabWidget.count()
         # TODO: Make new toolbar, allow icon to show for closeable
-        self.centerTabWidget.setTabVisible(next_idx, True)
+        self.centerTabWidget.setCurrentIndex(next_idx)
 
     def currentTabChanged(self, idx:int):
         "Tab has changed and should update the tabPanel"
