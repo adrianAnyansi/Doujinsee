@@ -349,6 +349,7 @@ class DB_Manager(object):
         """
         cf:ComicFile = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
         c_comic:Comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
+        # TODO: use keepId 
         return c_comic
 
     def addReadableIndexes(readable:Readable):
@@ -618,11 +619,6 @@ class DB_Manager(object):
                     try:    # NOTE: Comic id is trusted for ROOT DB
                         c_comic:Comic = DB_Manager.createComicWithDB(c_json)
                         highestComicId = max(highestComicId, c_comic.getIdNum())
-                        
-                        # cf:ComicFile = DB_Manager.retrieveComicFile(c_json[Comic.JSONName.COMIC_FILE])
-                        # highestComicId = max(highestComicId, int(c_json[Comic.JSONName.COMIC_ID][2:]))
-                        # CF has a missing tag if file is not on disk
-                        # c_comic:Comic = Comic.Build(c_json[Comic.JSONName.COMIC_ID], cf, c_json)
 
                         DB_Manager.addComic(c_comic)
                         DB_Manager.updateStatusText(len(DB_Manager.comicObjList), "Read {length} Comics")
@@ -817,7 +813,9 @@ class DB_Manager(object):
                 logger.warn(f"Stop ingestDir {str(dir_path)} thread early")
                 return
             try:
-                # TODO: quick check for filepath instead of object creation
+                if str(comicFilePath) in DB_Manager.comicFileDict:
+                    continue
+                
                 comicFile:ComicFile = ComicFile.Create(comicFilePath, skipDirectoryList=False)
                 if not DB_Manager.isComicFileValid(comicFile, logger, filepath=comicFilePath):
                     continue

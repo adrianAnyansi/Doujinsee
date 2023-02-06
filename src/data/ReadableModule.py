@@ -11,7 +11,7 @@ from data.ComicFileSystem import ComicFile
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
 from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, \
-                        pageFnBreakSort, getQImg
+                        pageFnBreakSort, getFirstTrue
 import yaml
 from util.SearchExpModule import SearchExp
 from threading import Lock
@@ -147,6 +147,15 @@ class Readable(object):
     def pageCount(self) -> int:
         "Calculate automatically from data"
         raise NotImplementedError("No pages in abstract class")
+    
+    # FIXME: This needs to be re-computed with pageMapping
+    # Actually its needs to be computed on None AND on CF change
+    # Will probably do some thinking on when this should be redone
+    @property
+    def hasAnimated(self):
+        "Check if pageMapping includes an animated file"
+        return False
+        # return getFirstTrue(lambda cf: cf.animated, self.getAllComicFiles())
 
     @property
     def isVirtual(self):
@@ -305,7 +314,7 @@ class Comic(Readable):
 
     DEFAULT_PAGE_COVER_IDX:int = 0
 
-    def __init__(self, comic_id:str, comicFile:ComicFile=None, pageRange:Readable.PageRange=None, comic_details={}, genPageMapping=True):
+    def __init__(self, comic_id:str, comicFile:ComicFile=None, comic_details={}, genPageMapping=True):
         """
         Create Comic object with id
         This is a default to create Comic with simple details and comicFile link
@@ -316,21 +325,23 @@ class Comic(Readable):
 
         self.logger = logging.getLogger('Comic')
 
-        # Comic & volume link
+        # id NOTE: (might remove or turn into digit)
         self.comic_id:str = comic_id # unique id 
-        self.volumeLink:Set["Volume"] = set() # Links to volumes
         
-        # Reference to physical media
+        # Reference to comicFile
         self.comicFile:ComicFile = comicFile
+        # Links to volumes
+        self.volumeLink:Set["Volume"] = set() 
 
         # Comic metadata on media
-        # self.hiddenPages:List[int] = [] # NOTE: hiddenPages is irrelevant for pageMapping?
         # NOTE: Add page flagging per page?
         self.pageMapping:List[int] = []
+        if genPageMapping:
+            self.genPageMapping()
+        
+        # NOTE: Deprecated, pageCount & pageRange are superceded by pageMapping
         # self.pageCount:int = 0
-        self.pageRange:Readable.PageRange = pageRange   # NOTE: PageRange is irrelevant?
-
-        self.genPageVariables(genPageMapping=genPageMapping)
+        # self.pageRange:Readable.PageRange = pageRange   
 
         # Set cover pages & etc
         self.skipCover:bool = False
@@ -340,41 +351,37 @@ class Comic(Readable):
         # self.coverImage:QImage = None
         self.coverImageFileName:Path = None
 
+        # datetime & history objects
         self.readHistory:List[datetime] = []
         self.downloadDate:datetime = None
-
         if self.comicFile and not self.comicFile.missing:
-            self.downloadDate = self.comicFile.getModifiedDate()
+            self.downloadDate = self.comicFile.getModifiedDate() # NOTE: This gets unnecessary computed on builds
 
         # Generate at least title for details
+        # TODO: If a Comic is made with no details.title & no comicFile, an error
         if self.comicFile and not comic_details:
             comic_details = {
                 "title": self.comicFile.filename
             }
         self.details = Readable.Details(**comic_details)
 
-    def genPageVariables(self, genPageMapping:bool):
+
+
+    def genPageMapping(self):
         """
-        Generates pageMapping, pageRange, pageCount automatically from the comicFile using
-        a natural* string sort & available number of files.
+        Generates pageMapping automatically from the comicFile using
+        a natural* string sort from the comicFile directory
         Will only execute if comicFile is available.
         """
 
         if not self.comicFile or self.comicFile.missing: # skip if CF doesn't exist
             return
         
-        self.comicFile.calcDirectoryList()
-
-        # Generate page_mapping & count based on the files within the current comicFile
-        if genPageMapping:
-            # self.pageMapping:List[int] = [p_idx for p_idx in range(self.pageRange.startIdx, 
-            #         self.pageRange.startIdx+self.comicFile.pageCount)] # generate default
-
-            naturalSortIdxes:List[int] = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
-            self.pageMapping = naturalSortIdxes
-            # self.pageCount = self.comicFile.pageCount
-
-        self.pageRange = Readable.PageRange(self.comicFile.pageCount)
+        # Generate page_mapping based on the files within the current comicFile
+        # if genPageMapping:
+        self.comicFile.calcDirectoryList() # NOTE: Recalc directory list
+        naturalSortIdxes:List[int] = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
+        self.pageMapping = naturalSortIdxes
 
     # TODO: Revisit when pageMapping editing becomes available.
     @property
@@ -386,10 +393,6 @@ class Comic(Readable):
         "Return a list of all comicFiles for this Readable"
         return (self.comicFile,) if self.comicFile else tuple()
 
-    # def mapToPageComicFileIdx(self, page_idx: int) -> int:
-    #     "Map page_idx of overall Comic to internal ComicFile"
-    #     if page_idx >= len(self.pageMapping): raise IndexError("Page out of bounds")
-    #     return self.pageMapping[page_idx]
     def mapToChapter(self, page_idx: int) -> "Comic":
         ""
         return self
@@ -411,8 +414,6 @@ class Comic(Readable):
 
     def loadPageToCache(self, page_idx:int) -> None:
         "Load QImage/QMoive without returning value"
-        # n_page_idx = self.mapToPageComicFileIdx(page_idx)
-        # return self.comicFile.loadPageToCache(n_page_idx, noPrefetch=True)
         cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
         return cf.getPage(n_page_idx, noPrefetch=True)
 
@@ -428,38 +429,29 @@ class Comic(Readable):
         ComicFile is expected to be already imported.
         """
 
-        cf:ComicFile = comicFile
-
-        # TODO: This should be valid once ComicFile changing is possible
-        # if not cf: # Missing differs from None
-        #     return None
+        cf:ComicFile = comicFile # NOTE: Can be None, must be passed
 
         new_comic = Comic(comic_id, comicFile=cf, genPageMapping=False)
-        # TODO: if pageRange changes, it will be overriden by set values
-        # new_comic.id = comic_dict['id']
-        # new_comic.comic_id = comic_dict['comic_id']
-        # new_comic.isVolume = comicJSON['isVolume']
-        # new_comic.isComic = comicJSON['isComic']
         
-        # new_comic.unsearchable = comicJSON.get(Comic.JSONName.UNSEARCHABLE)
+        # TODO: if pageCount changes, raise flag for user to correct
 
-        new_comic.coverPageTrueIdx = comicJSON['coverPageTrueIdx']
-        new_comic.coverImageFileName = Path(comicJSON['coverImageFileName'])
+        new_comic.coverPageTrueIdx = comicJSON[Comic.JSONName.COVER_IMG_IDX]
+        new_comic.coverImageFileName = Path(comicJSON[Comic.JSONName.COVER_IMG_FILENAME])
         
-        new_comic.skipCover = comicJSON.get('skipCover')
-        new_comic.readHistory = comicJSON['readHistory']
-        new_comic.downloadDate = comicJSON['downloadDate']
+        new_comic.skipCover = comicJSON.get(Comic.JSONName.SKIP_COVER)
+        # NOTE: datetime gets created automatically
+        new_comic.readHistory = comicJSON[Comic.JSONName.READ_HISTORY]
+        new_comic.downloadDate = comicJSON[Comic.JSONName.DOWNLOAD_DATE]
 
-        new_comic.pageRange = Readable.PageRange(*comicJSON['pageRange'])
-        new_comic.pageMapping = comicJSON['pageMapping']
-        # new_comic.pageCount = comicJSON.get('pageCount')
+        new_comic.pageMapping = comicJSON[Comic.JSONName.PAGE_MAPPING]
         # new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
         # new_comic.hiddenPages = comicJSON.get('hiddenPages')
+        
+        # new_comic.volumeLink = set(comicJSON.get(Comic.JSONName.VOLUME_LINK, []))
+        # NOTE: VolumeLinks should be generated on READ, ignore directory/relative dbs for now
 
-        # TODO: Clean up links here
-        # new_comic.comicFileList = 
-        new_comic.volumeLink = set(comicJSON.get('volumeLink', []))
-        new_comic.details = Readable.Details.Build(comicJSON["details"])
+        # Details
+        new_comic.details = Readable.Details.Build(comicJSON[Comic.JSONName.DETAILS])
 
         return new_comic
 
@@ -474,37 +466,37 @@ class Comic(Readable):
         Once the scaled image is created, the image is yielded and then written to file.
         Any older cover images are deleted.
         """
+        coverImgObj:object = None
+        coverImgFull:QImage = None
+        
         if directQImg:
             coverImgFull:QImage = directQImg
         
-        elif page_idx or img_filename:
+        elif img_filename:
+            coverImgFull = ComicFile.createQImageFromReaderFN(str(img_filename.absolute()))
+        
+        else:
             if page_idx:
                 self.coverPageTrueIdx = page_idx
-                coverImgFull:QImage = self.getPage(self.coverPageTrueIdx, False)
-            else:
-                coverImgFull = QImage(str(img_filename.absolute()))
-        
-        else: # Use default coverPageTrueIdx
-            if self.coverPageTrueIdx == None:
+            elif self.coverPageTrueIdx == None:
                 self.coverPageTrueIdx = self.pageMapping[0]
-            coverImgFull = self.getPage(self.coverPageTrueIdx, False)
+                
+            coverImgObj = self.getPage(self.coverPageTrueIdx, False)
 
-        coverImgFull = getQImg(coverImgFull)
-        # if isinstance(coverImgFull, QMovie):
-        #     coverImgFull.jumpToFrame(0)
-        #     coverImgFull = coverImgFull.currentImage()
-
+        if coverImgObj:
+            coverImgFull = ComicFile.getQImg(coverImgObj)
+        
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
         self._antenna.madeNewCoverImgSgl.emit(coverImg) # Throw signal that new coverImage is available
-
         
+        # Begin to save the page to disk
         # HACK: If you have a comic open, do not unload the image, but think about this*
         if not unloadImg and not img_filename:
             self.unloadPage(self.coverPageTrueIdx)
         
         # Check for thumbnail directory NOTE: Move to settings startup?
         thumbnail_loc:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)
-        if not thumbnail_loc.exists(): 
+        if not thumbnail_loc.exists():
             thumbnail_loc.mkdir(exist_ok=False)
         
         # Testing shows this can handle 1M thumbnails without issue
@@ -533,7 +525,8 @@ class Comic(Readable):
             # NOTE: set method emits an event before writing to file
         
         elif (self.coverImageFileName) and self.coverImageFileName.exists():
-            coverImg = QImage(str(self.coverImageFileName)) #.convertToFormat(QImage.Format.Format_RGB32)
+            # coverImg = QImage(str(self.coverImageFileName)) #.convertToFormat(QImage.Format.Format_RGB32)
+            coverImg = ComicFile.createQImageFromReaderFN(str(self.coverImageFileName))
             self._antenna.madeNewCoverImgSgl.emit(coverImg)
         
         return coverImg
@@ -547,8 +540,10 @@ class Comic(Readable):
         SKIP_COVER = 'skipCover'
         DETAILS = 'details'
         COVER_IMG_FILENAME = 'coverImageFileName'
+        COVER_IMG_IDX = 'coverPageTrueIdx'
         PAGE_MAPPING = "pageMapping"
         DOWNLOAD_DATE = "downloadDate"
+        VOLUME_LINK = "volumeLink"
 
     def toJSON(self) -> object:
         "Return JSON representation of identifying info"
@@ -559,15 +554,16 @@ class Comic(Readable):
             # 'id': self.id,
             Comic.JSONName.COMIC_ID: self.comic_id,
             Comic.JSONName.PAGE_MAPPING: self.pageMapping,
-            'pageRange': self.pageRange,
+            # 'pageRange': self.pageRange,
             Comic.JSONName.DETAILS: self.details,
             Comic.JSONName.COMIC_FILE: None if (not self.comicFile) else self.comicFile.absPath,
-            'coverPageTrueIdx': self.coverPageTrueIdx,
+            Comic.JSONName.COVER_IMG_IDX: self.coverPageTrueIdx,
             Comic.JSONName.COVER_IMG_FILENAME: self.coverImageFileName,
             # 'hiddenPages': self.hiddenPages,
             Comic.JSONName.READ_HISTORY: self.readHistory,
             Comic.JSONName.DOWNLOAD_DATE: self.downloadDate,
             # Comic.JSONName.UNSEARCHABLE: self.unsearchable,
+            # TODO: Add volumeLink?
         }
 
         return superJson | json_obj 
@@ -618,7 +614,7 @@ class Volume(Comic):
                 "title": comicList[0].details.title
             }
 
-        super().__init__(volume_id, None, comic_details=volume_details, genPageMapping=False)
+        super().__init__(volume_id, None, comic_details=volume_details, genPageMapping=genPageVars)
 
         self.logger = logging.getLogger('Volume')
 

@@ -270,6 +270,7 @@ class DatabaseView(QFrame):
                 self.CFTableWidget.setItem(row_idx, 2, QTableWidgetItem(str(comicFile.pageCount)))
                 self.CFTableWidget.setItem(row_idx, 3, QTableWidgetItem(comicFile.type))
                 self.CFTableWidget.setItem(row_idx, 4, QTableWidgetItem(bytesToUnits(comicFile.byteSize)))
+                # self.CFTableWidget.item(row_idx, 4).setData(comicFile.byteSize, Qt.ItemDataRole.InitialSortOrderRole)
                 missingTWI = QTableWidgetItem(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comicFile.missing)])
                 self.CFTableWidget.setItem(row_idx, 5, missingTWI)
                 self.CFTableWidget.setItem(row_idx, 6, QTableWidgetItem(str(len(self.DB_MAP.CF_Comic[comicFile]))))
@@ -282,6 +283,7 @@ class DatabaseView(QFrame):
                 self.CFTableWidget.item(row_idx, 2).setText(str(comicFile.pageCount))
                 self.CFTableWidget.item(row_idx, 3).setText(comicFile.type)
                 self.CFTableWidget.item(row_idx, 4).setText(bytesToUnits(comicFile.byteSize))
+                # self.CFTableWidget.item(row_idx, 4).setData(comicFile.byteSize, Qt.ItemDataRole.InitialSortOrderRole)
                 self.CFTableWidget.item(row_idx, 5).setText(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comicFile.missing)])
                 self.CFTableWidget.item(row_idx, 6).setText(str(len(self.DB_MAP.CF_Comic[comicFile])))
         

@@ -1,6 +1,7 @@
 # Separate Scripting* from functions
 
 import logging
+from time import sleep as time_sleep
 from typing import List, Set, Tuple, Callable
 from queue import Queue, Empty
 from concurrent.futures import ThreadPoolExecutor
@@ -9,10 +10,11 @@ from os.path import exists
 from pathlib import Path
 from functools import partial
 
+from PyQt6.QtGui import QImage, QImageReader, QPixmap
 from PyQt6.QtCore import QRunnable, pyqtSignal, QObject, QThreadPool
 
 from data.DatabaseModules import ComicFile, DB_Manager, Readable, Comic
-
+from dds_utils import fuzz
 # NOTE: To use signals, QRunnable is neccessary, but I need a generic thread thats 
 # used for changing readable objects. That might be a python func and not a runnable
 
@@ -235,20 +237,61 @@ class ComicFileImageLoader(QRunnable):
     def run(self):
         "Daemon thread to wait on queue. When loaded, page returns to MainApp callback"
 
-        def processLoadPageRequest(req_id:int, comic:Readable, page_idx):
+        # NOTE: Readable should include ComicFile subclass*
+        def processLoadPageRequest(req_id:int, readable:Readable, page_idx:int):
             "Load page async"
-            # fuzz(4)
             # self.logger.debug(f"Executor: loading request {req_id}")
-            comic.loadPageToCache(page_idx)
+            
+            # self.logger.info("Wait 4")
+            # time_sleep(4)
+            # The act of loading here causes slowdown on executor
+            
+            # self.logger.info("Load")
+            readable.loadPageToCache(page_idx)
+            
+            # for i in range(100):
+            #     test_img = r"C:\Users\Tobe\Videos\Doujinsee\test_comics\NEWLY\[InCase] The Invitation (Ongoing - Chapter 2)\10：10.jpg"
+            #     f = open(test_img, mode="rb", buffering=0)
+            #     img_bytes = f.read()
+            #     # qimg = QImage()
+            #     # qimg = QImage.fromData(img_bytes)
+            #     # qimg.loadFromData(img_bytes)
+
+            #     # qpix = QPixmap()
+            #     # qpix.loadFromData(img_bytes)
+
+            #     # qimgr = QImageReader(test_img)
+            #     # qimg = qimgr.read()
+
+            #     qimg = ComicFile.createQImageFromReader(img_bytes, "jpg")
+            #     self.logger.info(f"qimg size {qimg.sizeInBytes()}")
+                # f.close()
+            # readable.loadPageToCache(page_idx)
+
+            # readable.getPage(page_idx, True)
+            
+            # self.logger.info("Wait 3 after")
+            # time_sleep(3)
+
             self.signals.loadedPage.emit(req_id) # Check this
             # self.logger.debug(f"Executor: finished {comic}")
 
-        with ThreadPoolExecutor(max_workers=4) as executor:
+        if False:
+
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                while not self.stopThread:
+                    try:
+                        img_req:Tuple[int, Readable, int] = self.imageLoadQueue.get(block=True, timeout=0.1)
+                        # self.logger.debug(f"Processing request {img_req[0]} for Comic {img_req[1]} page {img_req[2]}")
+                        executor.submit(processLoadPageRequest, *img_req)
+                    except Empty:
+                        pass # empty happened, thread keeps running though
+        else:
             while not self.stopThread:
                 try:
                     img_req:Tuple[int, Readable, int] = self.imageLoadQueue.get(block=True, timeout=0.1)
                     # self.logger.debug(f"Processing request {img_req[0]} for Comic {img_req[1]} page {img_req[2]}")
-                    executor.submit(processLoadPageRequest, *img_req)
+                    processLoadPageRequest(*img_req)
                 except Empty:
                     pass # empty happened, thread keeps running though
         

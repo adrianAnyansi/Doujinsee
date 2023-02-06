@@ -16,7 +16,7 @@ from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 NEWLINE = "\n"
 
 # TODO: Move this to UIWidget
@@ -434,11 +434,11 @@ class LLNodeIterator(Iterable):
         else:
             raise StopIteration()
             
-def fuzz(maxSecs:int=2):
+def fuzz(maxSecs:int=2, minSecs:int=0):
     """
     I watched the multi-threading Python video
     """
-    time.sleep(randint(1, maxSecs*1000)/1000)
+    time.sleep(minSecs + randint(0, maxSecs*1000)/1000)
 
 def genRandomStr(stringlen=1):
     "Generate random ascii string length"
@@ -897,15 +897,6 @@ def ternaryIfIfElse(cond1:bool, cond2:bool, val1:Any, val2:Any, val3:Any) -> Any
         return val3
 
 
-def getQImg(qImgLike, useFrameNum:int=0) -> QImage:
-    if isinstance(qImgLike, QImage):
-        return qImgLike
-    elif isinstance(qImgLike, QMovie):
-        print(f"currframenumber is {qImgLike.currentFrameNumber()}")
-        if qImgLike.currentFrameNumber() != useFrameNum:
-            qImgLike.jumpToFrame(useFrameNum)
-        qimg:QImage = qImgLike.currentImage()
-        return qimg
 
 def minmax(min_value:int, value:int, max_value:int):
     """

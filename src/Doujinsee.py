@@ -45,8 +45,8 @@ class MainWindow(QMainWindow):
         self.logger.debug("\n\n") # Spacing for log file
         self.logger.info("Main Application Started")
 
-        self.timing:AppTiming = AppTiming()
-        self.timing.startWatch('startup')
+        # self.timing:AppTiming = AppTiming()
+        # self.timing.startWatch('startup')
         self.startupTimer = PerfTimer("Startup")
 
         self.setWindowTitle(f"Doujinsee {VERSION}{'-debug' if not is_release() else ''}")
@@ -470,13 +470,13 @@ class MainWindow(QMainWindow):
         If page not in cache, load page via thread and then callback
         """
 
+        self.req_id = self.req_id + 1 % 2**16 # 131,072 slots
+        self.imageReqCallbackFns[self.req_id] = (callbackFn, comicReadable.id, page_idx) # TODO: Put this into a class so it doesn't suck
         if not comicReadable.hasPage(page_idx):
-            self.req_id = self.req_id + 1 % 2**16 # 131,072 slots
-            self.imageReqCallbackFns[self.req_id] = (callbackFn, comicReadable.id, page_idx) # TODO: Put this into a class so it doesn't suck
-            self.imageLoadQueue.put((self.req_id, *comicReadable.mapToComicFileAndFileIdx(page_idx)))
+            self.imageLoadQueue.put((self.req_id, comicReadable, page_idx))
             # self.logger.debug(f"Schedule req {self.req_id} page load {page_idx} for comic {comicReadable}")
         else:
-            callbackFn()
+            self.pageLoadThread.signals.loadedPage.emit(self.req_id)
         
         return self.req_id
 
@@ -522,7 +522,8 @@ class MainWindow(QMainWindow):
     def openReadable(self, comicReadable:Readable, switchTab=False):
         "Open this comic in a new tab"
         # self.logger.info(f"open comic with switchTab={switchTab}")
-        watchTime = self.timing.startWatch(f"comic_tab_open {comicReadable.id}_{randint(1,99)} ") # FIXME: Need unique stuff here 
+        # watchTime = self.timing.startWatch(f"comic_tab_open {comicReadable.id}_{randint(1,99)} ") # FIXME: Need unique stuff here 
+        watchTime = PerfTimer(f'comic_tab_open {comicReadable.id}')
         newComicTabComicReader = ComicReader(readable=comicReadable, inputSize=self.centerTabWidget.size(), initialPageIdx=0, prefetchAmount=AppSettings.PREFETCH)
         newComicTabComicReader.closeReaderSgl.connect(self.closeTabHandler)
         
@@ -537,7 +538,7 @@ class MainWindow(QMainWindow):
             self.centerTabWidget.setCurrentIndex(self.centerTabWidget.count()-1)
         comicReadable.readHistory.append(datetime.now())
         
-        self.statusBarLabel.setText(f'{self.timing.stopWatchMsStr(watchTime)}')
+        self.statusBarLabel.setText(f'{watchTime.readHStr()}')
 
         # self.timing.startWatch(f"comic_tab_tooltip {comicReadable.id}") 
         if AppSettings.ENABLE_TAB_PREVIEW:

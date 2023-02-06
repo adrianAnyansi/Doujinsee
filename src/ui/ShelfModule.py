@@ -29,14 +29,14 @@ from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
 from data.IndexModule import IndexTerm
 from data.ReadableModule import Readable, Volume
+from data.ComicFileSystem import GIF_Reference
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
      TransparentScrollBar, SettingsProperty, QCustomTextEdit
 from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
     genRandomStr, getFirstTrue, is_release, GLOBAL_REF_OBJECT, PerfTimer, bytesToUnits, \
-        ternaryIfIfElse, getDataFile, getQImg, NEWLINE
-
+        ternaryIfIfElse, getDataFile, NEWLINE, getFileExtension
 from util.SearchExpModule import SearchExp
 from data.ComicFileSystem import ComicFile
 from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
@@ -177,7 +177,7 @@ class ComicPanel (QFrame):
             self.classLogger.debug(f"Showing new image from readable {self.readable}")
         
         # NOTE: If DNE, do/show nothing # TODO: Dont send signal if the image doesn't exist
-        if qimg.size().height() == 0:
+        if not qimg.rect().isValid():
             self.classLogger.warning(f"Image not found/retrieved from {self.readable}")
             return
 
@@ -186,25 +186,25 @@ class ComicPanel (QFrame):
 
         # formalize and move out of this image
         paintbrush:QPainter = QPainter(qpixmap)
+        # self.classLogger.info(f"{self.readable.hasAnimated}")
         
         if self.readable.orphaned:
-
-            paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.DarkBlue)
+            paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.Magenta)
 
         elif self.readable.isVolume:
             paintbrush.rotate(45.0)
             paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.DarkGreen)
             paintbrush.resetTransform()
 
+        elif self.readable.hasAnimated:
+            paintbrush.rotate(45.0)
+            paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Cyan)
+            paintbrush.resetTransform()
+
         elif self.readable.getAllComicFiles()[0].type == ComicFile.FOLDER:
-            # paintbrush:QPainter = QPainter(qpixmap)
-            # paintbrush.setPen(QColorConstants.Red)
-            # paintbrush.setBackground(QColorConstants.Red)
             paintbrush.rotate(45.0)
             paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Red)
             paintbrush.resetTransform()
-
-
 
         if paintbrush:
             paintbrush.end()
@@ -1004,7 +1004,7 @@ class DetailsPane(QScrollArea):
 
     def resizeHandler(self, resizeEvent:QResizeEvent):
         " Resize container widget"
-        self.logger.info(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
+        self.logger.debug(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
         # Send resize to lib container widget
         # self.resize(resizeEvent.size().width(), 600)
         # self.containerWidget.resize(resizeEvent.size().width(), DetailsPane.MAX_HEIGHT)
@@ -1086,11 +1086,12 @@ class ComicReader(QScrollArea):
     """
 
     closeReaderSgl = pyqtSignal()
+    playMovieSgl = pyqtSignal(QMovie)
 
     PAGE_V_MAX_WIDTH = 1400
     MOUSE_CONTROL_PCT = 0.4 # Must be a value below 0.5 otherwise overlap
 
-    def __init__(self, readable:Readable, inputSize=None, initialPageIdx:int=0, prefetchAmount:int=3, backgroundLoad=False, parent=None):
+    def __init__(self, readable:Readable, inputSize:QSize=None, initialPageIdx:int=0, prefetchAmount:int=3, backgroundLoad:bool=False, parent=None):
         super(ComicReader, self).__init__(parent=parent)
 
         self.logger:logging.Logger = logging.getLogger("ComicReader")
@@ -1098,16 +1099,12 @@ class ComicReader(QScrollArea):
 
         self.setStyleSheet(f"""
             {AppPalette.qmenu_stylesheet}
-            
             """)
 
-        # TODO: Separate UI and logic if possible
         self.readable:Readable = readable
-        self.debug:bool = False
         self.deleteConn = self.readable._antenna.deletedDiskSgl.connect(lambda: self.closeReaderSgl.emit())
-        # self.timing = AppTiming()
+        self.movieConn = self.playMovieSgl.connect(self.startQMovieTimer)
         # NOTE: if readable is a volume, some UI stuff will be different
-
         self.detailPane:DetailsPane = None
         self.detailPaneFocusEl:QWidget = None
 
@@ -1115,17 +1112,12 @@ class ComicReader(QScrollArea):
         self.prefetchPageCount:int = max(1, prefetchAmount if prefetchAmount % 2 == 1 else prefetchAmount - 1)
         if prefetchAmount % 2 == 0:
             self.logger.warning(f"Prefetch page count was {prefetchAmount}. Correcting to {self.prefetchPageCount}")
-        # TODO: Logic to unload pages stored here
         self.currPageIdx:int = initialPageIdx
         self.pageCount:int = readable.pageCount
-
-        # self.buildPageUI()
-        
 
         # UI Time
         # -------------------------------------------
         self.setFrameShape(QFrame.Shape.NoFrame)
-        
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.hiddenVSB = self.verticalScrollBar()
@@ -1155,9 +1147,6 @@ class ComicReader(QScrollArea):
         self.pageWidgets:List[LLNode] = LLNode.CreateLinkedList([QLabel() for page_idx in range(min(self.prefetchPageCount, self.pageCount))], circular=True) # list of pages
         self.currPageWidgetNode:LLNode = self.pageWidgets[0]
 
-        # self.imgRatioAvg = [] # Img ratio of the first prefetch images*
-        # Later this can be determined from parsing the file/directory
-
         self.resizeQueue:Set[QLabel] = set() # Use this queue for resizing check
         self.resizeTimer:QTimer = QTimer()
         self.resizeTimer.setSingleShot(True)
@@ -1173,13 +1162,14 @@ class ComicReader(QScrollArea):
             
             self.currPageWidgetNode.val.setFixedSize(self.size())
             # NOTE: Defer hardload for first page if backgroundOpen
-            self.loadPage(self.currPageWidgetNode.val, page_idx, hardLoad=(not backgroundLoad and (page_idx == initialPageIdx)), 
-                skipResize=True)
+            # TODO: Delay the page load in an important way
+            self.loadPageFromReadable(self.currPageWidgetNode.val, page_idx, hardLoad=(not backgroundLoad and (page_idx == initialPageIdx)), 
+                skipResize=False)
             
             self.currPageWidgetNode = self.currPageWidgetNode[1] # Move forward by 1
-            QApplication.processEvents() 
+            QApplication.processEvents()
 
-        # Correct to start index # NOTE: This could just be 0?
+        # NOTE: Correct to start index
         self.currPageWidgetNode = self.currPageWidgetNode[initialPageIdx - pageRange[0]]
 
         self.buildActionControls()
@@ -1233,9 +1223,9 @@ class ComicReader(QScrollArea):
         self.addActions([downAction, upAction])
         
         # TODO: 0 goes to start, support going to a particular idx
-        self.goToStart = QAction(self)
-        self.goToStart.setShortcuts([Qt.Key.Key_0])
-        self.goToStart.triggered.connect(partial(self.goToPage, page_idx=0))
+        self.goToStartAction = QAction(self)
+        self.goToStartAction.setShortcuts([Qt.Key.Key_0])
+        self.goToStartAction.triggered.connect(partial(self.goToPage, page_idx=0))
 
         self.toggleDebugAction = QAction("Debug", self)
         self.toggleDebugAction.setShortcut(Qt.Key.Key_D)
@@ -1256,8 +1246,9 @@ class ComicReader(QScrollArea):
 
         self.addActions([self.nextPageAction, self.prevPageAction, 
             self.toggleDebugAction, self.detailAction, self.detail2Action,
-            self.goToStart])
+            self.goToStartAction])
 
+    # ----- Debug Controls -------------
 
     def buildDebugMenu(self):
         """
@@ -1309,19 +1300,15 @@ class ComicReader(QScrollArea):
             bci = lambda x: f"|{x}|" if x == self.currPageIdx else str(x)
             self.pageLoadedLabel.setText(f"D[{','.join([bci(x) for x in self.debugPageRange])}] \ [{','.join([bci(x) for x in self.getPageRange()])}]")
             self.pageLoadedLabel.adjustSize()
-            qimg:QImage = self.readable.getPage(self.currPageIdx)
+
+            qimg:object = self.readable.getPage(self.currPageIdx)
 
             # QMovie needs extra processing
-            if isinstance(qimg, QMovie):
-                qmovie:QMovie = qimg
-                qimg = qmovie.currentImage()
-                dimensions = f"{qimg.size().width()}x{qimg.size().height()}"
-                # TODO: For filename & size need to reach back into ComicFile to get them
-                cf, int_page_idx = self.readable.mapToComicFileAndFileIdx(self.currPageIdx)
-                filename = cf.directoryList[int_page_idx]
-                
-                self.imageFormat.setText(f"{filename} \ {dimensions} \ {'??'}MB") # bytes to MB
-            
+            if isinstance(qimg, GIF_Reference):
+                qgif:GIF_Reference = qimg
+                qrect:QRect = qimg.gif_movie.frameRect()
+                dimensions = f"{qrect.width()}x{qrect.height()}"
+                self.imageFormat.setText(f"{getFileExtension(qgif.filename)} \ {dimensions} \ {bytesToUnits(qgif.sizeInBytes())}") # bytes to MB
             elif qimg:
                 dimensions = f"{qimg.size().width()}x{qimg.size().height()}"
                 self.imageFormat.setText(f"{qimg.format()} \ {dimensions} \ {qimg.sizeInBytes()/2**20:.2f}MB") # bytes to MB
@@ -1329,7 +1316,7 @@ class ComicReader(QScrollArea):
                 self.imageFormat.setText(f"Image not found")
             self.imageFormat.adjustSize()
 
-    def toggleDebugMenu(self, force=None):
+    def toggleDebugMenu(self, force:bool=None):
         "Show/Hide Debug labels"
         # self.logger.info(f"Toggle debug into {force}/{self.debug}")
         self.debug = force if force != None else not self.debug
@@ -1339,6 +1326,8 @@ class ComicReader(QScrollArea):
 
         if self.debug:
             self.updateDebugMenu()
+
+    # ----- Mouse Controls -------------
 
     def handleMouseCtrlClickEvent(self,  mouseEvent:QMouseEvent, rightBool:bool):
         "Handle mouse control events"
@@ -1421,7 +1410,6 @@ class ComicReader(QScrollArea):
         self.logger.log(logging.DEBUG, f"ScrollArea RESIZE: size {re.oldSize()} {re.size()} RANGE {pageRange} currIdx {self.currPageIdx}")
         
         # Reload/resize current page
-        # self.loadPage(self.currPageWidgetNode.val, self.currPageIdx, hardLoad=False, dontLoad=True)
         self.resizeQPage(self.currPageWidgetNode.val, self.readable.getPage(self.currPageIdx))
         
         for wgt in self.pageWidgets:
@@ -1463,7 +1451,7 @@ class ComicReader(QScrollArea):
 
     # -------- Page resizing/loading ----
 
-    def loadPage(self, qlabel:QLabel, page_idx:int, hardLoad:bool=False, lazyCallback:bool=False, skipResize:bool=False) -> None:
+    def loadPageFromReadable(self, qlabel:QLabel, page_idx:int, hardLoad:bool=False, lazyCallback:bool=False, skipResize:bool=False) -> None:
         """
         Load a page (either lazy or hard), then display/resize it into the qlabel
         If hardLoad, load the page synchronously and resize/display it
@@ -1471,14 +1459,30 @@ class ComicReader(QScrollArea):
         lazyCallback is a system variable, simply changes logs and acts like hardload
         skipDisplay should be used to skip displaying the image (i.e if the ComicReader is expecting a resize)
         """
-        preText = ternaryIfIfElse(hardLoad, lazyCallback, 'Hard', "Lazy↺", "Lazy")
-        self.logger.debug(f"{preText} loaded page_idx {page_idx} for {self.readable.details.title}")
+        preText = ternaryIfIfElse(hardLoad, lazyCallback, 'Hard↓', "Lazy↺", "Lazy⏱")
+        self.logger.debug(f"{preText} load page_idx {page_idx} for {self.readable.details.title}")
         if hardLoad or lazyCallback:
             qobj = self.readable.getPage(page_idx, cacheOnly=False) # hardload if forced
         else: # Send to scheduler and lazy load
+            
+            # Change the pixmap to show that the qlabel is being loaded
+            if not self.readable.hasPage(page_idx):
+                qpix:QPixmap = qlabel.pixmap()
+                if qpix.rect().isValid():
+                    paintbrush:QPainter = QPainter(qpix)
+                    paintbrush.fillRect(qpix.rect(), QBrush(Qt.GlobalColor.black, Qt.BrushStyle.Dense2Pattern))
+                    paintbrush.end()
+                    qlabel.setPixmap(qpix)
+            
+            # NOTE: There's STILL some race issue where the callback occurs before the paintbrush draw- 
+            #   So yeah you win- gonna blame the Qt 
             GLOBAL_REF_OBJECT.schedulePageLoad(self.readable, page_idx,
-                partial(self.loadPage, qlabel, page_idx, hardLoad=False, lazyCallback=True))
+                partial(self.loadPageFromReadable, qlabel, page_idx, hardLoad=False, lazyCallback=True, skipResize=skipResize))
+            
             return
+
+        # TODO: On lazyCallback, make sure the correct qlabel is being used
+        # self.logger.debug(f"Beginning to display page {page_idx}")
 
         if not skipResize:
             self.resizeQPage(qlabel, qobj)
@@ -1490,10 +1494,17 @@ class ComicReader(QScrollArea):
         """
         if isinstance(qobj, QImage):
             self.resizeImage(qlabel, qobj)
-        elif isinstance(qobj, QPixmap):
-            self.logger.warning(f"Running {self.readable} with pixmap!!")
-            qimg = qobj.toImage()
-            self.resizeImage(qlabel, qimg)
+
+        # elif isinstance(qobj, QPixmap):
+        #     self.logger.warning(f"Running {self.readable} with pixmap!!")
+        #     # TODO: Pixmap shouldn't overwrite, use it properly
+        #     qimg = qobj.toImage()
+        #     self.resizeImage(qlabel, qimg)
+
+        elif isinstance(qobj, GIF_Reference):
+            qmovie:QMovie = qobj.getQMovie()
+            self.resizeMovie(qlabel, qmovie)
+
         elif isinstance(qobj, QMovie):
             qmovie:QMovie = qobj
             self.resizeMovie(qlabel, qmovie)
@@ -1510,7 +1521,6 @@ class ComicReader(QScrollArea):
             self.logger.warning(f"Image is not available, resize was ignored")
             return
         
-        # self.timing.startWatch('resizePage')
         resizePagePT = PerfTimer()
         img_ratio:float = qimg.width() / qimg.height()
         scrollAreaSize:QSize = self.size()
@@ -1528,9 +1538,9 @@ class ComicReader(QScrollArea):
 
             height = int(width / img_ratio) # Rounds down
             qlabel.setFixedHeight(height)
-        else:
-
-            # NOTE: Might be better to set pageSpread manually.
+        
+        else:   # NOTE: Might be better to set pageSpread manually.
+            # NOTE: True horizontal
             if True: # or imgRatioAvg * 1.9 > img_ratio: # Page is not a spread of page average, max width
                 # self.logger.info(f"Displaying horizontal page as max_width {img_ratio} vs {[float(f'{n:.2f}') for n in self.imgRatioAvg]}")
                 self.logger.debug(f"Displaying horizontal page as max_width {img_ratio:.2f}")
@@ -1545,19 +1555,19 @@ class ComicReader(QScrollArea):
                 self.logger.log(logging.NOTSET, f"Set pixmap took {setPixmapPT.readHStr()}")
 
 
-            else: # DISABLED This is a spread, use the same height as other vertical pages
-                self.logger.log(logging.NOTSET, f"Displaying horizontal page as spread {img_ratio} vs {self.imgRatioAvg}")
-                v_ratio = [img_r for img_r in self.imgRatioAvg if img_r < Image_Framing.SQUARE]
-                height = scrollAreaSize.width() / v_ratio[0] # r = w/h so h = w/r
-                qlabel.setFixedHeight(height)
-                width = img_ratio / height # r=w/h so w=r/h
-                qlabel.setFixedWidth(width)
-                # NOTE: If qlabel causes a resize, SA will resize and force all other pages to resize
-                # Need a flag to disable this to prevent this recursion and act as normal?
+            # else: # DISABLED This is a spread, use the same height as other vertical pages
+            #     self.logger.log(logging.NOTSET, f"Displaying horizontal page as spread {img_ratio} vs {self.imgRatioAvg}")
+            #     v_ratio = [img_r for img_r in self.imgRatioAvg if img_r < Image_Framing.SQUARE]
+            #     height = scrollAreaSize.width() / v_ratio[0] # r = w/h so h = w/r
+            #     qlabel.setFixedHeight(height)
+            #     width = img_ratio / height # r=w/h so w=r/h
+            #     qlabel.setFixedWidth(width)
+            #     # NOTE: If qlabel causes a resize, SA will resize and force all other pages to resize
+            #     # Need a flag to disable this to prevent this recursion and act as normal?
 
-                self.timing.startWatch('setpixmap')
-                qlabel.setPixmap(QPixmap.fromImage(qimg.scaledToWidth(height, Qt.TransformationMode.SmoothTransformation)))
-                self.logger.log(logging.NOTSET, f"Set pixmap took {self.timing.stopWatchMs('setpixmap')}ms")
+            #     self.timing.startWatch('setpixmap')
+            #     qlabel.setPixmap(QPixmap.fromImage(qimg.scaledToWidth(height, Qt.TransformationMode.SmoothTransformation)))
+            #     self.logger.log(logging.NOTSET, f"Set pixmap took {self.timing.stopWatchMs('setpixmap')}ms")
         
         if (qlabel == self.currPageWidgetNode.val):
             self.logger.debug(f"Resizing the ComicReader stackedWidget")
@@ -1577,16 +1587,12 @@ class ComicReader(QScrollArea):
 
         self.logger.debug(f"Resizing a QMovie here {self.readable} {qlabel}")
 
-        # size:QSize = qmovie.scaledSize()
-        # img_ratio:float = size.width() / size.height()
-        # if qmovie.state() == QMovie.MovieState.NotRunning:
-        #     qmovie.start()
         if qmovie.currentFrameNumber() == -1:
             qmovie.jumpToFrame(0)
-        qimageCheck = qmovie.frameRect()
-        img_ratio = qimageCheck.width() / qimageCheck.height()
-        scrollAreaSize = self.size()
-        stackedPageWidget = qlabel.parentWidget() # self.stackPagesWidget is parentWidget
+        qimageCheck:QRect = qmovie.frameRect()
+        img_ratio:float = qimageCheck.width() / qimageCheck.height()
+        scrollAreaSize:QSize = self.size()
+        stackedPageWidget:QStackedWidget = qlabel.parentWidget() # self.stackPagesWidget is parentWidget
         self.logger.log(logging.NOTSET, f"ComicReader Page resize: {img_ratio}, container:{stackedPageWidget.size()}, SA size:{scrollAreaSize}")
         
         if True or img_ratio < Image_Framing.SQUARE:
@@ -1598,7 +1604,7 @@ class ComicReader(QScrollArea):
             # qlabel.setFixedHeight(height)
             qlabel.setFixedSize(width, height)
             
-            pt = PerfTimer('setpixmap')
+            pt = PerfTimer('setQMovie')
             qmovie.setScaledSize(QSize(width, height))
             if qlabel.movie() != qmovie:
                 qlabel.setMovie(qmovie)
@@ -1611,7 +1617,7 @@ class ComicReader(QScrollArea):
 
         if qlabel == self.currPageWidgetNode[0].val: # If resizing on visible page, ensure GIF is playing
             self.styleMovie()
-  
+
     def styleMovie(self, startFromBegin:bool=False):
         """
         Helper function to init / start stuff for the visible page
@@ -1627,7 +1633,14 @@ class ComicReader(QScrollArea):
             if qmovie.state() == QMovie.MovieState.NotRunning:
                 self.logger.debug("Started movie")
                 qmovie.setSpeed(114) # NOTE: Not sure but timing doesn't match Windows
-                qmovie.start()
+                # qmovie.start()
+                self.playMovieSgl.emit(qmovie)
+                
+
+    def startQMovieTimer(self, qmovie:QMovie):
+        # qmovie:QMovie = self.currPageWidgetNode.val.movie()
+        self.logger.debug("Delayed start movie")
+        qmovie.start()
 
     def visualRefreshPage(self):
         """
@@ -1641,7 +1654,7 @@ class ComicReader(QScrollArea):
 
     def changePage(self, forwards:bool=True):
         """
-        Visually change page, then preloading the next page
+        Visually change page (by one), then preload  the next page
         """
 
         dir:int = 1 if forwards else -1
@@ -1656,21 +1669,16 @@ class ComicReader(QScrollArea):
         self.currPageWidgetNode = self.currPageWidgetNode[dir]
         self.currPageIdx += dir # Change page number
 
-        self.visualRefreshPage()
-        # self.stackPagesWidget.setCurrentWidget(self.currPageWidgetNode.val) # Set current widget to new page
-        # self.resizeStackedWidget(height=True, width=True)
-        # self.verticalScrollBar().setValue(0) # reset to top of page
-        # self.styleMovie(startFromBegin=True) # Start playing GIF
-        # QApplication.processEvents() # display page before continuing
+        self.visualRefreshPage() # Style current page and display
 
         # Preload and resize next page in that direction, odd number so use n-1/2 in same direction
         preloadOffset:int = dir*(self.prefetchPageCount//2)
         preloadPageIdx:int = self.currPageIdx + preloadOffset
         
         if preloadPageIdx >= 0 and preloadPageIdx < self.pageCount and preloadPageIdx not in list(self.getPageRange(self.currPageIdx-dir)):
-            self.logger.debug(f"Preload page {preloadPageIdx}")
+            self.logger.log(logging.NOTSET, f"Preload page {preloadPageIdx}")
             lastPageWidget = self.currPageWidgetNode[preloadOffset]
-            self.loadPage(lastPageWidget.val, preloadPageIdx, hardLoad=False)
+            self.loadPageFromReadable(lastPageWidget.val, preloadPageIdx, hardLoad=False)
             
             if self.debug: # NOTE: Clean up-
                 if dir > 0:
@@ -1724,7 +1732,7 @@ class ComicReader(QScrollArea):
         # Load remaining pages
         for l_page_idx in loadPageSet:
             currPageOffset:int = l_page_idx - self.currPageIdx
-            self.loadPage(self.currPageWidgetNode[currPageOffset].val, l_page_idx, 
+            self.loadPageFromReadable(self.currPageWidgetNode[currPageOffset].val, l_page_idx, 
                 hardLoad=(l_page_idx == page_idx), 
                 skipResize=False)
             if l_page_idx == page_idx:
@@ -1771,7 +1779,7 @@ class ComicReader(QScrollArea):
         # Implementation stolen from StackOverflow
         # self.logger.debug("Creating comicReader tooltip")
         toolTipTimer = PerfTimer()
-        img:QImage = getQImg(self.readable.getPage(self.currPageIdx, False))
+        img:QImage = ComicFile.getQImg(self.readable.getPage(self.currPageIdx, False))
         img = img.scaled(200, 200, aspectRatioMode=Qt.AspectRatioMode.KeepAspectRatio,
             transformMode=Qt.TransformationMode.SmoothTransformation)
         buffer = QBuffer()

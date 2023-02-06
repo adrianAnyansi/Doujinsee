@@ -17,7 +17,7 @@ import ext_lib.rarfile as rarfile
 # from rarfile import RarFile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
 
-from PyQt6.QtGui import QImage, QPixmap, QMovie
+from PyQt6.QtGui import QImage, QPixmap, QMovie, QImageReader
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 
 class ComicFile(object):
@@ -40,6 +40,7 @@ class ComicFile(object):
     classLogger = logging.getLogger(__name__)
 
     QIMAGE_WIDTH_LIMIT:int = 2000
+    DOWNSCALE_QIMAGE:bool = True
 
     class UninitException(Exception):
         """
@@ -48,6 +49,7 @@ class ComicFile(object):
         """
 
     # Static helper function
+    @staticmethod
     def Create(filepath:Any, skipDirectoryList=True) -> "ComicFile":
         """
         Return the correct object based on type
@@ -79,6 +81,7 @@ class ComicFile(object):
 
         raise Exception(f"File_ext was {file_ext} but nothing was returned")
 
+    @staticmethod
     def Build(comicFileJSON:Dict, skipDirList=True):
         "Build a comicFile from a JSON* object"
         # NOTE: Only what's used here should be
@@ -101,7 +104,7 @@ class ComicFile(object):
         self.filename:str = filepath.stem #filepath.split("\\")[-1]
         
         self.missing:bool = not filepath.exists() # file reference exists
-        self.animated:bool = False # comicFile contains an animated image
+        # self.animated:bool = False # comicFile contains an animated image
         
         self.byteSize:int = None
         self.directoryList:List[str] = None # list of page filenames*
@@ -120,6 +123,7 @@ class ComicFile(object):
         Will not run more than once unless the force param is used.
         """
         if force or not self.directoryList:
+            # self.classLogger.info(f"Directory Load {self.filepath}")
             self.directoryList = self.getDirectoryList()
             self.pageCount = len(self.directoryList)
             self.loadedPages = [None] * self.pageCount 
@@ -175,7 +179,7 @@ class ComicFile(object):
         """
         Return True if page is loaded in the cache
         """
-        return self.loadedPages and (len(self.loadedPages) < page_idx) and (self.loadedPages[page_idx] != None)
+        return self.loadedPages and (page_idx < len(self.loadedPages)) and (self.loadedPages[page_idx] != None)
 
     def getPage(self, page_idx:int, noPrefetch=True, cacheOnly=False) -> QImage:
         """
@@ -222,7 +226,7 @@ class ComicFile(object):
             self.loadedPages[page_idx] = None
             del obj_ref
 
-    def loadAllPages(self) -> QImage:
+    def loadAllPagesToCache(self) -> bool:
         "Load all content from the source at once into cache"
         raise NotImplementedError("Function not implemented")
 
@@ -258,16 +262,19 @@ class ComicFile(object):
         BYTE_SIZE = 'byteSize'
         FILEPATH = 'filepath'
         M_DATE = 'm_date'
+        ANIMATED = 'animated'
+        PAGE_COUNT = 'pageCount'
 
 
     def toJSON(self) -> object:
         "Return json object to represent a comicFile"
 
         return {
-                # 'filename': self.filename,
                 ComicFile.JSONName.FILEPATH: self.absPath,
                 ComicFile.JSONName.BYTE_SIZE: self.getByteSize(),
-                ComicFile.JSONName.M_DATE : self.getModifiedDate()
+                ComicFile.JSONName.M_DATE : self.getModifiedDate(),
+                # ComicFile.JSONName.ANIMATED : self.animated,
+                # ComicFile.JSONName.PAGE_COUNT : self.pageCount
                 # 'type': self.type
                 }
 
@@ -291,15 +298,132 @@ class ComicFile(object):
             return None
 
     @staticmethod
-    def createQImage(img_bytes:bytes, img_file_ext:str) -> str:
+    def createQImage(img_bytes:bytes, img_file_ext:str) -> QImage:
+        # qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
         qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
         if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats
             ComicFile.classLogger.warning("Invalid image parsed")
             qimg = QImage.fromData(img_bytes)
         # TODO: Confirm this order is faster
-        if qimg and qimg.size().width() > ComicFile.QIMAGE_WIDTH_LIMIT:
+        # qimg = qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
+        
+        if ComicFile.DOWNSCALE_QIMAGE and qimg and qimg.size().width() > ComicFile.QIMAGE_WIDTH_LIMIT:
             qimg = qimg.scaledToWidth(ComicFile.QIMAGE_WIDTH_LIMIT)
-        return qimg.convertToFormat(QImage.Format.Format_RGB32) # TODO: Confirm no page is invalid here by brute force
+        qimg.convertTo(QImage.Format.Format_RGB32) # Convert in place
+        return qimg
+
+    @staticmethod
+    def createQImageFromReader(img_bytes:bytes, img_file_ext:str) -> QImage:
+        """
+        Create QImage from QImageReader
+        """
+        imgReader:QImageReader = QImageReader()
+        buffer:QBuffer = QBuffer()
+        buffer.setData(img_bytes)
+        buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        imgReader.setDevice(buffer)
+        imgReader.setFormat(bytes(img_file_ext, encoding='utf-8'))
+        qimg:QImage = imgReader.read()
+
+        if ComicFile.DOWNSCALE_QIMAGE and qimg and qimg.size().width() > ComicFile.QIMAGE_WIDTH_LIMIT:
+            qimg = qimg.scaledToWidth(ComicFile.QIMAGE_WIDTH_LIMIT)
+        qimg.convertTo(QImage.Format.Format_RGB32) # Convert in place
+
+        buffer.deleteLater() # NOTE: Deleting
+        del imgReader
+
+        return qimg
+    
+    @staticmethod
+    def createQImageFromReaderFN(img_filename:str) -> QImage:
+        """
+        Create QImage using filename
+        """
+        imgReader:QImageReader = QImageReader(img_filename)
+        qimg:QImage = imgReader.read()
+
+        del imgReader
+
+        return qimg
+    
+    @staticmethod
+    def createQMovieFromFile(filename:str):
+        qmovie:QMovie = QMovie(filename)
+        return qmovie
+
+    @staticmethod
+    def createQMovieFromGIFRef(gif_ref:"GIF_Reference") -> QMovie:
+        """
+        Create a buffer, byteArray & QMovie from bytes
+        """
+        if gif_ref.gif_movie:
+            return gif_ref.gif_movie
+        elif gif_ref.absfilename:
+            qmovie:QMovie = ComicFile.createQMovieFromFile(gif_ref.absfilename)
+        elif gif_ref.file_bytes:
+            gif_ref.gif_data = QByteArray(gif_ref.file_bytes) # QByteArray declared separately
+            gif_ref.gif_buffer = QBuffer(gif_ref.gif_data) # Buffer declared separately (can use set bytes)
+            gif_ref.gif_buffer.setOpenMode(QIODevice.OpenModeFlag.ReadOnly) # setOpenMode used not open
+            
+            qmovie:QMovie = QMovie(gif_ref.gif_buffer, bytes('gif', encoding='utf-8')) # This seems to work, but the bug is the lost of reference to background objects
+            if qmovie.isValid() == False:
+                ComicFile.classLogger.warning(f"Failed to make a valid QMovie from bytes")
+                qmovie:QMovie = QMovie(gif_ref.gif_buffer)
+
+        gif_ref.gif_movie = qmovie
+        qmovie.setCacheMode(QMovie.CacheMode.CacheAll)
+        return qmovie
+    
+    @staticmethod
+    def getQImg(qImgLike, useFrameNum:int=0) -> QImage:
+        if isinstance(qImgLike, QImage):
+            return qImgLike
+        elif isinstance(qImgLike, GIF_Reference):
+            if qImgLike.absfilename:
+                return ComicFile.createQImageFromReaderFN(qImgLike.absfilename)
+            else:
+                return ComicFile.createQImageFromReader(qImgLike.file_bytes, 'GIF')
+        elif isinstance(qImgLike, QMovie):
+            print(f"currframenumber is {qImgLike.currentFrameNumber()}")
+            if qImgLike.currentFrameNumber() != useFrameNum:
+                qImgLike.jumpToFrame(useFrameNum)
+            qimg:QImage = qImgLike.currentImage()
+            return qimg
+
+
+class GIF_Reference(object):
+    "Class containing GIF ref/data so to load a QMovie in MainThread"
+
+    def __init__(self, trueFilename:str, absfilename:str=None, file_bytes:bytes=None) -> None:
+        
+        self.absfilename:str = absfilename
+        self.file_bytes:bytes = file_bytes
+        self.filename:str = trueFilename
+
+        self.gif_buffer:QBuffer = None  # Keep buffer for the bytes
+        self.gif_data:QByteArray = None
+        self.gif_movie:QMovie = None
+
+    def getQMovie(self) -> QMovie:
+        return ComicFile.createQMovieFromGIFRef(self)
+    
+    def sizeInBytes(self) -> int:
+        if self.file_bytes:
+            return len(self.file_bytes)
+        elif self.absfilename:
+            filepath = Path(self.absfilename)
+            return filepath.stat().st_size
+        
+    def __del__(self):
+        "Delete buffer & etc safely"
+        if self.gif_movie:
+            self.gif_movie.deleteLater()
+        if self.gif_buffer:
+            self.gif_buffer.deleteLater()
+        if self.gif_data:
+            del self.gif_data
+        
+    
 
 class ComicZipFile(ComicFile):
     """
@@ -359,8 +483,8 @@ class ComicZipFile(ComicFile):
             file_ext:str = getFileExtension(file_name, throwError=False)
             if file_ext in File_Formats.IMAGE_LIKE_SET:
                 namelist.append(file_name)
-                if file_ext in File_Formats.MOVIE_SET:
-                    self.animated = True
+                # if file_ext in File_Formats.MOVIE_SET:
+                #     self.animated = True
         # namelist = [file_name for file_name in self.zip.namelist() 
         #     if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_LIKE_SET]
         namelist.sort()
@@ -377,7 +501,7 @@ class ComicZipFile(ComicFile):
     def loadPage(self, page_idx:int) -> QImage:
         "Loads and returns page as QImage from zip archive"
         self.openZip()
-        self.classLogger.debug(f"Load {page_idx} from {self.type} file")
+        self.classLogger.debug(f"Loading {page_idx} from {self.type} file")
         img_file_ext = getFileExtension(self.directoryList[page_idx])
         
         try:
@@ -388,20 +512,21 @@ class ComicZipFile(ComicFile):
 
         if img_file_ext.lower() == File_Formats.GIF: # So Qt is very precise here, otherwise a crash occurs
             
-            gif_bytes:QByteArray = QByteArray(img_bytes) # QByteArray declared separately
-            buffer:QBuffer = QBuffer(gif_bytes) # Buffer declared separately (can use set bytes)
-            buffer.setOpenMode(QIODevice.OpenModeFlag.ReadOnly) # setOpenMode used not open
+            # gif_bytes:QByteArray = QByteArray(img_bytes) # QByteArray declared separately
+            # buffer:QBuffer = QBuffer(gif_bytes) # Buffer declared separately (can use set bytes)
+            # buffer.setOpenMode(QIODevice.OpenModeFlag.ReadOnly) # setOpenMode used not open
             
-            # gif_ext_bytes:bytes = 
-            qmovie:QMovie = QMovie(buffer, bytes(img_file_ext, encoding='utf-8')) # This seems to work, but the bug is the lost of reference to background objects
+            # qmovie:QMovie = QMovie(buffer, bytes(img_file_ext, encoding='utf-8')) # This seems to work, but the bug is the lost of reference to background objects
+            # qmovie.setCacheMode(QMovie.CacheMode.CacheAll)
 
-            self.pageObjectRef[page_idx] = (buffer, gif_bytes) # FIXME: If silent crash occurs with GIF,check here
-            self.classLogger.debug("Added new buffer+gif_bytes to queue")
-            # self.pageObjectRef.append((buffer, gif_bytes))
-            return qmovie
+            # self.pageObjectRef[page_idx] = (buffer, gif_bytes) # FIXME: If silent crash occurs with GIF,check here
+            # self.classLogger.debug("Added new buffer+gif_bytes to queue")
+            # return qmovie
+        
+            return GIF_Reference(trueFilename=self.directoryList[page_idx], file_bytes=img_bytes)
         
         else:
-            return ComicFile.createQImage(img_bytes, img_file_ext)
+            return ComicFile.createQImageFromReader(img_bytes, img_file_ext)
 
     # TODO: Overload zip so the qmovie & obj refs will be deleted
 
@@ -441,6 +566,10 @@ class ComicFolderFile(ComicFile):
                     n_filelist.extend(nested_path_scan(file_iter))
                 elif file_iter.suffix.lower()[1:] in File_Formats.IMAGE_LIKE_SET:
                     n_filelist.append(file_iter.relative_to(self.folder))
+                    # self.classLogger.info(f"File_ext is {file_iter.suffix.lower()[1:]}")
+                    # if file_iter.suffix.lower()[1:] in File_Formats.MOVIE_SET:
+                        # self.animated = True
+                    #     self.classLogger.info(f"Setting true {file_iter.suffix.lower()[1:]}")
                 # TODO: If archive, pull data into here
             return n_filelist
 
@@ -466,15 +595,28 @@ class ComicFolderFile(ComicFile):
 
     def loadPage(self, page_idx) -> QImage:
         "Loads and returns page as qimage from folder"
-        self.classLogger.debug(f"Load page {page_idx} from folder")
-        img_file_ext = getFileExtension(self.directoryList[page_idx])
-        img_bytes = open(rf"{self.folder}\{self.directoryList[page_idx]}", mode="rb", buffering=0).read()
+        self.classLogger.debug(f"Loading page {page_idx} from folder")
+        img_file_ext:str = getFileExtension(self.directoryList[page_idx])
 
         if img_file_ext.lower() == File_Formats.GIF:
-            qmovie:QMovie = QMovie(str(self.filepath / self.directoryList[page_idx]))
-            return qmovie
+            # qmovie:QMovie = QMovie(str(self.filepath / self.directoryList[page_idx]))
+            # # qmovie.setCacheMode(QMovie.CacheMode.CacheAll)
+            # return qmovie
+            return GIF_Reference(trueFilename=self.directoryList[page_idx], absfilename=str(self.filepath / self.directoryList[page_idx]))
         else:
-            return ComicFile.createQImage(img_bytes, img_file_ext)
+            # NOTE: No buffer, reading the entire file as a 
+            img_bytes:bytes = open(str(self.folder / self.directoryList[page_idx]), mode="rb", buffering=0).read()
+            return ComicFile.createQImageFromReader(img_bytes, img_file_ext)
+            # return ComicFile.createQImage(img_bytes, img_file_ext)
+
+    def loadAllPagesToCache(self) -> bool:
+        "Loads all pages through the loadPage function from disk"
+
+        self.classLogger.debug(f"Loading all {self.pageCount} pages from folder")
+        for page_idx in range(len(self.loadedPages)):
+            if self.loadedPages[page_idx] != None:
+                self.loadPageToCache(page_idx)
+        return True
 
     def deleteFileOnDisk(self) -> None:
         "Unlink zip and delete file"

@@ -95,7 +95,7 @@ class FlowLayout(QLayout):
         # else:
         #     height:int = self.doLayout(QRect(0, 0, width, 0), testOnly=True)
         #     self.layoutCache[tupleList] = height
-        self.logger.debug(f"Height for width called {width}")
+        self.logger.log(logging.NOTSET, f"Height for width called {width}")
 
         if self.heightCache: # NOTE: little to no perf
             return self.heightCache
