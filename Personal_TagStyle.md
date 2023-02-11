@@ -215,6 +215,7 @@ The behaviour of how characters act. Usually applies to the primary characters i
 
 ### State of Mind (internal)
 [mind_break] - User loses their mind for an extended period of time due to actions. (Must not be recovered immediately after sex act)
+[mind_control] - User actions/mind are being controlled, but they are aware of the control.
 [sleeping] - During some sex act (oral, pen, foreplay), a character is asleep.
 [uncontrollable] - Char cannot help themselves into performing sex/other due to internal desire
 [naive] - character is unaware of sex acts or that sex is occurring (doesn't apply to inexperience)
@@ -313,6 +314,7 @@ Can also be fulfilled if character cannot masturbate but is being teased or etc.
 [conception] - Shows egg/sperm being conviened
 *[huge_load] - Char cums more than possible, minimum must be > double hand-full in one shot
 *[pre_cum] - Char pre_cums a lot, must create puddle/stain/cum-like amount.
+[leg_lock]
 
 ### Mouth
 [gag]  - Mouth of user is gagged with an object
@@ -347,6 +349,7 @@ Can also be fulfilled if character cannot masturbate but is being teased or etc.
 [filming] - 
 [phone_sex]
 [selfcest]
+[body_modification] - change is made to char body that is not simple expansion/growth. Usually sci-fi
 
 
 

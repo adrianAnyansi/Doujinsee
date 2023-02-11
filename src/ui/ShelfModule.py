@@ -280,7 +280,7 @@ class ReadableLibrary(QScrollArea):
 
     QUEUE_NOCOVER_TIME = 20
     QUEUE_COVER_TIME = 1
-    PANEL_TIME_PER_ITER = 40
+    PANEL_TIME_PER_ITER = 140
     QUEUE_CHECK_INTERVAL = 100
     
     def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, initReadableList:List[Readable]=None,

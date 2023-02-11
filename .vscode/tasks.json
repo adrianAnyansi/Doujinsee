@@ -13,7 +13,11 @@
             "label": "Build PyInstaller Project",
             "type": "shell",
             "command": "pyinstaller Doujinsee.spec --noconfirm",
-            "problemMatcher": []
+            "problemMatcher": [],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
         },
         {
             "label": "Generate SnakeViz from testSuite",
