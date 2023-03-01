@@ -322,7 +322,8 @@ class ComicFile(object):
         buffer.setData(img_bytes)
         buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         imgReader.setDevice(buffer)
-        imgReader.setFormat(bytes(img_file_ext, encoding='utf-8'))
+        # imgReader.setFormat(bytes(img_file_ext, encoding='utf-8'))
+        # NOTE: Cause some images have the wrong format, allowing ImageReader to determine it
         qimg:QImage = imgReader.read()
 
         if ComicFile.DOWNSCALE_QIMAGE and qimg and qimg.size().width() > ComicFile.QIMAGE_WIDTH_LIMIT:

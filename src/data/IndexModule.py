@@ -89,14 +89,20 @@ class IndexTagColor(object):
         'TG:futanari': QColor("#B60E84"), # deep purple
         'TG:shemale': QColor("#B60E84"), # deep purple
         'TG:f:dick growth': QColor("#B60E84"), # deep purple
+        
         # Transformation tags
         'TG:transformation': QColor("#6830D0"), # dark purple-pink
         'TG:f:transformation': QColor("#6830D0"),
         'TG:m:transformation': QColor("#6830D0"),
+        'TG:futa:transformation': QColor("#6830D0"), 
+        'TG:fluid change':QColor("#6830D0"), 
+
         # Caution tags
         'TG:NTR': QColor("red"),
         'TG:cuck': QColor("red"),
         'TG:yaoi': QColor("red"),
+        'TG:delete': QColor("red"),
+        
         # Yellow for caution
     }
 

@@ -219,11 +219,11 @@ class ComicPanel (QFrame):
             paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Red)
             paintbrush.resetTransform()
         
-        elif len(self.readable.details.tags) > 1:
+        if len(self.readable.details.tags) == 0 or 'untagged' in self.readable.details.tags.strList:
             painterPath = QPainterPath()
             circleRadius = 10.0
             painterPath.addEllipse(QPointF(circleRadius, qpixmap.height()-circleRadius), circleRadius, circleRadius)
-            paintbrush.fillPath(painterPath, QColor(0, 200, 0, 150))
+            paintbrush.fillPath(painterPath, QColor(0, 200, 0, 170))
         
         paintbrush.end()
 
@@ -1568,11 +1568,11 @@ class ComicReader(QScrollArea):
         If horizontal, allow image to scale horizontally relative to previous img ratio
         """
 
-        if not qimg: # Do not resize/display, ignore resize request
+        if not qimg or not qimg.rect().isValid(): # Do not resize/display, ignore resize request
             # TODO: Get qlabel ref so I know which one is not available, also further defer that resize
             self.logger.warning(f"Image is not available, resize was ignored")
             return
-        
+
         resizePagePT = PerfTimer()
         img_ratio:float = qimg.width() / qimg.height()
         scrollAreaSize:QSize = self.size()

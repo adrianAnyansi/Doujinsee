@@ -460,7 +460,7 @@ class Comic(Readable):
         new_comic.skipCover = comicJSON.get(Comic.JSONName.SKIP_COVER)
         # NOTE: datetime gets created automatically
         new_comic.readHistory = comicJSON[Comic.JSONName.READ_HISTORY]
-        new_comic.downloadDate = comicJSON[Comic.JSONName.DOWNLOAD_DATE]
+        new_comic.downloadDate = datetime.fromisoformat(comicJSON[Comic.JSONName.DOWNLOAD_DATE])
 
         new_comic.pageMapping = comicJSON[Comic.JSONName.PAGE_MAPPING]
         # new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
