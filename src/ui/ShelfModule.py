@@ -94,6 +94,7 @@ class ComicPanel (QFrame):
         self.gridLayout.setHorizontalSpacing(2)
         horizontalOffset:int = int(self.gridLayout.horizontalSpacing() + ComicPanel.RIGHT_SIDE_WIDTH)
 
+        # self.baseQPixmap:QImage = None 
         self.imageLabel:QLabel = QLabel()
         # set up imageLabel later, for now set to default vertical size
         # self.imageLabel.setFixedSize(ComicPanel.COVER_PAGE_V_WIDTH, ComicPanel.COVER_PAGE_H_HEIGHT)
@@ -140,7 +141,13 @@ class ComicPanel (QFrame):
         self.pageNumLabel.setStyleSheet("""background-color: green; color: snow; 
             font-weight: 800; padding:2px; border-radius: 5px""")
 
+        # Tag color
+        # self.tagCircleLabel:QLabel = QLabel()
+        # self.tagCircleLabel.setStyleSheet("""background-color: green; color: snow; 
+        #     font-weight: 800; padding:5px; border-radius: 5px """)
+
         # TODO: Ranking, Overlays, etc
+        #----------------------------
 
         self.gridLayout.setRowStretch(0,1) # Allow row 0 to stretch for image size
         self.gridLayout.setRowStretch(1,0) # Allow row 0 to stretch for image size
@@ -149,6 +156,9 @@ class ComicPanel (QFrame):
                                            # NOTE: Row, col, rowspan, colspan
         self.gridLayout.addWidget(self.imageLabel, 0, 0, 4, 2, Qt.AlignmentFlag.AlignCenter)
         self.gridLayout.addWidget(self.pageNumLabel, 2, 1, Qt.AlignmentFlag.AlignLeft)
+        
+        # self.gridLayout.addWidget(self.tagCircleLabel, 1, 1, Qt.AlignmentFlag.AlignCenter)
+
         self.gridLayout.addWidget(self.artistLabel, 4, 0, 1, 2, Qt.AlignmentFlag.AlignCenter)
         self.gridLayout.addWidget(self.titleLabel, 5, 0, 1, 2, Qt.AlignmentFlag.AlignCenter)
 
@@ -166,6 +176,8 @@ class ComicPanel (QFrame):
 
         self.pageNumLabel.setText(str(self.readable.pageCount))
 
+        # NOTE: Redraw over cover image - but only if something significant was changed
+        QThreadPool.globalInstance().start(ComicPanel.LoadCreateCoverImage(self.readable))
 
     def showCoverImage(self, qimg:QImage):
         "Update image label with cover image"
@@ -184,6 +196,7 @@ class ComicPanel (QFrame):
         qpixmap:QPixmap = QPixmap.fromImage(qimg.scaledToHeight(self.imageLabel.height(),
                 Qt.TransformationMode.FastTransformation)) # Already near/close to same height
 
+        # self.baseQPixmap = qpixmap
         # formalize and move out of this image
         paintbrush:QPainter = QPainter(qpixmap)
         # self.classLogger.info(f"{self.readable.hasAnimated}")
@@ -196,7 +209,7 @@ class ComicPanel (QFrame):
             paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.DarkGreen)
             paintbrush.resetTransform()
 
-        elif self.readable.hasAnimated:
+        elif self.readable.hasAnimated: # TODO: Needs to be looked at
             paintbrush.rotate(45.0)
             paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Cyan)
             paintbrush.resetTransform()
@@ -205,9 +218,14 @@ class ComicPanel (QFrame):
             paintbrush.rotate(45.0)
             paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Red)
             paintbrush.resetTransform()
-
-        if paintbrush:
-            paintbrush.end()
+        
+        elif len(self.readable.details.tags) > 1:
+            painterPath = QPainterPath()
+            circleRadius = 10.0
+            painterPath.addEllipse(QPointF(circleRadius, qpixmap.height()-circleRadius), circleRadius, circleRadius)
+            paintbrush.fillPath(painterPath, QColor(0, 200, 0, 150))
+        
+        paintbrush.end()
 
         self.imageLabel.setPixmap(qpixmap)
 
@@ -300,6 +318,7 @@ class ReadableLibrary(QScrollArea):
         self.loadComicPanelsTimer:PerfTimer = None # debug timer
         self.filterId:int = -1
         self.filterIdLock:Lock = Lock()
+        self.displayedFilterStatusTxt:str = 'Total:'
 
         # Shelf Filter
         self.shelfFilter:SearchExp = shelfFilter # filter
@@ -315,9 +334,12 @@ class ReadableLibrary(QScrollArea):
         self.comicLoadTimer.timeout.connect(self.evalComicQueue)
         self.pauseComicQueueBool:bool = True
 
+        # 
+
         self.logger:logging.Logger = logging.getLogger("ReadableLibrary")
 
         # Set UI elements around main scrollarea
+        # ---------------------------------------
         self.resizeEvent = self.libSAResizeHandler
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, 
             bg_color='purple', widthPx=14))
@@ -382,6 +404,11 @@ class ReadableLibrary(QScrollArea):
         self.alphaAction.triggered.connect(self.alphabetaticalSort)
         self.addAction(self.alphaAction)
 
+        self.hideDetailPaneAction:QAction = QAction()
+        self.hideDetailPaneAction.setShortcut("Ctrl+D")
+        self.hideDetailPaneAction.triggered.connect(self.hideDetailsPane)
+        self.addAction(self.hideDetailPaneAction)
+
     # ===============================================================
 
     def wheelEvent(self, scrEvent:QWheelEvent) -> None:
@@ -431,7 +458,7 @@ class ReadableLibrary(QScrollArea):
             self.addComicPanel(readable, True)
         # self.containerWidget.setUpdatesEnabled(True)
         # self.containerWidget.show()
-        self.comicTotalLabel.setText(f'Total: {len(self.displayReadableList)}')
+        # self.updateComicDisplayLabel(f'Total: {len(self.displayReadableList)}')
         self.update() # re-paints the window
 
     def addComicPanel(self, readable:Readable,  paintWhenAdded=True):
@@ -472,11 +499,12 @@ class ReadableLibrary(QScrollArea):
         # NOTE: Does not work with searchExp
         if self.lastSearchStr:
             # comicPanel.setDisabled(not ReadableLibrary.isSearchTxtInReadable(readable, self.lastSearchStr))
-            FlowLayout.setDisplayFlag(comicPanel, not ReadableLibrary.isSearchTxtInReadable(readable, self.lastSearchStr))
+            FlowLayout.setHiddenFlag(comicPanel, not ReadableLibrary.isSearchTxtInReadable(readable, self.lastSearchStr))
         
         QApplication.processEvents()
         # self.containerWidget.setUpdatesEnabled(True)
         if paintWhenAdded:
+            self.updateComicDisplayLabel(f'Total: {len(self.displayReadableList)}')
             self.update()
 
     def queueComic(self, readable:Readable):
@@ -577,7 +605,11 @@ class ReadableLibrary(QScrollArea):
     def setupSidebarBtns(self):
         "Setup widgets for sidebar in advance"
 
-        self.comicTotalLabel = QLabel("Total: #")
+        self.comicTotalLabel = QLabel(self.displayedFilterStatusTxt)
+        def delLabelRef ():
+            self.logger.info("Deleting ref to total label")
+            self.comicTotalLabel = None
+        self.comicTotalLabel.destroyed.connect(delLabelRef)
 
         self.shuffleBtn = QToolButton()
         self.shuffleBtn.setToolTip("Shuffle order (cause I can)")
@@ -610,6 +642,17 @@ class ReadableLibrary(QScrollArea):
         gridLayout.addWidget(self.shuffleBtn, 1, 1)
 
         gridLayout.addWidget(self.openRandomBtn, 2, 0)
+    
+    def unloadSidebar(self):
+        "Delete sidebar button references"
+        self.comicTotalLabel = None
+
+    def updateComicDisplayLabel(self, upd_text:str):
+        "Helper function to update the library status"
+
+        self.displayedFilterStatusTxt = upd_text
+        if self.comicTotalLabel and self.comicTotalLabel:
+            self.comicTotalLabel.setText(self.displayedFilterStatusTxt)
 
     # -------------- Implement library searching ------------------
     
@@ -662,32 +705,41 @@ class ReadableLibrary(QScrollArea):
         if search_txt == "":
             for cmPanel in self.panelList:
                 if filterInterrupt(): return
-                FlowLayout.setDisplayFlag(cmPanel, False)
+                FlowLayout.setHiddenFlag(cmPanel, False)
+            self.updateComicDisplayLabel(f'Total: {len(self.displayReadableList)}')
         else:
             ssearchExp:SearchExp = SearchExp(search_txt) # check if valid searchExp
-            
+            passed:int = 0
+            searchFlag:str = 'G-S'
+
             if ssearchExp.valid:
+                searchFlag = 'SE-S'
                 try:
                     p_timer:PerfTimer = PerfTimer('searchExpParsing')
                     # NOTE: I might roll my own parser. It's actually super heavy but I only gotta do it once though.
                     yamlObj:Any = SearchExp.parseYAMLValue(ssearchExp.value)
                     for cmPanel in self.panelList:
                         if filterInterrupt(): return
-                        # cmPanel.setDisabled(not cmPanel.readable.matchSearchExp(ssearchExp, yamlObj, preCalcd=True) )
-                        FlowLayout.setDisplayFlag(cmPanel, not cmPanel.readable.matchSearchExp(ssearchExp, yamlObj, preCalcd=True))
-                    self.logger.debug(f"SearchExp took {p_timer.readHStr()}")
+                        displayBool:bool = not cmPanel.readable.matchSearchExp(ssearchExp, yamlObj, preCalcd=True)
+                        FlowLayout.setHiddenFlag(cmPanel, displayBool)
+                        if not displayBool:
+                            passed += 1
+                    self.logger.log(logging.NOTSET, f"SearchExp took {p_timer.readHStr()}")
                 except:
-                    self.logger.debug("Failed to parse searchExp value. early quit")
+                    self.logger.debug("Failed to parse searchExp value. Early quit")
 
             else:
                 # NOTE: This takes like 20ms, Im not interrupting that
                 p_timer = PerfTimer()
                 for cmPanel in self.panelList:
                     if filterInterrupt(): return
-                    # cmPanel.setDisabled(not ReadableLibrary.isSearchTxtInReadable(cmPanel.readable, search_txt))
-                    FlowLayout.setDisplayFlag(cmPanel, not ReadableLibrary.isSearchTxtInReadable(cmPanel.readable, search_txt))
-                self.logger.debug(f"General search took {p_timer.readHStr()}")
+                    displayBool:bool = not ReadableLibrary.isSearchTxtInReadable(cmPanel.readable, search_txt)
+                    FlowLayout.setHiddenFlag(cmPanel, displayBool)
+                    if not displayBool:
+                        passed += 1
+                self.logger.log(logging.NOTSET, f"General search took {p_timer.readHStr()}")
                 
+            self.updateComicDisplayLabel(f'{searchFlag}: {passed}/{len(self.displayReadableList)}')
         # Force re-layout manually
         # self.logger.info(f"Completed filter {currFilterId}")
         # self.containerWidget.layout().doLayout(self.containerWidget.contentsRect(), testOnly=False)

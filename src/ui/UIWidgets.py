@@ -850,7 +850,10 @@ class QCustomTextEdit(QTextEdit):
             rect.setWidth(2)
             painter = QPainter(self.viewport())
             # painter.fillRect(rect, self.textColor())
-            timeSinceFlip:float = (datetime.now() - self.cursorFlipTime).total_seconds()*1000
+            
+            timeSinceFlip:float = 0
+            if self.cursorFlipTime:
+                timeSinceFlip:float = (datetime.now() - self.cursorFlipTime).total_seconds()*1000
             self.cursorOn = (timeSinceFlip % (self.cursorFlipIntervalMs * 2)) < self.cursorFlipIntervalMs
             # self.logger.warning(f"set {self.cursorOn}, {timeSinceFlip}ms for time {self.cursorFlipIntervalMs}")
             # self.cursorOn = not self.cursorOn

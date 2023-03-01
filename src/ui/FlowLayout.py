@@ -248,5 +248,5 @@ class FlowLayout(QLayout):
         self.itemList.sort(key=sortLambda)
         self.update()
 
-    def setDisplayFlag(cmPanel:QWidget, setFlag:bool):
+    def setHiddenFlag(cmPanel:QWidget, setFlag:bool):
         cmPanel.setHidden(setFlag)

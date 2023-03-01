@@ -14,6 +14,8 @@ class AppPalette(object):
     widgetBG_alt_color = '#7f3ab0'
     widgetPopup_color = "#ce1cff"
 
+    widgetBG_dark_purple = '#461469'
+
     qmenu_hover_color = "#9130b3"
 
     contextMenu_bg_color = "#4b2691"

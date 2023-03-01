@@ -107,19 +107,31 @@ class DatabaseView(QFrame):
 
         self.vLayout.setSpacing(0)
 
+        # TODO: Mute background colors
         self.setStyleSheet(f"""
             QTableWidget {{
                 background-color: {AppPalette.widgetBG_color};
-                color: {AppPalette.widgetFont_color};
+                color: white;
                 alternate-background-color: {AppPalette.widgetBG_alt_color};
             }}
             {AppPalette.qmenu_stylesheet}
+            
+            QHeaderView::section {{
+                border-top: 0px solid 4181C0;
+                border-bottom: 1px solid 4181C0;
+                border-right: 1px solid 4181C0;
+                background: #461469;
+                color: white;
+            }}
+            QTableCornerButton::section {{
+                background-color: #461469;
+            }}
         """)
         
         # ComicFile Header+table
         self.CF_Header:QLabel = QLabel(f"ComicFile [{len(self.DB_MAP.CF_Comic)}]")
         self.CFTableWidget:QTableWidget = QTableWidget(0, 7, parent=None)
-        self.CFTableWidget.setVerticalScrollBar(TransparentScrollBar(autoHide=False))
+        # self.CFTableWidget.setVerticalScrollBar(TransparentScrollBar(autoHide=False))
         
         # Comic Header+table
         self.Comic_Header:QLabel = QLabel(f"Comic [{len(self.DB_MAP.comic_CF)}]")
@@ -129,6 +141,9 @@ class DatabaseView(QFrame):
         # Volume Header+Table
         self.Volume_Header:QLabel = QLabel(f"Volume [{len(self.DB_MAP.volume_Comic)}]")
         self.VolumeTableWidget:QTableWidget = QTableWidget(0, 4, parent=None)
+
+        # Setup search bar
+        self.setupSearchBar()
         
         # Setup multiple header/tables
         self.setupComicFileUI()
@@ -165,6 +180,59 @@ class DatabaseView(QFrame):
     #     # self.setFixedWidth(a0.size().width())
     #     # return super().resizeEvent(a0)
 
+    def setupSearchBar(self):
+        """
+        Setup the search bar for database filtering
+        """
+
+        self.searchContainer = QWidget()
+        self.searchContainer.setLayout(QHBoxLayout())
+
+        self.searchLabel = QLabel('Search?')
+        self.searchLabel.setStyleSheet("""
+            color:white; font-size:20px;
+        """)
+        self.searchInput = QCustomTextEdit(None, singleLine=True)
+        self.searchInput.setStyleSheet("""
+            color:white; background: purple;
+        """)
+
+        self.searchContainer.layout().addWidget(self.searchLabel)
+        self.searchContainer.layout().addWidget(self.searchInput)
+
+        self.vLayout.addWidget(self.searchContainer)
+
+        self.searchInput.textChanged.connect(self.filterDB)
+        
+    def filterDB(self):
+        """
+        Filter text in the string
+        """
+        search_txt:str = self.searchInput.toPlainText()
+
+        def searchTextInTable(search_txt:str, tblWidget:QTableWidget, validColumns:List[int]=[]):
+            for row_idx in range(tblWidget.rowCount()):
+                hideRowFlag:bool = True
+                for col_idx in range(tblWidget.columnCount()):
+                    if not validColumns or col_idx in validColumns:
+                        cellText:str = tblWidget.item(row_idx, col_idx).text()
+                        cellText = cellText.lower() # TODO: Other stripping/sorting
+                        hideRowFlag &= not (search_txt in cellText)
+                        if not hideRowFlag: # Cant go from false -> true
+                            break
+                tblWidget.setRowHidden(row_idx, hideRowFlag)
+
+        if search_txt == "":
+            for row_idx in range(self.CFTableWidget.rowCount()):
+                self.CFTableWidget.showRow(row_idx)
+            for row_idx in range(self.ComicTableWidget.rowCount()):
+                self.ComicTableWidget.showRow(row_idx)
+            # TODO Add status
+        else:
+            searchTextInTable(search_txt, self.CFTableWidget)
+            searchTextInTable(search_txt, self.ComicTableWidget)
+
+
     def collapseContent(self, m0:QMouseEvent, header:QWidget):
         "Header has been clicked, collapse content"
 
@@ -172,10 +240,10 @@ class DatabaseView(QFrame):
         if content:
             currBool = not content.isVisible()
             content.setVisible(currBool)
-            if currBool: # if opened, collapse all others
-                for r_header in self.links:
-                    if r_header != header:
-                        self.links[r_header].setVisible(False)
+            # if currBool: # if opened, collapse all others
+            #     for r_header in self.links:
+            #         if r_header != header:
+            #             self.links[r_header].setVisible(False)
         # get widget, widget -> dict, toggle widget visibilty
         # set the other widgets to collapsed
         pass
@@ -223,6 +291,7 @@ class DatabaseView(QFrame):
             background-color: lightgreen;
             font-size: 20px;
             padding: 0.1em 0.5em;
+
             """)
 
         self.vLayout.addWidget(self.CF_Header, 0, Qt.AlignmentFlag.AlignTop)
@@ -330,7 +399,7 @@ class DatabaseView(QFrame):
             self.ComicTableWidget.setItem(row_idx, 0, nameWgt)
             self.ComicTableWidget.setItem(row_idx, 1, QTableWidgetItem(str(comic.pageCount)))
             self.ComicTableWidget.setItem(row_idx, 2, QTableWidgetItem(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comic.orphaned)]))
-            # self.ComicTableWidget.setItem(row_idx, 3, QTableWidgetItem(comic.downloadDate.isoformat()))
+            self.ComicTableWidget.setItem(row_idx, 3, QTableWidgetItem(comic.downloadDate.isoformat()))
     
         self.enableTableStuff(self.ComicTableWidget)
     
@@ -573,6 +642,7 @@ class CreateDialog(QDialog):
         # The Comic addition widget is made
         # empty comicList is possible
 
+# TODO: Move this out of DataView
 
 class VolumeComicListEditor(CollapsableWidget):
     """

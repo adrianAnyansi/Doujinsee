@@ -204,8 +204,10 @@ class Readable(object):
     def searchExpValues(self):
         "List of valid attributes that can be searched"
 
-        return ['id', 'isVolume', 'isComic', 'pageCount', Readable.JSONName.READ_HISTORY,
+        return ['isVolume', 'isComic', 'pageCount', Readable.JSONName.READ_HISTORY,
                 'rating']
+
+    COMPUTED_PROPERTIES = ['isVolume', 'isComic', 'pageCount', 'readHistory', 'rating']
 
     def mapToComicFileAndFileIdx(self, page_idx:int) -> Tuple[ComicFile, int]:
         """
@@ -268,21 +270,38 @@ class Readable(object):
     }
 
     def getPropValue(self, attrName:str) -> Any:
-        "Return propValue from this readable if attribute exists"
+        """
+        Return propValue from this readable if attribute exists
+        NOTE: Case-insensitive
+        """
+        attrName = attrName.lower()
 
         if attrName in Readable.SHORTHAND_PROPS:
             attrName = Readable.SHORTHAND_PROPS[attrName]
+
+        # if hasattr(self, attrName):
+        #     propValue = getattr(self, attrName, None)
+        # elif hasattr(self.details, attrName):
+        #     propValue = self.details.__dict__.get(attrName, None)
+        #     if isinstance(propValue, IndexSet):
+        #         propValue = propValue.strList
+
+        # FIXME: Building this per query is very slow, put this into class
+        attrLowerDict = {attr.lower():attr for attr in self.__dict__}
+        for attrN in self.COMPUTED_PROPERTIES:
+            attrLowerDict[attrN.lower()] = attrN
         
-        propValue = None
-        if hasattr(self, attrName):
-            propValue = getattr(self, attrName, None)
-        elif hasattr(self.details, attrName):
-            propValue = self.details.__dict__.get(attrName, None)
+        if attrName in attrLowerDict:
+            return getattr(self, attrLowerDict[attrName], None)
+        
+        detailsLowerDict = {attr.lower():attr for attr in self.details.__dict__}
+        if attrName in detailsLowerDict:
+            propValue = self.details.__dict__.get(detailsLowerDict[attrName], None)
             if isinstance(propValue, IndexSet):
                 propValue = propValue.strList
-            # propValue = getattr(self.details, attrName, None)
+            return propValue
 
-        return propValue
+        return None
 
     def matchSearchExp(self, searchExp:SearchExp, preCalcValue:Any=None, preCalcd:bool=False) -> bool:
         "Compare a detail/property of a Readable to a SearchExp"

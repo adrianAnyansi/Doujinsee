@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from typing import Any, Sequence, Type, Sequence, Iterable, Tuple, List, Union
+from typing import Any, Sequence, Type, Sequence, Iterable, Tuple, List, Union, Set
 import yaml
 from util.FuzzyMatchModule import FuzzyMatch
 from enum import Enum
@@ -53,6 +53,10 @@ class SearchExp(object):
             # Sequence 
             Has = '#'
             NotHas = '^'
+            HasEquals = '#='
+
+            # TODO: Since I never want to do pure list comparisons
+            # Should do a #= that does a set compare
             
             # SearchExp comparisons
             And = '&'
@@ -151,12 +155,17 @@ class SearchExp(object):
         compType:Type = SearchExp.DetermineVariableType(compValue)
 
         if searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
-            if compType == SearchExp.EMPTY_ITERABLE: # Cannot match numeric op, return false
-                return False
+            # TODO: When datetime, dont do this
+            if compIsList: # NOTE: Convert into length comparsion
+                compValue = len(compValue)
+                compIsList = False
+                compType = int
+            # elif compType == SearchExp.EMPTY_ITERABLE: # Cannot match numeric op, return false
+            #     return False
             elif compType not in SearchExp.NUMERIC_TYPES:
                 raise ValueError(f"For type {compType}, a numeric comparison {searchCompOp} cannot be used.")
 
-        evalValue:Any = searchValue
+        evalValue:Any = searchValue # Parse Python value from string
         if not skipYAMLParse:
             try:
                 evalValue:Any = SearchExp.parseYAMLValue(searchValue)
@@ -167,17 +176,26 @@ class SearchExp(object):
         evalIsList:bool = SearchExp.IsNonStrIterable(evalValue)
         evalType:Type = SearchExp.DetermineVariableType(evalValue)
 
+        # Cannot do seq has/not_has has if neither val is a sequence
         if searchCompOp in SearchExp.Term.Operator.SEQUENCE_COMPARISON and \
             (not compIsList and not evalIsList):
             raise ValueError(f"For the comparison {searchCompOp}, the either {evalValue} or {compValue} is not a sequence.")
+        
+        # If [...] = N (number), return len([..]) = N
+        if compIsList and evalType in SearchExp.NUMERIC_TYPES and searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
+            return SearchExp.CompareValue(SearchExp.Term.Operator.Equals, len(compValue), evalValue)
 
+        # If types do not match, return False
         if SearchExp.EMPTY_ITERABLE not in [evalType, compType] and \
             evalType != compType and \
             (compType not in [int, float] or evalType not in [int, float]):
             return False
+        
 
         # NOTE: Types are the same, comparison operator is valid
         # Depending on sequences, convert some operators to work better
+        
+        # ------------ Evaluate the expression ------------
 
         if not compIsList and not evalIsList: # Both non-sequence
             return SearchExp.CompareValue(searchCompOp, compValue, evalValue)
@@ -199,12 +217,12 @@ class SearchExp(object):
             raise NotImplemented("This operation is not handled by the eval")
             
         
-        elif evalIsList and not compIsList:
+        elif not compIsList and evalIsList:
             # Swap check of equals all
             if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
                 return SearchExp.CompareValue(SearchExp.Term.Operator.Has, evalValue, compValue)
-            if searchCompOp in SearchExp.Term.Operator.NotEquals:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.Has, evalValue, compValue)
+            elif searchCompOp in SearchExp.Term.Operator.NotEquals:
+                return SearchExp.CompareValue(SearchExp.Term.Operator.NotHas, evalValue, compValue)
 
             elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
                 raise ValueError(f"Cannot use numeric op {searchCompOp} on Type op Sequence")
@@ -213,16 +231,36 @@ class SearchExp(object):
             if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL or \
                 searchCompOp in SearchExp.Term.Operator.NotEquals:
                 return SearchExp.CompareValue(searchCompOp, evalValue, compValue)
+            
+            elif searchCompOp == SearchExp.Term.Operator.HasEquals:
+                return SearchExp.SeqSetContains(compValue, evalValue)
             else:
                 raise ValueError(f"Cannot make a comparison check for 2 sequences of the operator {searchCompOp}")
 
     def SeqCompareValue(leftSeq:Any, rightVal:Any, compOp:Term.Operator=Term.Operator.Equals) -> bool:
         "Check through sequence and determine if rightVal is within sequence"
 
+        # NOTE: Only equals/not equals/approx comparisons
         for leftVal in leftSeq:
             if SearchExp.CompareValue(compOp, leftVal, rightVal):
                 return True
         return False
+    
+    def SeqSetContains(leftSeq:Any, rightSeq:Any):
+        "Check if rightSeq is a subset of leftSeq"
+
+        def addToSet(S_set:Set, S_seq:Sequence):
+            for val in S_seq:
+                if isinstance(val, str): S_set.add(val.lower().strip())
+                else: S_set.add(val)
+            return S_set
+
+        leftSet = addToSet(set(), leftSeq)
+        size = len(leftSet)
+        leftSet = addToSet(leftSet, rightSeq)
+
+        return size == len(leftSet)
+        
 
     def CompareValue(searchCompOp:"SearchExp.Term.Operator", leftVal:Any, rightVal:Any) -> bool:
         """Compare 2 values using an operator. 
@@ -232,10 +270,10 @@ class SearchExp(object):
         # rightIsList:bool = isinstance(rightVal, list)        
 
         if isinstance(leftVal, str):
-            leftVal = leftVal.lower()
+            leftVal = leftVal.lower().strip()
         
         if isinstance(rightVal, str):
-            rightVal = rightVal.lower()
+            rightVal = rightVal.lower().strip()
 
         
         if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:

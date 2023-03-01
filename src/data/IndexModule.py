@@ -200,6 +200,9 @@ class IndexSet(object):
 
     def __iter__(self):
         return self.int_indexSet.__iter__()
+    
+    def __len__(self):
+        return len(self.int_indexSet)
 
     def remove(self, indexTerm):
         "Remove index from set & strList"

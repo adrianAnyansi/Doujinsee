@@ -1,34 +1,17 @@
 # Active thoughts
 
-  I've moved up to 0.1.0
-  
-  I've been working on this hard for around 2-3 weeks no stop, more if you count the December holiday peckings. 2 months ago I barely hard GIF support. Now I have nearly perfect Database control and Volume.
-  
-  I'm also realising that I was rushing towards a "completed" product where all that would remain is QOL stuff like better icons, saving tabs and etc. I was slightly burning out so I'm going to take a break, and use the product to rack up bugs and thoughts.
-  <sub>It works pretty great so far</sub>
+  I'm on 0.1.2 now
+  I've been using the program for a few weeks- not that often. And I'm actually here cause of my first crash (lol) I don't plan on doing a lot of work right now. Next few months will be busy. 
 
-  **Library Management MVP**
-  There are 1 things I want for 1.0.0 where I'd really start working on my database and then everything else is QOL.
+  Some weeks of use have shown the edge-cases I currently care about so I'll note those and fix big problems.
 
-  Database control
-    Once Volume is done and I have CRUD tested, the DB is in its "final state" where there will be no major system changes, just fixing cover images, chapters and page mapping.
-  
-  I want to have index Editor here, but I'm realizing its too big & it doesn't by itself solve the issue.
-    My idea is auto-imported comics are given the tag- [untagged], which I remove when the Readable is updated. But not only do I need Scripting for that, I'm realizing I need a style guide rather than this tag. And since library is already sorted by import date, I can simply go in order.
-
-    Index Editor itself is simple. The other stuff is not, and scripting might be required for style guide enforcement**.
-
-    So I'm going to write up my style guide, do stuff in order and then I'll report back in some days about my thoughts.
-
+  I want to fix a bug that caused a crash and write some other stuff
+ 
 
 # BIG BUG LIST
-- The sizeHint for DetailPane is inconsistent 
-  - It was a silly spot to resize, need to review how that layout should work & react
-  - If I fix the sizeHint to respect the expanding text box, it will probably work fine
+- A certain comic had an error and crashed, reviewing that.
 
-- Test Comic.comicFile == None 
-  - Make sure you cannot open Comics that have CF = None
-
+- DetailPane sizing should be looked at. Need to review that code and how to get a native response.
 - When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
 
 - When the deleteSgl is handled and closeTabSgl is thrown, it targets the tab currently open and not the tab in the background
@@ -40,26 +23,28 @@
 - TODO: Bug where the detailPane in ComicReader cannot be opened with the Ctrl+D shortcut. Not sure what causes this
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
 
-# Work for today-ish
 
-- Page Editor prob
-  - Need to write the tab that lets you edit Virtual Comics, but that wants pageEditor sooo
-  - Allow ComicFile Editing and clearing. Gonna look into the in-place editing of certain widgets.
-    - Also From ComicFile links into this
+# Work for today
 
-- DB Viewer needs a search, its painful to look for things
+- Only looking at the page bug.
 - CLEARLY show if a Comic has a missing /None comicFile
-- Maybe write tests for the simple Volume/Comic/ComicFile generation
 
+- Maybe write tests for the simple Volume/Comic/ComicFile generation
 - Volume
   - Chapter funcs: Need UI for new chapter but dont want to do animation yet
 
+# TODO List
+
 ## TODO:
+--------------
+- Database Search
 - Page Editor & Volume expansion
   - Reset Mapping
   - Update Cover Image
   - Hide selection
   - Create comic/virtual comic from this
+  - Edit comic/virtual comic
+  - Add/Change ComicFile
 - Scripting
   - Simple smart tag function 
   - Dry-run
@@ -69,8 +54,9 @@
 
 
 ## Optional
-- Footer class
-- Layout optim
+--------------
+- Footer class refactor
+- Layout optimization?
   - I did the cache test, could do it for the balanced layout
 - Shelving
   - Improve searchExp parser + testing
@@ -83,7 +69,6 @@
 - SearchExp, test and fix bugs. 
   - support for multiple searchexp
   - better syntax highlighting
-- Torrent tab
 - Library sort
   - Release Date
   - Download Date
@@ -91,11 +76,11 @@
 - Automatically track monitored folder
 - When a library/shelf is being filtered, it should display an icon so I know the entire library isnt being shown. Similar effect with sorting
 - Copy/Paste functionality for the indexes*
-- Make the StackedWidgets only keep the Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
+- Make the StackedWidgets keep the max Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
     - Make the whole ComicReader capable of handling QPixmaps for testing
   - is it faster to scale pixmap or qimage? I feel I've tested this before. Or use a QPainter transform? (which could be GPU)
 - Need feedback on already used tags, maybe changing the colour used in the optionlist
-- stuff is coloured even if its not been used/saved (should I also show removed tags before save?)
+- Stuff is coloured even if its not been used/saved (should I also show removed tags before save?)
 - On switching pages, make page blink if there's more image below the screen
 - Formalize searchExp coloring (Also add support for lists/arrays)
   - Under searchBar, make a disambigation so I know what symbols are what and what the value is evaluating as, or if the prop is available
@@ -103,6 +88,15 @@
 - custom mouse cursor maybe?
 - Add a "Open On Disk" to right-click/Detail Pane
 
+
+
+
+# Long Thoughts
+--------------
+
+## General - Library Management Backlog for 1.0.0
+  - Database control for volume is probably un-tested, I should go back to that.
+  - Index Editor is sort-of hard-coded in, and it's really not as necessary as I thought. I like the [untagged] definition but it needs Scripting.
 
 ## Nested folders
   
@@ -126,13 +120,12 @@
 
 ## Torrent checker
 
-  I'm going to add Torrent as dropdown widget in Database Viewer.
-  Header will have a button that runs the torrent read in the background.
-  If torrent dir exists and torrentMatchDir exists, then create a Git Diff using listWidget.
-  Need deletion for torrents (which shouldnt be hard)
-  Display number of CFs & Torrents as headers
+  So one sleepless night, I literally rewrote the torrent comparison program into a bash* script. Upon using it, the problem was obvious-
+  To properly delete a torrented file, not only the file & torrent must be deleted, but also the torrent from the torrent program, which requires manual intervention- and in that section I can delete both data & torrent at the same time.
+  So the goal of deleting the torrent+data would always cause a issue in the torrent program before, so this is satisifactory for me.
+  In the case I change my mind, the functions has outputs to put into a UI.
 
-# Volume is done
+# Volume is done*
 
   The virtual comic vs real comic works perfectly. I can't move between the two, the current implementation is designed to only work to combine Comics but I'll be able to do more soon.
   I'm real happy with the solution, although I haven't figured out a clean way to break a ComicFile into multiple Comics/Virtual Comics. That prob needs its own UI.
@@ -291,6 +284,8 @@ I need to sketch this UI. Also the how to handle stuff that's not on the main th
       - Number of steps with names & percentage.
       - A signal that updates the UI with the progress of a thread/step
       - completetion signal
+
+
 
 # FuzzyMatch implementation Notes
 
@@ -454,7 +449,7 @@ This is where all the features go to. None get removed so I can see progress
   <sub>Prob swap to custom tab + stack widget so I can scroll the tabs without moving stuff</sub>
 
 - [x] Display comicReader
-- [ ] Use 1,2 to cycle tabs
+- [x] Use 1,2 to cycle tabs
 - [ ] Tabbar tweaks
   - [ ] Put button on right to show all opened comics in a dropdown
   - [x] Hovering over the tab should show the picture (Opera stuff)

@@ -168,11 +168,16 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(comic_details3['artistList'], ["Artist3DX"])
         self.assertEqual(comic_details3['title'], "Word's Adjective")
 
+    @unittest.skipIf(not Path(r"D:\HGST").exists(), r"Path D:\HGST doesn't exist")
+    def test_06_01_fileParserEdgeCase(self):
+        "Test file parsing stuff"
         # edgecase = "[Zetaskully] XJ-9 and the Glory Hole (My Life as a Teenage Robot)"
         fpath = Path(r"D:\HGST\SHARED\[Zetaskully] XJ-9 and the Glory Hole (My Life as a Teenage Robot)")
         cfZ = ComicFile.Create(fpath)
         comic_details3 = parseDoujinshiFileName(cfZ.filename, cfZ.filepath)
         self.assertEqual(comic_details3['artist'], "Zetaskully")
+
+    # ------------------------------------------------------------------------
 
     def test_07_searchParser(self):
         "Test search parser"
@@ -279,8 +284,21 @@ class UtilsMethodTest(unittest.TestCase):
         searchExp1.value = 'blah'
         self.assertEqual(readable.matchSearchExp(searchExp1), False)
 
+        # Test truncated syntax
         self.assertEqual(readable.matchSearchExp(SearchExp('t:m')), False)
         self.assertEqual(readable.matchSearchExp(SearchExp('t:Test Title')), True)
+
+        # Test list comparison
+        self.assertEqual(readable.matchSearchExp(SearchExp('a #  bad artist ')), False)
+        self.assertEqual(readable.matchSearchExp(SearchExp('tags # here')), True)
+
+        # Test list length numeric comparison
+        self.assertEqual(readable.matchSearchExp(SearchExp('tags = 4')), True)
+        self.assertEqual(readable.matchSearchExp(SearchExp('tags > 2 ')), True)
+
+        # Test list compare 2 lists
+        self.assertEqual(readable.matchSearchExp(SearchExp('tags #= [here, blah]')), False)
+        self.assertEqual(readable.matchSearchExp(SearchExp('tags #= [here, unique]')), True)
 
         # Testing number comparisons
         self.assertEqual(readable.matchSearchExp(SearchExp('pageCount:20')), True)
@@ -410,7 +428,7 @@ class UtilsMethodTest(unittest.TestCase):
             
     @unittest.skip("file stuff messes with timing")
     def test_11_databaseWriter(self):
-        "Using files in TestComic"
+        "Using files in TestComic to test DB_Manager ingest"
 
         # read_obj:List[ComicReadable] = []
         # cf_obj:List[ComicFile] = []
@@ -504,7 +522,7 @@ class UtilsMethodTest(unittest.TestCase):
         ltMatchList = [randchoice([True, False]) for n in range(wordLen)]
         rScoreProof(randomStr, ltMatchList)
 
-    @unittest.skip("Generator takes ages to run")
+    @unittest.skip("Generator is deprecated")
     def test_12_5_allCombGenerator(self):
         "Testing generator & 2 combination speeds"
 
@@ -556,7 +574,8 @@ class UtilsMethodTest(unittest.TestCase):
         queryList = FuzzyMatch.createWordList(query)
         buckets = FuzzyMatch.sortWordListIntoBuckets(queryList)
 
-        print(buckets)
+        # self.assertSequenceEqual([])
+        # print(buckets)
     
     @unittest.skip("Turning off FuzzyMatch for now")
     def test_13_fuzzyMatchPerformance(self):
@@ -903,8 +922,9 @@ class UtilsMethodTest(unittest.TestCase):
         t.calcValues()
 
 
+    
     def test_20_pageRangeShifting(self):
-
+        "Very complex function to allow for quick-loading to # page with comicReader"
         d_prefetch = 5
         def genPageRange(page_idx, max=100_000, prefetch=d_prefetch):
             if page_idx-prefetch//2 < 0:

@@ -158,6 +158,10 @@ Value is converted into a python object using YAML which handles int, float, str
 > In Python, a sequence might be converted into a set so equality can be done.
 However with primitive types, this may not be necessary
 
+- If both primitive data types,
+  - ERROR if don't match
+  - NATIVE: A = B, A > B, etc otherwise
+
 - If `read.val` is a sequence, the following apply  
   - For [S,...] op S where S are strings:  
     Convert = to v and != to ^  
@@ -177,7 +181,7 @@ However with primitive types, this may not be necessary
   - For A ^ [A,...], throw error  
     
 - If `comp.val` and `read.val` are sequences  
-    - Treat [] == [] as normal  
+    - Treat [] == [] as set compr
     - [] ^ [] split into multiple [] ^ S  
     - Ignore ~  
     - Ignore [] nop [] where nop is a numeric operation  
@@ -187,6 +191,13 @@ However with primitive types, this may not be necessary
 
 Also becoming quite obvious I need an additional flag for the approx operator
 something like ~/23 or ~/5% to control the bounds instead of hardcoding it
+
+# Value comparison version 2
+Correcting this now that I've written an impl and keep adding to it
+
+str = str | normal
+[] = [] | [] #= [] 
+[] = 4 | len([]) = 4
 
 
 -----

@@ -243,8 +243,8 @@ class MainWindow(QMainWindow):
 
         self.cycleFwdAction = QAction("Go Next Tab")
         self.cycleBackAction = QAction("Go Prev Tab")
-        self.cycleFwdAction.setShortcut(QKeySequence('Ctrl+1'))
-        self.cycleBackAction.setShortcut(QKeySequence('Ctrl+2'))
+        self.cycleFwdAction.setShortcuts([QKeySequence('Ctrl+1'), QKeySequence('Alt+1')])
+        self.cycleBackAction.setShortcuts([QKeySequence('Ctrl+2'), QKeySequence('Alt+2')])
         self.cycleFwdAction.triggered.connect(self.cycleTabs)
         self.cycleBackAction.triggered.connect(partial(self.cycleTabs, True))
 
@@ -592,6 +592,7 @@ class MainWindow(QMainWindow):
                 del item
             layout.deleteLater()
             del layout
+
 
         if idx != -1:
             tabWidget = self.centerTabWidget.widget(idx)
