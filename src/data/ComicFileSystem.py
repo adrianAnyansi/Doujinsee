@@ -537,8 +537,9 @@ class ComicZipFile(ComicFile):
 
     def deleteFileOnDisk(self) -> None:
         "Delete file from disk"
-        self.zip.close()
-        del self.zip
+        if self.zip != None:
+            self.zip.close()
+            del self.zip
         self.zip = None
         self.filepath.chmod(stat.S_IWRITE) # On Windows, remove read-only flag
         send2trash(self.filepath)
