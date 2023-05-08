@@ -57,18 +57,15 @@ MonitoredDir:| Directories to search for new comicFiles
 -----
 So a big advantage of Doujinsee is easy tagging and flexible searching. So there's a lot of time spent on making search GOOD and quick, and that's this block.
 
-This is used for filtering library/shelves or creating smart shelves. 
+It's also used for filtering library/shelves or creating smart shelves. 
 
-Currently there are only 2 valid search cases: Generic Search and SearchExp.
-  This is cause if you want more precise searching, you need to specify certain fields since SearchExp if more expensive than other options.
-
-Currently, when the filterText is a valid searchExp it switches to searchExp mode.
+Currently there are only 2 valid search cases: Generic Search and SearchExp, because if you want more precise searching, you need to specify certain fields since SearchExp is more expensive than other options. When the filterText is a valid searchExp it switches to searchExp mode.
 
 ## Generic Search
------
 If no comparison operator is found, this is treated as a generic search. The search function will check if the searchStr is a substring of the title, artist, group or tag of all valid readables in the shelf/library.
 
 ## SearchExp
+-----
 SearchExp is an expression that filters a bunch of Readables.
 Think of it as a logical if statement for Readable properties. Not only can this string be dynamically parsed, it can be chained multiple times. This gives programmable level flexibility in a user-defined string.
 
@@ -132,7 +129,10 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 - `=`/`!=`: exactly equals (case-insentisive) or doesn't equal
 - `~`: approximately equals (string). For integers this is +- (10%+5) 
 - `>`/`<`/`>=`/`<=`: typical int comparisons (date/int/float) only
-- `v` / `^`: Find/Exclude an object within a sequence
+
+#### Sequences
+- `#` / `^`: Find/Exclude a single object within a sequence
+- `#=` : Sequence contains sub sequence
 
 #### Logical statements (operators)
 - `&`/`^` : and/or to join multiple statements 
@@ -151,7 +151,7 @@ Value is converted into a python object using YAML which handles int, float, str
 > <sub>Defining the DB object as `read.val` and the comparison as `comp.val`<sub>
 
 - If a numeric comparison like `>` is used on a non-numeric type, throw error.  
-- If a sequence comparison `v` is used on a non-sequence, throw error
+- If a sequence comparison `#` is used on a non-sequence, throw error
 - If the types do not match and the `read.val` is not a sequence of that type, return False.  
 - If types match (non-sequence), eval the two ordered `read.val op comp.val`  
 
@@ -199,6 +199,7 @@ str = str | normal
 [] = [] | [] #= [] 
 [] = 4 | len([]) = 4
 
+TODO: Complete
 
 -----
 
@@ -318,12 +319,11 @@ In Full Panel, the side contains useful widgets to be hovered.
 3. Type - Type of readable: Volume, Comic, etc
 
 ### Thumbnails
-Making thumbnails for the panels needs to be done at some point and currently it's performed when ComicPanel asks to display the image for the first time. This seems performant right now but might change later. 
-
-Its also the best time to ditch the QImage since I don't have a better place to do that
-
+Thumbnails are made on request/when the Comic is imported/when cover image is changed. They are stored in the settings folder.
 
 ## ComicReader
+Note that I currently keep QTImages in memory and resize them when requested; which eats a lot of memory up. However resizing the pixmap is tedious and untested, so I need math on that.
+
 The overall comics might be vertical, but an individual comic can have different formats, if not various formats. Priority is to display the page horizontally centered without exceeding certain width limits.
 
 
@@ -338,7 +338,7 @@ And of course there will be manual overrides for the above per page.
 So thoughts about horizontal after implementing some versions. Its hard to test this since the examples are sparse but:
 Essentially it's so rare AND not reliable (for Western comics) to find spreads. Most horizontals I found* are banners or just a wide photo. Even if it IS a spread, sometimes resolution is changed so you can't compare the photos together. Sometimes the pages are separate, sometimes they're joined. As of now, I can't tie these in a nice math bow. I need more info and I'm going to use horizontal_max_width now while I gather information.
 
-PaiFellaLady has 2-3 spreads but they are joined pages.
+i.e PaiFellaLady has 2-3 spreads but they are joined pages.
 
 - Switch to a particular volume without losing position in the current reader
 - Support the mouse-wheel click

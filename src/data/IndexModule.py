@@ -84,11 +84,13 @@ class IndexTagColor(object):
         IndexTerm.Flag.TAG: TAG
     }
 
+    # TODO: Move these constants to separate external file
     tag_const = {
         # Futa tags
         'TG:futanari': QColor("#B60E84"), # deep purple
         'TG:shemale': QColor("#B60E84"), # deep purple
         'TG:f:dick growth': QColor("#B60E84"), # deep purple
+        'TG:futa:dick growth': QColor("#B60E84"), # deep purple
         
         # Transformation tags
         'TG:transformation': QColor("#6830D0"), # dark purple-pink

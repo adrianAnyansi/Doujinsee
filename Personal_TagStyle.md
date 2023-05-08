@@ -134,7 +134,7 @@ Adjectives describing the woman
 [dick_knot] - furry tag where the dick has a knot that gets stuck or forced into an orifice
 
 ### Furry/Animal
-[anthro]/[kemonomimi] - Mostly human but with animal additions (cat ears, etc). Cannot be fake/props unless story allows it. 2 on furry scale.
+[anthro]/[kemonomimi] - Mostly human but with animal additions (cat ears, etc). Cannot be fake/props unless story allows it. 2 on furry scale. 
 [furry] - Typically human shaped but animalistic snount, paws/legs or animalistic features (body, hands, tails, claws, etc). Cannot be mistaken for a human/human myth at a distance, excluding body hair. 3-4 on furry scale.
     NOTE: both furry/anthro will be used for transformation, or where the line is blurred between both.
 [animal] - All the way down the chart

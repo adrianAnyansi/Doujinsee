@@ -37,7 +37,6 @@
 
 ## TODO:
 --------------
-- Database Search
 - Page Editor & Volume expansion
   - Reset Mapping
   - Update Cover Image
@@ -46,15 +45,23 @@
   - Edit comic/virtual comic
   - Add/Change ComicFile
 - Scripting
-  - Simple smart tag function 
+  - Simple smart tag function
   - Dry-run
 - Index Editor/Viewer
-  - Edit colours
+  - Edit colours in the system (+ external file for program settings)
   - ComicPanel Display + Tooltip
 
+- Tag Window
+  - Separate tag window for comics to make typing new ones easier
+  - change colours for tags so its easier to differentiate
+  
+- support for multiple searchexp
 
 ## Optional
 --------------
+- Details
+  - Trim the titles on save
+  - 
 - Footer class refactor
 - Layout optimization?
   - I did the cache test, could do it for the balanced layout
@@ -67,7 +74,6 @@
   - Fixed/programmed tags
 - TabBar rewrite
 - SearchExp, test and fix bugs. 
-  - support for multiple searchexp
   - better syntax highlighting
 - Library sort
   - Release Date
@@ -87,7 +93,7 @@
 - searchExp != [] does not work correctly while = does
 - custom mouse cursor maybe?
 - Add a "Open On Disk" to right-click/Detail Pane
-
+- Sorting by file-size in Database Viewer
 
 
 
@@ -123,7 +129,7 @@
   So one sleepless night, I literally rewrote the torrent comparison program into a bash* script. Upon using it, the problem was obvious-
   To properly delete a torrented file, not only the file & torrent must be deleted, but also the torrent from the torrent program, which requires manual intervention- and in that section I can delete both data & torrent at the same time.
   So the goal of deleting the torrent+data would always cause a issue in the torrent program before, so this is satisifactory for me.
-  In the case I change my mind, the functions has outputs to put into a UI.
+  In the case I change my mind, the functions has outputs to put into a UI; so it can be reabsorbed later.
 
 # Volume is done*
 
