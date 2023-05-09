@@ -272,9 +272,9 @@ CustomTextEdit now supports a read-only-text function, which locks text & the cu
 
 Suggestion box for getting index/string values into text boxes. Goals:
 
-1) reuseable: Global widget I can reuse with any input widget. Can float on-top of the whole application for free.
-2) generic: Works for any string/index needed to be added to anything accepting those.
-3) flexible: Easy to setup, easy to integrate with other widgets/signals. Logic should allow for mouse/key input for selection and work the same for anything.
+1. reuseable: Global widget I can reuse with any input widget. Can float on-top of the whole application for free.
+2. generic: Works for any string/index needed to be added to anything accepting those.
+3. flexible: Easy to setup, easy to integrate with other widgets/signals. Logic should allow for mouse/key input for selection and work the same for anything.
 
 Still being tweaked but currently:
 It only works with strings. When activated, it signals both the string selected & the index selected. The parent of the suggestionWidget/textBox is in charge of sending the strings and managing the optionList sent.
@@ -282,8 +282,23 @@ It only works with strings. When activated, it signals both the string selected 
 Also supports a colorList for background/foreground colours.
 Also supports a filter that sorts/filters the string contents based on FuzzyMatch results.
 
+## Tag Input/Window
 
+After manually adding tags for many comics (200 of 1200 btw), Im starting to see the limitations of system. It works, but it could be quicker.
+1. It takes 3 clicks to reach tags; either by mouse: context-menu -> click tags or Ctrl+D -> Ctrl+Down assuming it gets focus from the ComicReader. Considering you have to do this a lot, it's tedious.
 
+2. Its hard to figure out what's been used. There simply arent enough colours to group everything into meaningful bands, and I'd still need to read each tag to figure out similar bands. Tags also have a random order since Python Set has deliberate random ordering that I can't be bothered to wrap since reading tags are not the goal anyways.
+
+3. Removal/Duplicates is kind of hard. Added onto the reading issue, you now need to arrow-key to the right tag (and the cursor is a little hard to see sometimes) and then delete it. Duplicates is the combination of problem of 2 & 3 where its hard to see duplicates; and the text is not cleared which slows future editing.
+
+Solution is simple. 
+1. Add a special window with only tags in ComicReader that automatically has keyboard focus. (Also transparent BG so I can see the comic still)
+
+2. Steal the format of doujinshi sites with grouped tags & set order. The tags are no longer bunched up and can be sorted.
+
+3. New tag insertion method- Suggest Widget is still used to add new tags; but 2. is a read-only window above it. Adding tags is the same, but removing tags can be toggled by pressing - or some other combination. Then typing in a current tag will remove it; meaning I don't have to cursor over. And I can use SuggestWidget to autofill too.
+
+I don't plan on working on this at the moment; but it will save a lot of time for tagging stuff. Might also add some helpers to remind myself which tags I need to consider.
 
 # Features & UI
 
