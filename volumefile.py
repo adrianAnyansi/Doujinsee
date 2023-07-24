@@ -1,3 +1,5 @@
+# NOTE: This program was written a while ago and is super-ceded by the TorrentFileModule running in script mode.
+
 # Here's some python for manual* management
 # Designed to correlate content/torrents across Windows folders
 # Auth. MiloticMaster
