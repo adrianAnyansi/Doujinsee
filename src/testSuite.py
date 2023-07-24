@@ -168,14 +168,6 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(comic_details3['artistList'], ["Artist3DX"])
         self.assertEqual(comic_details3['title'], "Word's Adjective")
 
-    @unittest.skipIf(not Path(r"D:\HGST").exists(), r"Path D:\HGST doesn't exist")
-    def test_06_01_fileParserEdgeCase(self):
-        "Test file parsing stuff"
-        # edgecase = "[Zetaskully] XJ-9 and the Glory Hole (My Life as a Teenage Robot)"
-        fpath = Path(r"D:\HGST\SHARED\[Zetaskully] XJ-9 and the Glory Hole (My Life as a Teenage Robot)")
-        cfZ = ComicFile.Create(fpath)
-        comic_details3 = parseDoujinshiFileName(cfZ.filename, cfZ.filepath)
-        self.assertEqual(comic_details3['artist'], "Zetaskully")
 
     # ------------------------------------------------------------------------
 
@@ -432,7 +424,7 @@ class UtilsMethodTest(unittest.TestCase):
 
         # read_obj:List[ComicReadable] = []
         # cf_obj:List[ComicFile] = []
-        path = Path(r"C:\Users\Tobe\Videos\Doujinsee\test")
+        path = Path(r"test")
         test_db = path.joinpath('test.dds')
         # cf = path.iterdir()[0]
         DB_Manager.clearDatabase()
@@ -849,14 +841,14 @@ class UtilsMethodTest(unittest.TestCase):
     def test_16_ComicFileTesting(self):
         "Test comicFile testing by building some from test directory"
 
-        folderPath = Path(r"C:\Users\Tobe\Videos\Doujinsee\test\Beyond Rubies")
+        folderPath = Path(r"test\Beyond Rubies")
         cf = ComicFolderFile(folderPath, 0)
         
         self.assertEqual(cf.getByteSize(), 23732826)
         self.assertEqual(cf.filepath, folderPath)
         self.assertEqual(len(cf.directoryList), 38)
 
-        zipPath = Path(r"C:\Users\Tobe\Videos\Doujinsee\test\[InCase] The Invitation (Ongoing - Chapter 2).zip")
+        zipPath = Path(r"test\[InCase] The Invitation (Ongoing - Chapter 2).zip")
         cfz = ComicZipFile(zipPath, 0)
 
         self.assertEqual(cfz.getByteSize(), 93403732)
@@ -871,9 +863,9 @@ class UtilsMethodTest(unittest.TestCase):
             Path(r"test\[InCase] The Invitation (Ongoing - Chapter 2).zip"),
             Path(r"test\[Pinvise] Medical Drunkard (Space Battleship Yamato 2199) [Eng] {doujin-moe.us}.zip"),
             Path(r"test\[Tsukino Jyogi] A Certain Brewery's Secret Service (COMIC HOTMilK 2012-03).rar"),
-            Path(r"test\[Sago-Jou]  Ayafuya Rocket [English] (Hidamari Sketch) [Decensored].cbz"),
+            Path(r"test\[Sago-Jou]  Ayafuya Rocket [English] (Hidamari Sketch).cbz"),
             Path(r"test\(同人CG集) [GFF (栗林クリス)] TRUE END (スマイルプリキュア!).zip"),
-            Path(r"test\(C94) [North70 (Nanao Yukiji)] A Loving and Lewd Ox [English] [Aoitenshi].zip"),
+            Path(r"test\[Tomotsuka Haruomi] Wild Horse [English].rar"),
             Path(r"test\(COMIC1☆9) [dam labo (dam)] Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan  (Kantai Collection -KanColle-) [English] [Easy Baby].rar")
         ]
 
@@ -898,8 +890,8 @@ class UtilsMethodTest(unittest.TestCase):
     def test_18_QMovieFromBytes(self):
         "Test that makes QMovie testing easier"
 
-        # file_bytes:bytes = open(Path(r'C:\Users\MiloticMaster\Documents\GitHub\Doujinsee\test_comics\gif test folder\_p126cYH.gif'), mode='rb').read()
-        file_bytes:bytes = ZipFile(Path(r"C:\Users\MiloticMaster\Documents\GitHub\Doujinsee\test_comics\gif test archive.zip")).read("gif test folder/HakasePopcorn.gif")
+        # file_bytes:bytes = open(Path(r'test_comics\gif test folder\_p126cYH.gif'), mode='rb').read()
+        file_bytes:bytes = ZipFile(Path(r"test_comics\gif test archive.zip")).read("gif test folder/HakasePopcorn.gif")
 
         qByteArr:QByteArray = QByteArray(file_bytes)
         self.assertEqual(qByteArr.data(), file_bytes)

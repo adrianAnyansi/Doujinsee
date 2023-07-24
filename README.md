@@ -4,14 +4,14 @@ This is an application similar to ComicRack that's designed specifically for rea
 ## Goals
 Why am I building this in the first place? What does it need to do?
 
-[x] Self contained application, requires no installation (excluding external content library)
-[x] Do not modify the zip/folder (name/contents) or torrent file
-[-] Torrent file is paired with content so it can be imported by a BitTorrent client
-[x] Native client speed
-[-] Automatic management (imports, databasing, etc)
-[ ] Manual User Scripting Support
-[ ] History of last read, pages & tabs opened
-[x] Custom Metadata & Tagging
+[x] Self contained application, requires no installation (excluding external content library)  
+[x] Do not modify the zip/folder (name/contents) or torrent file  
+[-] Torrent file is paired with content so it can be imported by a BitTorrent client  
+[x] Native client speed  
+[-] Automatic management (imports, databasing, etc)  
+[ ] Manual User Scripting Support  
+[ ] History of last read, pages & tabs opened  
+[x] Custom Metadata & Tagging  
 
 ## Current competitors
 Why am I not using X?
@@ -19,7 +19,7 @@ Why am I not using X?
 There are other options like Codex/Comictagger/Comixed and ThreeTwo/Komga/Kavita/Uboquity which do e-book/comic book reading. They don't fit my case for several reasons.
 
 - A lot of them are web-based which is restrictive because: 
-    - 1) Web creates a visit history that can be linked by an unsuspecting viewer. AKA the p0rn can be found through a browser instead of a hidden filesystem/executible. Also its another discovery point of an open port.
+    - 1) Web creates a visit history that either requires a single page application or messes up page/comic navigation by forcing it on specific browser rules. It also saves in your browser history, which clutters up your regular browser use. Also its another discovery point of an open port in a public space.
     
     - 2) I rarely use other devices other than my phone. This isn't worth the complexity in setting up a permanent awake server and opening multiple tabs. Should a server become a good idea, it can be setup on top of the current program.
     
@@ -44,7 +44,8 @@ There are other options like Codex/Comictagger/Comixed and ThreeTwo/Komga/Kavita
 
 ## Download
 
-What you mean? If there's a release available, download it and extract it to the area you'd like. Otherwise maybe you shouldn't be in a private repository.
+What you mean? If there's a release available, download it and extract it to the area you'd like. 
+This is a private project & making a buildable/downloadable release is not currently a priority.
 
 
 # Implemenation/Documenation
