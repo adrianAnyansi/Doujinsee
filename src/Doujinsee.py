@@ -15,7 +15,7 @@ import traceback
 from logging.handlers import RotatingFileHandler
 from random import randint, random
 from queue import Empty, Queue
-from typing import List, Set, Tuple
+from typing import List, Set, Tuple, Dict
 from functools import partial
 # from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
@@ -53,8 +53,9 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1280, 800)
         
         # Variables
-        self.DB_Manager = DB_Manager
-        self.openedReadables = {}
+        self.DB_Manager:DB_Manager = DB_Manager
+        self.openedReadables:Dict[Readable] = {}
+        self.readableHistory:List[Readable] = []
         # Going to do tab management in MainWindow*
         
         self.buildUI()
@@ -248,7 +249,11 @@ class MainWindow(QMainWindow):
         self.cycleFwdAction.triggered.connect(self.cycleTabs)
         self.cycleBackAction.triggered.connect(partial(self.cycleTabs, True))
 
-        self.centerTabWidget.addActions([self.closeTabAction,
+        self.reopenTabAction = QAction("Reopen Tab")
+        self.reopenTabAction.setShortcut(QKeySequence("Ctrl+Shift+T"))
+        self.reopenTabAction.triggered.connect(self.reopenTabHandler)
+
+        self.centerTabWidget.addActions([self.closeTabAction, self.reopenTabAction,
             self.cycleFwdAction, self.cycleBackAction])
 
         self.centerTabWidget.keyPressEvent = self.keyPressEvent
@@ -528,6 +533,7 @@ class MainWindow(QMainWindow):
         newComicTabComicReader.closeReaderSgl.connect(self.closeTabHandler)
         
         self.openedReadables.setdefault(comicReadable, 0)
+        # TODO: Handle option to open multiple readables at one time
         self.openedReadables[comicReadable] += 1
 
         # TODO: Use proper formatting for title length
@@ -562,11 +568,23 @@ class MainWindow(QMainWindow):
                 self.logger.debug(f"Unloading all pages for readable {comicReadable}")
                 self.statusBarLabel2nd.setText(f'Unloaded {comicReadable}')
                 comicReadable.unloadAllPages()
+                self.readableHistory.append(comicReadable)
         
         t_idx:int = self.centerTabWidget.currentIndex()
         self.centerTabWidget.removeTab(t_idx)
         tabWidget.destroy() # destroys all aspects of the widget
         #TODO: Do details cleanup via overriding
+
+    def reopenTabHandler(self):
+        "Re-open tab shortcut was called"
+        self.logger.debug("Re-open tab triggered")
+        
+        if self.readableHistory:
+            self.logger.debug("Reopening tab via handler")
+            self.openReadable(self.readableHistory.pop(), switchTab=True)
+        else:
+            self.logger.debug("No tab available to reopen")
+
 
     def cycleTabs(self, forwards=True):
         "Cycle tab shortcut called"

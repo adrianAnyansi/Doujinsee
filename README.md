@@ -44,7 +44,7 @@ There are other options like Codex/Comictagger/Comixed and ThreeTwo/Komga/Kavita
 
 ## Download
 
-What you mean? If there's a release available, download it and extract it to the area you'd like. 
+If there's a release available, download it and extract it to the area you'd like. 
 This is a private project & making a buildable/downloadable release is not currently a priority.
 
 
