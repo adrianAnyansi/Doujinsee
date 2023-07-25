@@ -1,7 +1,7 @@
 # AppSettings for entire application
 from pathlib import WindowsPath, Path
 import logging, yaml
-from typing import Set
+from typing import Set, Dict
 
 class AppPalette(object):
     "Stores all the App colours"
@@ -116,6 +116,8 @@ class AppSettings(object):
     
     PREFETCH:int = 5
     IMG_SAVE_FORMAT:str = 'png' # Used for thumbnails
+    
+    INDEX_OVERRIDE:Dict[str,str] = {} # Used for color overrides
 
     def writeConfigFile():
         "Write config file"

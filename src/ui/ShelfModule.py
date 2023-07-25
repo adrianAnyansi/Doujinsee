@@ -200,30 +200,42 @@ class ComicPanel (QFrame):
         # formalize and move out of this image
         paintbrush:QPainter = QPainter(qpixmap)
         # self.classLogger.info(f"{self.readable.hasAnimated}")
+
+        def fillTopCorner(color:QColor):
+            paintbrush.rotate(45.0)
+            paintbrush.fillRect(QRect(0,-20,20,80), color)
+            paintbrush.resetTransform()
+
+        def fillCircleFromBottom(color:QColor, offset:int=0, circleRadius=10.0):
+            painterPath = QPainterPath()
+            painterPath.addEllipse(QPointF(circleRadius, 
+                        qpixmap.height()- (1+offset)*circleRadius), circleRadius, circleRadius)
+            paintbrush.fillPath(painterPath, color)
+        
+
         
         if self.readable.orphaned:
             paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.Magenta)
 
         elif self.readable.isVolume:
-            paintbrush.rotate(45.0)
-            paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.DarkGreen)
-            paintbrush.resetTransform()
+            fillTopCorner(QColorConstants.DarkGreen)
 
         elif self.readable.hasAnimated: # TODO: Needs to be looked at
-            paintbrush.rotate(45.0)
-            paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Cyan)
-            paintbrush.resetTransform()
+            fillTopCorner(QColorConstants.Cyan)
 
         elif self.readable.getAllComicFiles()[0].type == ComicFile.FOLDER:
-            paintbrush.rotate(45.0)
-            paintbrush.fillRect(QRect(0,-20,20,80), QColorConstants.Red)
-            paintbrush.resetTransform()
+            pass    # this is sort of pointless, folder is not meaningful
         
+        # TODO: Formalize this
+        circleOffset:int = 0
         if len(self.readable.details.tags) == 0 or 'untagged' in self.readable.details.tags.strList:
-            painterPath = QPainterPath()
-            circleRadius = 10.0
-            painterPath.addEllipse(QPointF(circleRadius, qpixmap.height()-circleRadius), circleRadius, circleRadius)
-            paintbrush.fillPath(painterPath, QColor(0, 200, 0, 170))
+            fillCircleFromBottom( QColor(0, 200, 0, 170), 0)
+
+        if 'delete' in self.readable.details.tags.strList:
+            fillCircleFromBottom( QColor("red"), 1)
+
+        if 'volume' in self.readable.details.tags.strList:
+            fillCircleFromBottom( QColor("purple"), 2)
         
         paintbrush.end()
 
@@ -858,6 +870,7 @@ class DetailsPane(QScrollArea):
         self.dragBtn = QPushButton("Drag")
         self.saveChgBtn = QPushButton("Save")
         self.exitBtn = QPushButton("Exit")
+
         self.createBtn = QPushButton("Create")
 
         self.dragBtn.setMaximumWidth(100)
@@ -1053,6 +1066,12 @@ class DetailsPane(QScrollArea):
 
         # TODO: Page editor
 
+    def setPageMappingToDefault(self):
+        "Button to set page mapping to the default"
+
+        if self.readable:
+            self.readable.genPageMapping()
+            self.setCoverThumbnail()
 
     def resizeHandler(self, resizeEvent:QResizeEvent):
         " Resize container widget"

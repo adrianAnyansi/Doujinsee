@@ -4,6 +4,7 @@ from typing import Any, List, Tuple, Set, Dict, Iterable
 from PyQt6.QtGui import QColor
 import logging
 from dds_utils import minmax
+from data.AppSettings import AppSettings
 
 class IndexTerm(object):
     """
@@ -11,6 +12,9 @@ class IndexTerm(object):
     artists/groups/tags need different display & hashable strings
     """
 
+    LEFT_BRACKET = '「'
+    RIGHT_BRACKET = '」'
+    HALF_WHITESPACE = ' '
 
     class Flag(object):
         "Flags/namespaces for the index"
@@ -49,14 +53,33 @@ class IndexTerm(object):
         # return f"「{self.true_str}」"
 
     def validate(self):
+        "Do not call this manually, should be called by IndexValidator"
         self.valid = True
-
-    HALF_WHITESPACE = ' '
     
     @staticmethod
     def toDisplayStr(string:str):
         # return f"<{string}>"
-        return f"「{string}」"
+        return f"{IndexTerm.LEFT_BRACKET}{string}{IndexTerm.RIGHT_BRACKET}"
+    
+    @staticmethod
+    def splitTerms(indexTermStr:str, allowNonDisplayStr:bool=True):
+        "Split a string into valid indexTerms. The indexTerm delimiter is the only valid one"
+        indexes:List[str] = []
+        st_pt = 0 if allowNonDisplayStr else None
+
+        for idx, lt in enumerate(indexTermStr):
+            if lt == IndexTerm.LEFT_BRACKET:
+                st_pt = idx+1
+            elif lt == IndexTerm.RIGHT_BRACKET:
+                if st_pt != None and st_pt != idx:
+                    indexes.append(indexTermStr[st_pt:idx])
+                if allowNonDisplayStr:
+                    st_pt = idx+1
+        
+        if allowNonDisplayStr and st_pt != None and st_pt < len(indexTermStr)-1:
+            indexes.append(indexTermStr[st_pt:])
+        return indexes
+
 
 
 
@@ -83,31 +106,6 @@ class IndexTagColor(object):
         IndexTerm.Flag.GROUP: GROUP,
         IndexTerm.Flag.TAG: TAG
     }
-
-    # TODO: Move these constants to separate external file
-    tag_const = {
-        # Futa tags
-        'TG:futanari': QColor("#B60E84"), # deep purple
-        'TG:shemale': QColor("#B60E84"), # deep purple
-        'TG:f:dick growth': QColor("#B60E84"), # deep purple
-        'TG:futa:dick growth': QColor("#B60E84"), # deep purple
-        
-        # Transformation tags
-        'TG:transformation': QColor("#6830D0"), # dark purple-pink
-        'TG:f:transformation': QColor("#6830D0"),
-        'TG:m:transformation': QColor("#6830D0"),
-        'TG:futa:transformation': QColor("#6830D0"), 
-        'TG:fluid change':QColor("#6830D0"), 
-
-        # Caution tags
-        'TG:NTR': QColor("red"),
-        'TG:cuck': QColor("red"),
-        'TG:yaoi': QColor("red"),
-        'TG:delete': QColor("red"),
-        
-        # Yellow for caution
-    }
-
     
     HASH_BIT_WIDTH = 16 # Width of the string hash
 
@@ -129,8 +127,8 @@ class IndexTagColor(object):
         if indexTerm and isinstance(indexTerm, IndexTerm):
             # tagColor:QColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
         
-            if indexTerm.hash_str in IndexTagColor.tag_const:
-                return IndexTagColor.tag_const[indexTerm.hash_str]
+            if indexTerm.hash_str in AppSettings.INDEX_OVERRIDE:
+                return QColor(AppSettings.INDEX_OVERRIDE[indexTerm.hash_str])
             else:
                 hash_str:str = indexTerm.hash_str
                 indexColorRange:IndexTagColor.ColorRange = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
