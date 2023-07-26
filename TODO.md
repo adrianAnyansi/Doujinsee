@@ -6,11 +6,23 @@
   Some weeks of use have shown the edge-cases I currently care about so I'll note those and fix big problems.
 
   I want to fix a bug that caused a crash and write some other stuff
+
+# SearchExp Thoughts
+
+  So now that I've improved SearchExp (in the other branch), I've been putting some thought into making some changes to FuzzyMatch Scoring.
+  See it has an issue where it takes two words; say "delete" and "deals" (not good examples); and when it matches "del" it says delete == deals or deals > delete because deals has less penalty from missed letters and input_string order is ignored during scoring.
+
+  So the improvement is:
+    1. Letter finding that penalizes jumps & misordering
+      (but it would need to do this while also keeping order after merging, meaning I cant do 2 without having an ordered list)
+
+    2. Transition to binary overlap and stop using sets/tuples until return the textHint values
  
+Thats a lot of work when I haven't even solved the Volume issue (or know how to), so its on the backburner at this time. 
+I need to think about the functions I want PageEditor to do and then draw out the UI for it so I know how it's going to fit into DetailPane and etc.
 
 # BIG BUG LIST
 - Copying rich-text from a textEdit to itself will still paste as rich-text on the 1st attempt.
-- A certain comic had an error and crashed, reviewing that.
 
 - DetailPane sizing should be looked at. Need to review that code and how to get a native response.
 - When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
