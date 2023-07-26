@@ -1,5 +1,30 @@
 # Active thoughts
 
+  I forgot when I went to 0.1.3 but its been a while.
+  Some notes:
+    Need the new tag system, old one is really painful.
+    Trim title and jpn title on save, it costs a lot of time.
+    Add new colours to the cover image overlay:
+      delete = red diagonal line
+    Make the search bar more noticeable and on the left side (dark out the bottom)
+      Also auto-hide when unfocused, since I cant fix the cursor? Or just change the background
+
+  Found a new bug- inputting _ in a SuggestWidget crashed the program
+    Need to make it so certain crashes do not get propogated upwards to the main window
+  Look into implimenting mouse middle-side buttons?
+  Fix bug with suggestwidget colouring
+    Hide/consume already used tags, or change their colouring
+
+  Also, I thought of a solution to the copy/paste issue.
+  Treat all the [words] as separate instances trying to add to the read-only list. Ignore duplicates and strip the [] when the paste key is used. Even if it isnt used, I can still treat closed [] as valid commands.
+
+  Also, start making auto-backups of the DB. I'm going to have issues eventually.
+  Implement page up/down for comic
+
+  Need more weight on sequential letter matches
+  Need to implement Ctrl+Shift+T to reopen tabs
+  
+
   I'm on 0.1.2 now
   I've been using the program for a few weeks- not that often. And I'm actually here cause of my first crash (lol) I don't plan on doing a lot of work right now. Next few months will be busy. 
 
