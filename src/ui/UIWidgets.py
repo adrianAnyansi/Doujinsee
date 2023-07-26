@@ -11,6 +11,7 @@ from math import ceil
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
+from PyQt6.QtWidgets import QWidget
 
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from dds_utils import AppTiming, boolDipole, \
@@ -715,9 +716,9 @@ class QCustomTextEdit(QTextEdit):
     # class ReadOnlyRef(object):
     #     "Helper class for read-only objects"
 
-    readOnlyChangeSgl = pyqtSignal(str, bool) # read-only-text, added
-    focusNextSgl = pyqtSignal()
-    focusPrevSgl = pyqtSignal()
+    readOnlyChangeSgl:pyqtSignal = pyqtSignal(str, bool) # read-only-text, added
+    focusNextSgl:pyqtSignal = pyqtSignal()
+    focusPrevSgl:pyqtSignal = pyqtSignal()
 
     # class NoCursorStyle(QProxyStyle):
     #     def pixelMetric(self, metric: QStyle.PixelMetric, option: Optional['QStyleOption'] = None, widget: Optional[QWidget] = None) -> int:
@@ -728,18 +729,19 @@ class QCustomTextEdit(QTextEdit):
     def __init__(self, parent=None, singleLine=True, allowRichText=False):
         super().__init__(parent)
 
+        # TODO: Change to insertFromMimeData to override?
         self.setAcceptRichText(allowRichText)
 
         self.singleLine = singleLine
+        fontMetrics = self.fontMetrics()
         if singleLine:
-            fontMetrics = self.fontMetrics()
             height:int = fontMetrics.height()
             self.minHeight:int = ceil(height+self.document().documentMargin()*2)
             # self.setMaximumHeight(self.minHeight)
             self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             # Disable enter/return
         else:
-            fontMetrics = self.fontMetrics()
+            # fontMetrics = self.fontMetrics()
             height:int = fontMetrics.height()
             # NOTE: Set 2 lines as default, should be expandable
             self.minHeight = ceil(height*2+self.document().documentMargin()*2)
@@ -755,6 +757,8 @@ class QCustomTextEdit(QTextEdit):
         self.cursorFlipIntervalMs:float = QApplication.cursorFlashTime()/2
         # NOTE: On my laptop screen, I CANNOT get rid of this cursor
         self.setCursorWidth(0) # Reject this cursor, and substitute it with my own!!
+        self.update() # Required for the cursor to actually disappear!
+        # self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
         # self.setStyle(QCustomTextEdit.NoCursorStyle())
 
         self.lastText:str = ""
@@ -1499,3 +1503,5 @@ class SettingsProperty(QWidget):
         else:
             self.dirtyFlagLabel.hide()
         self.isValueDiffSgl.emit(self, isValueDiff)
+
+

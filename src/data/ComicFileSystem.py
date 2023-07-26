@@ -220,6 +220,9 @@ class ComicFile(object):
 
     def unloadAllPages(self) -> None:
         "Free memory by freeing all resources"
+        if self.loadedPages == None: # Volume can call this before a ComicFile is accessed
+            return
+
         self.classLogger.debug(f"Unload all {len(self.loadedPages)} from cache")
         for page_idx in range(len(self.loadedPages)):
             obj_ref = self.loadedPages[page_idx]

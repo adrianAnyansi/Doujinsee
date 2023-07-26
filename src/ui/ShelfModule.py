@@ -3,6 +3,7 @@
 # Contains anything relavant to displaying Readable in the UI (except reading)
 
 import logging
+from PyQt6 import QtGui
 # from PyQt6.QtWidgets import QLabel, QGridLayout, QFrame, QScrollArea, QStackedWidget, \
 #     QSizePolicy, QApplication, QWidget, QTextEdit, QVBoxLayout, QListWidget, QHBoxLayout, \
 #     QLineEdit, QScrollBar
@@ -16,7 +17,7 @@ from PyQt6.QtGui import * # TODO: Reduce imports but searching for every stupid 
 # from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QTimer, QTimerEvent, QSize 
 from PyQt6.QtCore import *
         
-from typing import Iterator, List, Set, Tuple, Dict, Any
+from typing import Iterator, List, Set, Tuple, Dict, Any, Optional
 from functools import reduce, partial
 from queue import Queue
 from random import randint
@@ -213,12 +214,12 @@ class ComicPanel (QFrame):
             paintbrush.fillPath(painterPath, color)
         
 
-        
+
         if self.readable.orphaned:
             paintbrush.fillRect(QRect(0,0,20,80), QColorConstants.Magenta)
 
         elif self.readable.isVolume:
-            fillTopCorner(QColorConstants.DarkGreen)
+            fillTopCorner(QColor("#5D3FD3"))
 
         elif self.readable.hasAnimated: # TODO: Needs to be looked at
             fillTopCorner(QColorConstants.Cyan)
@@ -229,13 +230,16 @@ class ComicPanel (QFrame):
         # TODO: Formalize this
         circleOffset:int = 0
         if len(self.readable.details.tags) == 0 or 'untagged' in self.readable.details.tags.strList:
-            fillCircleFromBottom( QColor(0, 200, 0, 170), 0)
+            fillCircleFromBottom( QColor(0, 200, 0, 170), circleOffset)
+            circleOffset+=1
 
         if 'delete' in self.readable.details.tags.strList:
-            fillCircleFromBottom( QColor("red"), 1)
+            fillCircleFromBottom( QColor("red"), circleOffset)
+            circleOffset+=1
 
         if 'volume' in self.readable.details.tags.strList:
-            fillCircleFromBottom( QColor("purple"), 2)
+            fillCircleFromBottom( QColor("purple"), circleOffset)
+            circleOffset+=1
         
         paintbrush.end()
 
@@ -598,12 +602,19 @@ class ReadableLibrary(QScrollArea):
     def openRandomComic(self):
         "Chooses a random comic and displays it"
 
-        len_comics = len(self.displayReadableList)
+        ctrlModifier:bool = (QApplication.queryKeyboardModifiers() | QApplication.keyboardModifiers().ControlModifier) != 0
+
+        len_comics:int = len(self.displayReadableList)
         for i in range(10): # number of retries (calc chances)
             randNum:int = randint(0, len_comics-1)
             if self.displayReadableList[randNum] not in self.randomComicChosen:
                 break
-        self.openAndReadComicSignal.emit(self.displayReadableList[randNum])
+
+        if not ctrlModifier:
+            self.openAndReadComicSignal.emit(self.displayReadableList[randNum])
+        else:
+            self.openComicSignal.emit(self.displayReadableList[randNum])
+        
         self.randomComicChosen.append(self.displayReadableList[randNum]) # TODO: Change to single-linked list
         self.randomComicChosen.pop(0)
 
@@ -722,10 +733,10 @@ class ReadableLibrary(QScrollArea):
         else:
             ssearchExp:SearchExp = SearchExp(search_txt) # check if valid searchExp
             passed:int = 0
-            searchFlag:str = 'G-S'
+            searchFlag:str = 'G|S'
 
             if ssearchExp.valid:
-                searchFlag = 'SE-S'
+                searchFlag = 'SE|S'
                 try:
                     p_timer:PerfTimer = PerfTimer('searchExpParsing')
                     # NOTE: I might roll my own parser. It's actually super heavy but I only gotta do it once though.
@@ -871,7 +882,7 @@ class DetailsPane(QScrollArea):
         self.saveChgBtn = QPushButton("Save")
         self.exitBtn = QPushButton("Exit")
 
-        self.createBtn = QPushButton("Create")
+        self.redoPageMapping = QPushButton("PgMap")
 
         self.dragBtn.setMaximumWidth(100)
         
@@ -883,11 +894,20 @@ class DetailsPane(QScrollArea):
 
         self.exitBtn.setStyleSheet("background: red")
         self.exitBtn.clicked.connect(lambda: self.detailsCloseSgl.emit())
+
+        def refreshPageMapping():
+            self.readable.genPageMapping()
+            self.readable.setCoverThumbnail(0)
+
+        self.redoPageMapping.clicked.connect(
+            lambda: refreshPageMapping()
+        )
         # I need variables to tie text -> properties
 
         self.buttonContnr.layout().addWidget(self.dragBtn)
         self.buttonContnr.layout().addWidget(self.saveChgBtn)
         self.buttonContnr.layout().addWidget(self.exitBtn) 
+        self.buttonContnr.layout().addWidget(self.redoPageMapping) 
 
         self.comicFileDetails = QLabel("ComicFileDetails")
         self.comicFileDetails.setFont(QFont("Consolas", 9))
@@ -923,12 +943,12 @@ class DetailsPane(QScrollArea):
         
         # TODO: Complete when PageEditor gets written
         # self.pageEditor = CollapsableWidget(QLabel("Page Editor"),
-            # VolumeComicListEditor(), collapsed=True) 
+        #     PageEditor(), collapsed=True)
 
         self.endLabel = QLabel('End') # NOTE: Helper function
 
         # Group elements and add them to layout
-        defaultComicElem = [
+        defaultComicElem:List[QWidget] = [
             self.indpTitle, self.comicFileDetails, self.byteSize,
             self.buttonContnr,
             self.volumeEditor, # self.pageEditor,
@@ -943,7 +963,7 @@ class DetailsPane(QScrollArea):
         ]
 
         for elem in defaultComicElem:
-            elem:QWidget
+            # elem:QWidget
             elem.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             # self.logger.info(f"elem is {elem.sizeHint()}")
             self.contnLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
@@ -1364,7 +1384,7 @@ class ComicReader(QScrollArea):
             volumeText = '' 
             if isinstance(self.readable, Volume): 
                 c, i = self.readable.getCurrentChapter(self.currPageIdx)
-                volumeText = [f"{NEWLINE}{i+1}/{len(self.readable.comicList)} - {c.details.title}"]
+                volumeText = f" - {c.details.title}[{i+1}/{len(self.readable.comicList)}]"
             self.readableTitle.setText(f"{cf.directoryList[pg_map_idx]}{volumeText}")
             self.readableTitle.adjustSize()
 
@@ -1867,3 +1887,174 @@ class ComicReader(QScrollArea):
         self.readable._antenna.deletedDiskSgl.disconnect(self.deleteConn)
         pass
           
+
+# TODO: Maybe move this, widget file is getting large
+class PageEditor(QListWidget):
+    """
+    This is an editor to allow for editing the PageMapping of a Readable
+    It's a horizontal list that allows drag/drop of pages, hidden & multi-select
+    """
+
+    bgColour = "lightgray"
+    bgHighlightColour = "blue"
+    bgHoverColour = "green"
+
+    # stColor = 0xFF000000
+    # edColor = 0xFFFFFFFF
+    stColor = 'darkred'
+
+    def __init__(self, readable:Readable=None, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+
+        self.setStyleSheet(f"""
+            QListView {{
+                background:{PageEditor.bgColour};
+                color: {SuggestionWidget.fontColour};
+                font-weight: 800;
+            }}
+            
+            QListView::item:selected:hover, QListView::item:selected {{ 
+                background-color: {PageEditor.bgHighlightColour}; 
+                color: yellow;
+            }}
+            QListView::item:hover {{
+                background-color: "{PageEditor.bgHoverColour}";
+            }}
+        """)
+
+        self.logger:logging.Logger = logging.getLogger('PageEditor')
+        self.readable = readable
+        self.updatePages()
+
+        # self.setDragEnabled(True)
+        # self.setMovement(QListView.Movement.Free)
+        # self.setMouseTracking(True)
+        self.setFlow(QListView.Flow.LeftToRight)
+        self.setSelectionMode(QListView.SelectionMode.ContiguousSelection)
+        self.setDragDropMode(QListView.DragDropMode.InternalMove)
+        self.setFixedHeight(100)
+        # self.setContentsMargins(3, 40, 3, 3)
+        self.setViewportMargins(7, 3, 7, 3)
+
+        self.selectArea:QRubberBand = None
+        self.m_pos:QPoint = None
+        # self.setSizeHint()
+
+    ########################################################
+    # Rubber band
+    ########################################################
+
+    # def mousePressEvent(self, e: QMouseEvent) -> None:
+    #     self.m_pos = e.pos()
+    #     if not self.selectArea:
+    #         self.selectArea = QRubberBand(QRubberBand.Shape.Line, parent=self)
+    #     self.selectArea.setGeometry(QRect(self.m_pos, QSize()))
+    #     self.selectArea.show()
+    #     return super().mousePressEvent(e)
+
+    # def mouseMoveEvent(self, e: QMouseEvent) -> None:
+    #     if self.selectArea:
+    #         self.selectArea.setGeometry(QRect(self.m_pos, e.pos()).normalized())
+    #     return super().mouseMoveEvent(e)
+    
+    # def mouseReleaseEvent(self, e: QMouseEvent) -> None:
+    #     self.selectArea.hide()
+    #     # NOTE: Do selection
+    #     return super().mouseReleaseEvent(e)
+
+    def dragMoveEvent(self, e: QDragMoveEvent) -> None:
+        m_pos:QPoint = e.position().toPoint()
+        item:QListWidgetItem = self.itemAt(m_pos)
+
+        viewportRect = self.visibleRegion().boundingRect()
+
+        # TODO: Can't scroll less than 1 pixel, need a Qtimer to scroll since drag only works on move
+        h_max_size:int = self.horizontalScrollBar().maximum() * 0.1
+        # h_max_size = 1
+
+        if m_pos.x() < viewportRect.width() * 0.1:
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - h_max_size)
+        elif m_pos.x() > viewportRect.width() * 0.9:
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() + h_max_size)
+        
+        selectedIdxs:List[int] = [idx.row() for idx in self.selectedIndexes()]
+
+        rect:QRect = self.visualItemRect(item)
+        leftRect:QRect = rect.adjusted(0, 0, -rect.width()/2, 0)
+        # rightRect:QRect = rect.adjusted(rect.width()/2, 0, rect.width()/2, 0)
+        inLeftSide:bool = leftRect.contains(m_pos)
+            
+        # self.logger.debug(f"Point is in {rect.contains(e.position().toPoint())}")
+        # self.logger.info(f"Over {m_pos}, item {item.text()} rect {rect}; in {'left' if inLeftSide else 'right'}")
+
+        # Swap item to this location
+        newItemLoc:int = self.row(item) + (0 if inLeftSide else 1)
+        
+        if newItemLoc in selectedIdxs:
+            return # do nothing
+        else:
+            selectedIdxs.sort(reverse=False)
+            fst_idx:int = selectedIdxs[0]
+            
+            if newItemLoc > fst_idx:
+                newItemLoc -= len(selectedIdxs)
+
+            if newItemLoc == fst_idx:
+                return  # do nothing
+            
+            movedItems:List[QListWidgetItem] = [self.takeItem(fst_idx) for item in selectedIdxs]
+
+            # self.logger.info(f"Item order {[item.text() for item in movedItems]} ")
+            # self.logger.info(f"Moved from {selectedIdxs} to {newItemLoc}")
+
+            movedItems.reverse() # add in reverse order
+            for m_items in movedItems:
+                # swap_item = self.takeItem(fst_idx)
+                self.insertItem(newItemLoc, m_items)
+                m_items.setSelected(True)
+                # self.insertItem(newItemLoc, self.item(item_idx.row()))
+                # self.logger.info(f"Moved from {fst_idx} to {newItemLoc}")
+        
+    
+    def dropEvent(self, event: QDropEvent) -> None:
+        # event.accept()
+        # self.logger.debug("drop complete")
+        # return super().dropEvent(event)
+
+        # Disabling this so drop does nothing, since dragMove already does the swap
+        pass
+    
+    def focusOutEvent(self, e: QFocusEvent) -> None:
+        for item in self.selectedItems(): # Hope nothing weird happens when running this
+            item.setSelected(False)
+        return super().focusOutEvent(e)
+
+    def updatePages(self, readable:Readable=None):
+        """
+        Update the pages and colour them
+        """
+        
+        if readable:
+            self.readable = readable
+        
+        if not self.readable:
+            return
+
+        while self.count() < self.readable.pageCount:
+            self.addItem(QListWidgetItem())
+        while self.count() > self.readable.pageCount:
+            self.takeItem(0)
+
+        fileList = self.readable.getAbsoluteFileList()
+        
+        for idx in range(self.readable.pageCount):
+            item = self.item(idx)
+            # item.setSizeHint(QSize(20, 30))
+            item.setText(f"000{idx}")
+            item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            item.setToolTip(fileList[idx])
+            # item.dragMoveEvent
+            # color = int(PageEditor.stColor + ((PageEditor.edColor - PageEditor.stColor)/self.readable.pageCount * idx))
+            color = QColor(PageEditor.stColor).lighter(100 + 200*idx/self.readable.pageCount)
+            self.logger.debug(f"Setting idx [{idx}] to color {hex(color.rgb())}")
+            item.setBackground(QColor(color))

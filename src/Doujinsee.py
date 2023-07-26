@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, \
         getDataFile, msToHUnits, VERSION
 from ui.UIModules import OptionsTab, MainSideBar
-from ui.ShelfModule import ComicPanel, ComicReader, ReadableLibrary, DetailsPane
+from ui.ShelfModule import ComicPanel, ComicReader, ReadableLibrary, DetailsPane, PageEditor
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
 from ui.UIDataView import DatabaseView, CollapsableWidget
 from data.DatabaseModules import DB_Manager
@@ -315,6 +315,9 @@ class MainWindow(QMainWindow):
         self.isw.move(0, 260)
 
 
+        self.pageEditor = PageEditor(parent=self.widgetBidget)
+        
+
 
     # ===========================================================================================
     #           Slots and Callbacks
@@ -445,6 +448,9 @@ class MainWindow(QMainWindow):
         [idxSet.validateIndexes() for idxSet in dummyVolume.details.indexList]
         volumeDetailPane.setReadable(dummyVolume)
         volumeDetailPane.move(200, 200)
+
+        self.pageEditor.updatePages(DB_Manager.comicObjList[0])
+        self.pageEditor.move(400, 0)
 
     # ==========================================================================================
     #       Page load specific stuff
