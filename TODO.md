@@ -7,7 +7,7 @@
 
   I want to fix a bug that caused a crash and write some other stuff
 
-# SearchExp Thoughts
+# FuzzyMatch Thoughts
 
   So now that I've improved SearchExp (in the other branch), I've been putting some thought into making some changes to FuzzyMatch Scoring.
   See it has an issue where it takes two words; say "delete" and "deals" (not good examples); and when it matches "del" it says delete == deals or deals > delete because deals has less penalty from missed letters and input_string order is ignored during scoring.
