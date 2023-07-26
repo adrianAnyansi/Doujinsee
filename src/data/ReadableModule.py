@@ -216,7 +216,7 @@ class Readable(object):
         raise NotImplementedError("Abstract ComicReadable doesn't implement")
 
     def mapToChapter(self, page_idx:int) -> "Comic":
-        "Return the Comic the page is being read from"
+        "Return the Comic/Chapter the page is being read from"
         raise NotImplementedError("Abstract ComicReadable doesn't implement")
 
     # def mapToPageComicFileIdx(self, page_idx:int) -> int:
@@ -225,13 +225,26 @@ class Readable(object):
     #     """
     #     raise NotImplementedError("Abstract ComicReadable doesn't implement page mapping")
 
+    def getAbsoluteFileList(self) -> List[str]:
+        """
+        Return all the file names of all ComicFiles for this Readable
+        Used mostly of pageEditor nonsense
+        """
+        cfs = self.getAllComicFiles()
+        finalDirectoryList:List[str] = []
+        for cf in cfs:
+            cf.calcDirectoryList()
+            finalDirectoryList.extend(pageFnBreakSort(cf.directoryList, pageFnOnly=True))
+        
+        return finalDirectoryList
+
     def getAllComicFiles(self) -> Tuple[ComicFile]:
         "Return the list of comicFiles* in order"
         raise NotImplementedError("Abstract Readable doesn't have comicFiles")
 
     def getPage(self, page_idx:int, cacheOnly=True) -> QImage:
         """
-        Return page based on comic page reference/volume page reference
+        Return page based on comic page mapping/volume page mapping
         Raise error if page not loaded without flag
         """
         raise NotImplementedError("Abstract Comic Readable doesn't implement pages")
@@ -402,6 +415,8 @@ class Comic(Readable):
         naturalSortIdxes:List[int] = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
         self.pageMapping = naturalSortIdxes
 
+
+
     # TODO: Revisit when pageMapping editing becomes available.
     @property
     def pageCount(self) -> int:
@@ -498,7 +513,8 @@ class Comic(Readable):
             if page_idx:
                 self.coverPageTrueIdx = page_idx
             elif self.coverPageTrueIdx == None:
-                self.coverPageTrueIdx = self.pageMapping[0]
+                # TODO: Volume might need to support its own pageMapping
+                self.coverPageTrueIdx = self.mapToComicFileAndFileIdx(0)[1] # get index by pageMapping
                 
             coverImgObj = self.getPage(self.coverPageTrueIdx, False)
 

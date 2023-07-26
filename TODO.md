@@ -34,6 +34,7 @@
  
 
 # BIG BUG LIST
+- Copying rich-text from a textEdit to itself will still paste as rich-text on the 1st attempt.
 - A certain comic had an error and crashed, reviewing that.
 
 - DetailPane sizing should be looked at. Need to review that code and how to get a native response.

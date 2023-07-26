@@ -11,6 +11,7 @@ from math import ceil
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
+from PyQt6.QtWidgets import QWidget
 
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from dds_utils import AppTiming, boolDipole, \
@@ -309,13 +310,14 @@ class SuggestionWidget(QListWidget):
         """
 
         itemWidget = self.item(newIdx)
-        backgroundStyle = None
-        if itemWidget.data(SuggestionWidget.OPT_BG_ROLE):
-            backgroundStyle = f"background:{itemWidget.data(SuggestionWidget.OPT_BG_ROLE)}"
+        # NOTE: Background color is 
+        backgroundColor = self.colorList[oldIdx][0] if self.colorList else None
+        # if itemWidget.data(SuggestionWidget.OPT_BG_ROLE):
+        #     backgroundColor = f"background:{itemWidget.data(SuggestionWidget.OPT_BG_ROLE)}"
         
-        startSpan = f'<span style="color:{SuggestionWidget.highlightTextColour}; font-weight:800;">'
-        endSpan = '</span>'
-        htmlArr = []
+        startSpan:str = f'<span style="color:{SuggestionWidget.highlightTextColour}; font-weight:800;">'
+        endSpan:str = '</span>'
+        htmlArr:List[str] = []
 
         spanState = False
         lastIdx = 0
@@ -334,12 +336,12 @@ class SuggestionWidget(QListWidget):
         else:
             htmlArr.append(text_str[lastIdx:])
 
-        if backgroundStyle:
-            htmlArr = [f'<span style="{backgroundStyle}">'] + htmlArr + [endSpan]
+        if backgroundColor:
+            htmlArr = [f'<span style="background:{backgroundColor}">'] + htmlArr + [endSpan]
         # self.insertItem(newIdx, item)
         itemWidget.setText(''.join(htmlArr))
         itemWidget.setData(SuggestionWidget.OPT_IDX_ROLE, oldIdx)
-        itemWidget.setData(SuggestionWidget.OPT_BG_ROLE, self.colorList[oldIdx][0] if self.colorList else None)
+        itemWidget.setData(SuggestionWidget.OPT_BG_ROLE, backgroundColor)
         # itemWidget.setData(Qt.ItemDataRole.UserRole+1, ltMatchTuple)
 
     def showAt(self, best_global_pos:QPoint, verticalOffset:int=0):
@@ -714,9 +716,9 @@ class QCustomTextEdit(QTextEdit):
     # class ReadOnlyRef(object):
     #     "Helper class for read-only objects"
 
-    readOnlyChangeSgl = pyqtSignal(str, bool) # read-only-text, added
-    focusNextSgl = pyqtSignal()
-    focusPrevSgl = pyqtSignal()
+    readOnlyChangeSgl:pyqtSignal = pyqtSignal(str, bool) # read-only-text, added
+    focusNextSgl:pyqtSignal = pyqtSignal()
+    focusPrevSgl:pyqtSignal = pyqtSignal()
 
     # class NoCursorStyle(QProxyStyle):
     #     def pixelMetric(self, metric: QStyle.PixelMetric, option: Optional['QStyleOption'] = None, widget: Optional[QWidget] = None) -> int:
@@ -724,20 +726,22 @@ class QCustomTextEdit(QTextEdit):
     #             return 5
     #         return super().pixelMetric(metric, option, widget)
 
-    def __init__(self, parent=None, singleLine=True):
+    def __init__(self, parent=None, singleLine=True, allowRichText=False):
         super().__init__(parent)
 
+        # TODO: Change to insertFromMimeData to override?
+        self.setAcceptRichText(allowRichText)
 
         self.singleLine = singleLine
+        fontMetrics = self.fontMetrics()
         if singleLine:
-            fontMetrics = self.fontMetrics()
             height:int = fontMetrics.height()
             self.minHeight:int = ceil(height+self.document().documentMargin()*2)
             # self.setMaximumHeight(self.minHeight)
             self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             # Disable enter/return
         else:
-            fontMetrics = self.fontMetrics()
+            # fontMetrics = self.fontMetrics()
             height:int = fontMetrics.height()
             # NOTE: Set 2 lines as default, should be expandable
             self.minHeight = ceil(height*2+self.document().documentMargin()*2)
@@ -753,6 +757,8 @@ class QCustomTextEdit(QTextEdit):
         self.cursorFlipIntervalMs:float = QApplication.cursorFlashTime()/2
         # NOTE: On my laptop screen, I CANNOT get rid of this cursor
         self.setCursorWidth(0) # Reject this cursor, and substitute it with my own!!
+        self.update() # Required for the cursor to actually disappear!
+        # self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
         # self.setStyle(QCustomTextEdit.NoCursorStyle())
 
         self.lastText:str = ""
@@ -1381,7 +1387,8 @@ class SettingsProperty(QWidget):
             edit_str = self.textBox.getEditablePlainText().strip()
             if edit_str == "": # ignore empty string
                 return False
-            if self.textBox.suggestWidget.isVisible():
+            elif self.textBox.suggestWidget.isVisible():
+                # Check that the "new" index isnt the same as an existing index
                 itemIdxes = self.textBox.suggestWidget.selectedIndexes()
                 if not itemIdxes:
                     return
@@ -1392,7 +1399,10 @@ class SettingsProperty(QWidget):
                     keyEvent.accept()
                     return True
             
-            self.addIndexToText(actual_text=edit_str, new_index_bool=True)
+            # Else add string
+            indexTermList = IndexTerm.splitTerms(edit_str)
+            for indexStr in indexTermList:
+                self.addIndexToText(actual_text=indexStr, new_index_bool=True)
             keyEvent.accept()
             return True
 
@@ -1426,10 +1436,6 @@ class SettingsProperty(QWidget):
         else:
             new_index = actual_text
 
-        for s_i, ro_str in self.textBox.readOnlyList:
-            if IndexTerm.toDisplayStr(new_index) == ro_str:
-                return
-
         # Manipulate cursor to delete editable text
         # TODO: Add 1 whitespace value inbetween everything?
         self.textBox.blockSignals(True)
@@ -1449,17 +1455,27 @@ class SettingsProperty(QWidget):
         currCursor.movePosition(QTextCursor.MoveOperation.End)
         self.textBox.setTextCursor(currCursor)
         self.textBox.blockSignals(False)
+
+
+        # NOTE: Only skip adding index if index was already included
+        # TODO: Might play audio/etc to alert user
+        alreadyAddedIndex:bool = False
+        for s_i, ro_str in self.textBox.readOnlyList:
+            if IndexTerm.toDisplayStr(new_index) == ro_str:
+                alreadyAddedIndex = True
+                break
         
-        # TODO: Use different brush when adding to tags?
-        if item_idx != None and self.indexList:
-            # bg_color = IndexTagColor.calcColor(self.optObjList[item_idx])
-            bg_color = IndexTagColor.calcColor(self.optObjList[item_idx])
-        elif new_index_bool and self.indexList:
-            bg_color = IndexTagColor.calcColor(flag=self.indexList.indexFlag)
-        else:
-            bg_color = None
+        if not alreadyAddedIndex:
+            # TODO: Use different brush when adding to tags?
+            if item_idx != None and self.indexList:
+                # bg_color = IndexTagColor.calcColor(self.optObjList[item_idx])
+                bg_color = IndexTagColor.calcColor(self.optObjList[item_idx])
+            elif new_index_bool and self.indexList:
+                bg_color = IndexTagColor.calcColor(flag=self.indexList.indexFlag)
+            else:
+                bg_color = None
         
-        self.addPaddedIndexStr(new_index, bg_color=bg_color, new_index_bool=new_index_bool)
+            self.addPaddedIndexStr(new_index, bg_color=bg_color, new_index_bool=new_index_bool)
         
         if self.textBox.suggestWidget:
             self.textBox.suggestWidget.hide()
@@ -1487,3 +1503,5 @@ class SettingsProperty(QWidget):
         else:
             self.dirtyFlagLabel.hide()
         self.isValueDiffSgl.emit(self, isValueDiff)
+
+

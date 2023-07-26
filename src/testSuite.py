@@ -913,7 +913,6 @@ class UtilsMethodTest(unittest.TestCase):
         t = TorrentFileInfo(filepath)
         t.calcValues()
 
-
     
     def test_20_pageRangeShifting(self):
         "Very complex function to allow for quick-loading to # page with comicReader"
@@ -965,6 +964,33 @@ class UtilsMethodTest(unittest.TestCase):
                     #     (want_page_idx - ref_page_idx + len(pageRange)) % len(pageRange))
             
 
+    def test_21_indexTermParsing(self):
+        "Test parsing for indexterms"
+
+        iterm = "indexTerm"
+
+        termList1 = "indexTerm"
+        self.assertEqual(termList1, IndexTerm.splitTerms(termList1)[0])
+
+        self.assertNotIn(termList1, IndexTerm.splitTerms(termList1, False))
+
+        termList2 = IndexTerm.toDisplayStr(termList1)
+        self.assertListEqual([iterm], IndexTerm.splitTerms(termList2))
+        self.assertIn(termList1, IndexTerm.splitTerms(termList2, False))
+
+        iterm2 = 'dummy'
+        termList3 = IndexTerm.toDisplayStr(termList1) + iterm2
+        self.assertListEqual([iterm, iterm2], IndexTerm.splitTerms(termList3))
+        self.assertListEqual([iterm], IndexTerm.splitTerms(termList3, False))
+
+        # TODO: Test case with incomplete brackets and such
+
+        termListing = [IndexTerm.toDisplayStr(iterm+f"{n}") for n in range(20)]
+        shuffle(termListing)
+        termList3 = ''.join(termListing)
+        ansITerm = IndexTerm.splitTerms(termList3)
+        for n in range(20):
+            self.assertEqual(termListing[n], IndexTerm.toDisplayStr(ansITerm[n]))
 
 class FakeComicFile(ComicFile):
     "Was writing a class that would generate a fake comicfile but I cant test GUI components with this class"

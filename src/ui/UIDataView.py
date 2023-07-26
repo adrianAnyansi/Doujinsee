@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QScrollArea, QWidget, QVBoxLayout, QLabel, \
         QTableWidgetItem, QHeaderView, QMenu, QPushButton, QCheckBox, QFrame, \
         QTreeWidget, QTreeWidgetItem, QSizePolicy, QTextEdit, QDialog, QSpinBox, \
             QComboBox, QHBoxLayout
-from PyQt6.QtCore import Qt, QSize, pyqtSignal, QMargins, QModelIndex
+from PyQt6.QtCore import Qt, QSize, pyqtSignal, QMargins, QModelIndex, QSortFilterProxyModel
 from PyQt6.QtGui import QContextMenuEvent, QAction, QMouseEvent, QResizeEvent, QColorConstants, \
         QBrush, QColor, QKeyEvent, QShortcut
 
@@ -163,6 +163,9 @@ class DatabaseView(QFrame):
             # TODO: Add volume
         }
 
+        # TODO: Custom sort
+        # self.sortModel = QSortFilterProxyModel(self)
+
         # self.vLayout.addWidget(self.comicFileCollapsable, 1)
         # self.vLayout.addWidget(self.comicCollapsable, 1)
         # self.vLayout.addWidget(QLabel('text'), 1, Qt.AlignmentFlag.AlignTop)
@@ -201,6 +204,7 @@ class DatabaseView(QFrame):
         self.searchContainer.layout().addWidget(self.searchInput)
 
         self.vLayout.addWidget(self.searchContainer)
+
 
         self.searchInput.textChanged.connect(self.filterDB)
         
@@ -339,6 +343,7 @@ class DatabaseView(QFrame):
                 self.CFTableWidget.setItem(row_idx, 2, QTableWidgetItem(str(comicFile.pageCount)))
                 self.CFTableWidget.setItem(row_idx, 3, QTableWidgetItem(comicFile.type))
                 self.CFTableWidget.setItem(row_idx, 4, QTableWidgetItem(bytesToUnits(comicFile.byteSize)))
+                # TODO: Implement a QSortFilerProxyModel (way more complicated)
                 # self.CFTableWidget.item(row_idx, 4).setData(comicFile.byteSize, Qt.ItemDataRole.InitialSortOrderRole)
                 missingTWI = QTableWidgetItem(DatabaseView.FAKE_CHECKBOX_CONSTANTS[boolDipole(comicFile.missing)])
                 self.CFTableWidget.setItem(row_idx, 5, missingTWI)

@@ -1,4 +1,9 @@
-# NOTE: This program was written a while ago and is super-ceded by the TorrentFileModule running in script mode.
+# NOTE: This file was written years ago and is not longer used. (deprecated)
+# 2 flaws;  1) using regex to read beencode64 is inefficient and error-prone
+#           2) saving everything to a hash by different dictionaries instead of objects is duplication
+
+# Therefore its superceeded by the TorrentFileModule.py script which can be run in script mode,
+# Or can be hooked into the program to do the same work but retrieve the torrentInfo for later use.
 
 # Here's some python for manual* management
 # Designed to correlate content/torrents across Windows folders

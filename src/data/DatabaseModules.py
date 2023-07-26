@@ -479,9 +479,13 @@ class DB_Manager(object):
         if isinstance(remove_prop, List) and isinstance(remove_prop[0], IndexTerm):
             raise ValueError("IndexTerm used in non-index term function")
 
-        if propName == Readable.Details.Prop.TITLE:
-            DB_Manager.updateReadableTitle(readable, remove_prop, add_prop)
-        if propName in DB_Manager.PropEdit.GENERIC_PROPS:
+        if propName in [Readable.Details.Prop.TITLE, Readable.Details.Prop.JPN_TITLE]:
+            stripped_title:str = add_prop.strip()
+            if propName == Readable.Details.Prop.TITLE:
+                DB_Manager.updateReadableTitle(readable, remove_prop, stripped_title)
+            else:
+                DB_Manager.updateReadableGenericDetail(readable, propName, stripped_title)
+        elif propName in DB_Manager.PropEdit.GENERIC_PROPS:
             DB_Manager.updateReadableGenericDetail(readable, propName, add_prop)
         elif propName in DB_Manager.PropEdit.L_INDEXES:
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
