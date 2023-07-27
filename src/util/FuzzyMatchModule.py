@@ -208,6 +208,8 @@ class FuzzyMatch(object):
 
         allQueryWordResults:List[List[Tuple[int, Set[int]]]] = []
         for word in queryWordList:
+            if word == '':
+                continue
             checkedIdx = set()
             allWordResult:List[Tuple[int, Set[int]]] = []
             

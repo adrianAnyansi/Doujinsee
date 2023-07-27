@@ -596,7 +596,7 @@ class SearchWidget(QFrame):
     def highlightSearchExprs(self, search_string:str):
         "Highlight search string using TextChar to highlight text"
 
-        searchArr, textHintArr = SearchExp.parseSearchString(search_string)
+        searchChain, textHintArr = SearchExp.Parse(search_string, includeTypeHint=True)
         hint_pt = 0
 
         cursorPos:int = self.searchTextEdit.textCursor().position()
@@ -605,32 +605,53 @@ class SearchWidget(QFrame):
         propFmt = QTextCharFormat()
         propFmt.setForeground(QBrush(QColor('orange')))
         hint_pt = 0
-        linkFmt = {
-            'obj': SearchWidget.operatorFmt,
-            'prop': SearchWidget.propFmt,
-            'value': SearchWidget.valueFmt,
-            'compareOp': SearchWidget.compareFmt
-        }
+        # linkFmt = {
+        #     'obj': SearchWidget.operatorFmt,
+        #     'prop': SearchWidget.propFmt,
+        #     'value': SearchWidget.valueFmt,
+        #     'compareOp': SearchWidget.compareFmt
+        # }
 
         # self.logger.info(f'string text is {search_string}')
 
         self.searchTextEdit.blockSignals(True)
 
-        for searchTerm in searchArr:
-            if isinstance(searchTerm, SearchExp):
+        currChain = searchChain
+        while currChain:
+            if currChain.isSearchExp():
                 for attr in SearchExp.attrStrings:
-                    if getattr(searchTerm, attr, None):
-                        textHint = textHintArr[hint_pt]
-                        currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
-                        currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-                        currCursor.setCharFormat(linkFmt[attr])
-                        hint_pt += 1
-            elif isinstance(searchTerm, SearchExp.Term):
+                    if not getattr(currChain.searchExp, attr, None): continue
+                    if hint_pt >= len(textHintArr):
+                        break
+                    textHint = textHintArr[hint_pt]
+                    currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
+                    currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
+                    currCursor.setCharFormat(getattr(SearchExp.TextFormat, attr.upper()))
+                    hint_pt += 1
+            else:
                 textHint = textHintArr[hint_pt]
                 currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
                 currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-                currCursor.setCharFormat(SearchWidget.operatorFmt)
+                currCursor.setCharFormat(SearchExp.TextFormat.OPERATOR)
                 hint_pt += 1
+            
+            currChain = currChain.next
+
+        # for searchTerm in searchChain:
+        #     if isinstance(searchTerm, SearchExp):
+        #         for attr in SearchExp.attrStrings:
+        #             if getattr(searchTerm, attr, None):
+        #                 textHint = textHintArr[hint_pt]
+        #                 currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
+        #                 currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
+        #                 currCursor.setCharFormat(linkFmt[attr])
+        #                 hint_pt += 1
+        #     elif isinstance(searchTerm, SearchExp.Term):
+        #         textHint = textHintArr[hint_pt]
+        #         currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
+        #         currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
+        #         currCursor.setCharFormat(SearchWidget.operatorFmt)
+        #         hint_pt += 1
         
         currCursor.setPosition(cursorPos, QTextCursor.MoveMode.MoveAnchor)
 
@@ -652,20 +673,20 @@ class SearchWidget(QFrame):
             return
         
         # Else parse current text into searchString
-        searchArr, textHintArr = SearchExp.parseSearchString(text_str)
+        searchChain, _ = SearchExp.Parse(text_str, includeTypeHint=False)
         
         # TODO: Finish iterating
-        if searchArr and not searchArr[0].compareOp: # If no compare operator
+        if searchChain and not searchChain.isValid(): # NOTE: If invalid, try showing the titles
             # General search, if at end of string give suggestion
-
+            pass
             # TODO: Need to review this completely, haven't tested in a while
-            if self.searchTextEdit.suggestWidget and self.searchTextEdit.suggestWidget.optionList:
+            # if self.searchTextEdit.suggestWidget and self.searchTextEdit.suggestWidget.optionList:
                 
-                self.searchTextEdit.connectSuggestWidget(self.addSuggestText)
+            #     self.searchTextEdit.connectSuggestWidget(self.addSuggestText)
 
-                self.searchTextEdit.suggestWidget.filterOptionList(text_str) # filter list
-                self.searchTextEdit.suggestWidget.repaintSuggestWidget()
-                self.searchTextEdit.showSuggestBelowCursor()
+            #     self.searchTextEdit.suggestWidget.filterOptionList(text_str) # filter list
+            #     self.searchTextEdit.suggestWidget.repaintSuggestWidget()
+            #     self.searchTextEdit.showSuggestBelowCursor()
                 
 
         else:

@@ -175,7 +175,6 @@ class UtilsMethodTest(unittest.TestCase):
         "Test search parser"
 
         
-        parseSearchString = SearchExp.parseSearchString
         test_dict = {
             "obj" : 'lol',
             "prop" : 'maker',
@@ -190,45 +189,44 @@ class UtilsMethodTest(unittest.TestCase):
         logc = test_dict['logc']
 
         searchString = f"{prop} {compr} {value}"
-        searchOutput, typeHint = parseSearchString(searchString)
+        searchChain, _ = SearchExp.Parse(searchString, includeTypeHint=False)
 
         for attr in ['compareOp', 'prop', 'value']:
-            self.assertEqual(getattr(searchOutput[0], attr), test_dict[attr])
+            self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
 
         searchString = f"{prop}{compr}{value}   "
-        searchOutput, typeHint = parseSearchString(searchString)
+        searchChain, typeHint = SearchExp.Parse(searchString)
 
         for attr in ['compareOp', 'prop', 'value']:
-            self.assertEqual(getattr(searchOutput[0], attr), test_dict[attr])
+            self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
 
         # Case-insentivity test
         for n in range(100):
             searchString = f"{' '*randint(0,5)}{obj}{' '*randint(0,5)}.{' '*randint(0,5)}{prop}{' '*randint(0,5)}{compr}{' '*randint(0,5)}{value}{' '*randint(0,5)}"
-            searchOutput, typeHint = parseSearchString(searchString)
+            searchChain, _ = SearchExp.Parse(searchString)
 
             for attr in ['compareOp', 'prop', 'value']:
-                self.assertEqual(getattr(searchOutput[0], attr), test_dict[attr])
+                self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
 
         query2 = {'prop':'name', 'compareOp':'~', 'value':'beauty'}
         searchString2 = f"{obj}.{prop}{compr}{value}{logc}{query2['prop']}{query2['compareOp']}{query2['value']}"
-        searchOutput2, typeHint = parseSearchString(searchString2)
+        searchChain2, _ = SearchExp.Parse(searchString2)
 
         for attr in ['prop', 'obj', 'compareOp', 'value']:
-            self.assertEqual(getattr(searchOutput2[2], attr), query2.get(attr))
+            self.assertEqual(getattr(searchChain2[2].searchExp, attr), query2.get(attr))
 
-        self.assertEqual(searchOutput2[1].term, logc)
+        self.assertEqual(searchChain2[1].logicOp, logc)
 
         for attr in query2:
-            self.assertEqual(getattr(searchOutput2[2], attr), query2[attr])
+            self.assertEqual(getattr(searchChain2[2].searchExp, attr), query2[attr])
 
     def test_07_1_searchExpMatcher(self):
         "Compare Readables to search expression"
 
-        parseSearchString = SearchExp.parseSearchString
         searchString = 'comic.artists = []'
 
-        searchExpList, typeHint = parseSearchString(searchString)
-        searchExp1 = searchExpList[0]
+        searchExpList, _ = SearchExp.Parse(searchString)
+        searchExp1 = searchExpList.searchExp
 
         self.assertEqual(searchExp1.obj, 'comic')
         self.assertEqual(searchExp1.prop, 'artists')
@@ -246,61 +244,75 @@ class UtilsMethodTest(unittest.TestCase):
         readable.pageMapping = list(range(20))
 
         # Test sequence comparisons here
-        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+        self.assertEqual(readable.matchSearchChain(searchExpList), False)
 
         searchExp1.prop = 'groups'
-        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+        self.assertEqual(readable.matchSearchChain(searchExpList), True)
         
         searchExp1.prop = 'artists'
         searchExp1.compareOp = SearchExp.Term.Operator.Has
         searchExp1.value = 'talent artist 1'
-        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+        searchExp1.calcValue = None
+        self.assertEqual(readable.matchSearchChain(searchExpList), True)
 
         searchExp1.compareOp = '='
         searchExp1.value = 'talent artist 1'
-        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+        searchExp1.calcValue = None
+        self.assertEqual(readable.matchSearchChain(searchExpList), True)
 
         searchExp1.compareOp = '^'
         searchExp1.value = 'talent artist 1'
-        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+        searchExp1.calcValue = None
+        self.assertEqual(readable.matchSearchChain(searchExpList), False)
 
         searchExp1.compareOp = SearchExp.Term.Operator.Has
         searchExp1.value = 'bad artist'
-        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+        searchExp1.calcValue = None
+        self.assertEqual(readable.matchSearchChain(searchExpList), False)
 
         searchExp1.prop = 'tg'
         searchExp1.compareOp = ':'
         searchExp1.value = 'unique'
-        self.assertEqual(readable.matchSearchExp(searchExp1), True)
+        searchExp1.calcValue = None
+        self.assertEqual(readable.matchSearchChain(searchExpList), True)
         
         searchExp1.value = 'blah'
-        self.assertEqual(readable.matchSearchExp(searchExp1), False)
+        searchExp1.calcValue = None
+        self.assertEqual(readable.matchSearchChain(searchExpList), False)
 
         # Test truncated syntax
-        self.assertEqual(readable.matchSearchExp(SearchExp('t:m')), False)
-        self.assertEqual(readable.matchSearchExp(SearchExp('t:Test Title')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('t:m')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('t:Test Title')), True)
 
         # Test list comparison
-        self.assertEqual(readable.matchSearchExp(SearchExp('a #  bad artist ')), False)
-        self.assertEqual(readable.matchSearchExp(SearchExp('tags # here')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('a #  bad artist ')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # here')), True)
 
         # Test list length numeric comparison
-        self.assertEqual(readable.matchSearchExp(SearchExp('tags = 4')), True)
-        self.assertEqual(readable.matchSearchExp(SearchExp('tags > 2 ')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags = 4')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags > 2 ')), True)
 
         # Test list compare 2 lists
-        self.assertEqual(readable.matchSearchExp(SearchExp('tags #= [here, blah]')), False)
-        self.assertEqual(readable.matchSearchExp(SearchExp('tags #= [here, unique]')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags #= [here, blah]')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags #= [here, unique]')), True)
+
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags #= [here, unique] & .tags # there')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags #= [here, unique] & .tags # many')), True)
+
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags #= [here, unique] & .tags # there')), False)
+
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags #= [here, Pokemon] | .tags # Pikachu')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags #= [here, unique] | .tags # Marcargo')), True)
 
         # Testing number comparisons
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount:20')), True)
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount<50')), True)
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount<=20')), True)
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount>=40')), False)
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount>30')), False)
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~21')), True)
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~24')), False)
-        self.assertEqual(readable.matchSearchExp(SearchExp('pageCount~20.1')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount:20')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount<50')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount<=20')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount>=40')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount>30')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~21')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~24')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~20.1')), True)
 
     @unittest.skip("You guessed it, more performance")
     def test_07_2_ParserPerformance(self):
@@ -316,8 +328,6 @@ class UtilsMethodTest(unittest.TestCase):
     def test_08_ParserIncomplete(self):
         "Testing bad search parser strings"
 
-        parseSearchString = SearchExp.parseSearchString
-
         # Testing all the edge cases in the manual
         list_comp = list(SearchExp.Term.Operator.COMPARISON)
         list_log = list(SearchExp.Term.Operator.LOGICAL)
@@ -331,50 +341,48 @@ class UtilsMethodTest(unittest.TestCase):
 
         # One letter prop name
         propName = ascii_chars[2]
-        searchOutput, typeHint = parseSearchString(f'{propName}')
-        self.assertEqual(searchOutput[0].prop, propName)
+        searchChain, typeHint = SearchExp.Parse(f'{propName}')
+        self.assertEqual(searchChain[0].searchExp.prop, propName)
 
         # Only comparison
         compareOp = test_dicts[2]["compareOp"]
-        searchOutput, typeHint = parseSearchString(f'{compareOp}')
-        self.assertEqual(searchOutput[0].compareOp, compareOp)
+        searchChain, typeHint = SearchExp.Parse(f'{compareOp}')
+        self.assertEqual(searchChain[0].searchExp.compareOp, compareOp)
 
         compareOp = '<'
-        searchOutput, typeHint = parseSearchString(f'{compareOp}')
-        self.assertEqual(searchOutput[0].compareOp, compareOp)
+        searchChain, typeHint = SearchExp.Parse(f'{compareOp}')
+        self.assertEqual(searchChain[0].searchExp.compareOp, compareOp)
 
         # Only logical
         logc = list_log[randint(0,1)]
-        searchOutput, typeHint = parseSearchString(f'{logc}')
-        self.assertEqual(searchOutput[0].term, logc)
+        searchChain, typeHint = SearchExp.Parse(f'{logc}')
+        self.assertEqual(searchChain[1].logicOp, logc)
 
         # Incomplete prop comparison op
         for test_dict in test_dicts:
-            searchOutput, typeHint = parseSearchString(f'{test_dict["prop"]} {test_dict["compareOp"]}')
-            self.assertEqual(searchOutput[0].prop, test_dict["prop"])
-            self.assertEqual(searchOutput[0].compareOp, test_dict["compareOp"])
+            searchChain, typeHint = SearchExp.Parse(f'{test_dict["prop"]} {test_dict["compareOp"]}')
+            self.assertEqual(searchChain[0].searchExp.prop, test_dict["prop"])
+            self.assertEqual(searchChain[0].searchExp.compareOp, test_dict["compareOp"])
 
         # Incomplete prop compare value operator
         for test_dict in test_dicts:
             logc = list_log[randint(0,1)]
-            [searchOutput, typeHint] = parseSearchString(f'{test_dict["obj"]}   .  {test_dict["prop"]} {test_dict["compareOp"]} {test_dict["value"]} {logc}')
-            self.assertEqual(searchOutput[0].prop, test_dict["prop"])
-            self.assertEqual(searchOutput[0].obj, test_dict["obj"])
-            self.assertEqual(searchOutput[0].compareOp, test_dict["compareOp"])
-            self.assertEqual(searchOutput[0].value, test_dict["value"])
-            self.assertEqual(searchOutput[1].term, logc)
+            [searchChain, typeHint] = SearchExp.Parse(f'{test_dict["obj"]}   .  {test_dict["prop"]} {test_dict["compareOp"]} {test_dict["value"]} {logc}')
+            self.assertEqual(searchChain[0].searchExp.prop, test_dict["prop"])
+            self.assertEqual(searchChain[0].searchExp.obj, test_dict["obj"])
+            self.assertEqual(searchChain[0].searchExp.compareOp, test_dict["compareOp"])
+            self.assertEqual(searchChain[0].searchExp.value, test_dict["value"])
+            self.assertEqual(searchChain[1].logicOp, logc)
 
         for i in range(10):
             logc1 = list_log[randint(0,1)]
             logc2 = list_log[randint(0,1)]
-            so, th = parseSearchString(f'{logc1} {logc2}')
-            self.assertEqual(so[0].term, logc1)
-            self.assertEqual(so[1].term, logc2)
+            so, th = SearchExp.Parse(f'{logc1} {logc2}')
+            self.assertEqual(so[0].logicOp, logc1)
+            self.assertEqual(so[1].logicOp, logc2)
 
     def test_09_typeHintTesting(self):
         "Validating type hint stuff"
-
-        parseSearchString = SearchExp.parseSearchString
 
         list_comp = list(SearchExp.Term.Operator.COMPARISON)
         list_log = list(SearchExp.Term.Operator.LOGICAL)
@@ -389,7 +397,7 @@ class UtilsMethodTest(unittest.TestCase):
         for n in range(100):
             test_dict = test_dicts[randint(0,19)]
             searchString = f"{' '*randint(0,5)}{test_dict['obj']}{' '*randint(0,5)}.{' '*randint(0,5)}{test_dict['prop']}{' '*randint(0,5)}{test_dict['compareOp']}{' '*randint(0,5)}{test_dict['value']}{' '*randint(0,5)}"
-            searchOutput, typeHintArr = parseSearchString(searchString)
+            searchChain, typeHintArr = SearchExp.Parse(searchString, includeTypeHint=True)
 
             typeObjs = [test_dict['obj'], test_dict['prop'], test_dict['compareOp'], test_dict['value']]
             hint_pt = 0
@@ -398,17 +406,33 @@ class UtilsMethodTest(unittest.TestCase):
                 hint_pt += 1
 
             hint_pt = 0
-            for searchTerm in searchOutput:
-                if isinstance(searchTerm, SearchExp):
+            currChain = searchChain
+            while currChain:
+                if currChain.isSearchExp():
                     for attr in SearchExp.attrStrings:
-                        if getattr(searchTerm, attr, None):
+                        if getattr(currChain.searchExp, attr, None):
                             typeHint = typeHintArr[hint_pt]
-                            self.assertEqual(getattr(searchTerm, attr), searchString[typeHint[0]:typeHint[1]])
+                            self.assertEqual(getattr(currChain.searchExp, attr), searchString[typeHint[0]:typeHint[1]])
                             hint_pt += 1
-                elif isinstance(searchTerm, SearchExp.Term):
+                elif not currChain.isSearchExp():
                     typeHint = typeHintArr[hint_pt]
-                    self.assertEqual(searchTerm.term, searchString[typeHint[0]:typeHint[1]])
+                    self.assertEqual(currChain.logicOp, searchString[typeHint[0]:typeHint[1]])
                     hint_pt += 1
+                
+                currChain = currChain.next
+
+
+            # for searchTerm in searchChain:
+            #     if isinstance(searchTerm, SearchExp):
+            #         for attr in SearchExp.attrStrings:
+            #             if getattr(searchTerm, attr, None):
+            #                 typeHint = typeHintArr[hint_pt]
+            #                 self.assertEqual(getattr(searchTerm, attr), searchString[typeHint[0]:typeHint[1]])
+            #                 hint_pt += 1
+            #     elif isinstance(searchTerm, SearchExp.Term):
+            #         typeHint = typeHintArr[hint_pt]
+            #         self.assertEqual(searchTerm.term, searchString[typeHint[0]:typeHint[1]])
+            #         hint_pt += 1
                             
     def test_10_randomStringTest(self):
         "Validating some utils stuff"
@@ -837,7 +861,7 @@ class UtilsMethodTest(unittest.TestCase):
 
             # self.assertSequenceEqual(nt,  t2R)
 
-
+    @unittest.skipIf(not Path(r"test\Beyond Rubies").exists(), "Test File does not exist")
     def test_16_ComicFileTesting(self):
         "Test comicFile testing by building some from test directory"
 

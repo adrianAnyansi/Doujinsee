@@ -528,7 +528,7 @@ class ReadableLibrary(QScrollArea):
 
         # Filter based on shelf_filter
         if self.shelfFilter:
-            if readable.matchSearchExp(self.shelfFilter):
+            if readable.matchSearchChain(self.shelfFilter):
                 self.comicLoadQueue.append(readable)
         else: # If no filter, add anyway
             self.comicLoadQueue.append(readable)
@@ -719,7 +719,7 @@ class ReadableLibrary(QScrollArea):
                 self.logger.info("Filter interrupt!!")
             return interruptChk
 
-        subSetFlag:bool = self.lastSearchStr in search_txt
+        # subSetFlag:bool = self.lastSearchStr in search_txt
         self.lastSearchStr:str = search_txt
         cmPanel:ComicPanel
 
@@ -731,19 +731,20 @@ class ReadableLibrary(QScrollArea):
                 FlowLayout.setHiddenFlag(cmPanel, False)
             self.updateComicDisplayLabel(f'Total: {len(self.displayReadableList)}')
         else:
-            ssearchExp:SearchExp = SearchExp(search_txt) # check if valid searchExp
+            searchChain:SearchExp.Chain = SearchExp.ParseText(search_txt)
+            # ssearchExp:SearchExp = SearchExp(search_txt) # check if valid searchExp
             passed:int = 0
-            searchFlag:str = 'G|S'
+            searchFlag:str = 'Gnr'
 
-            if ssearchExp.valid:
-                searchFlag = 'SE|S'
+            if searchChain.isValid():
+                searchFlag = 'S.Exp'
                 try:
                     p_timer:PerfTimer = PerfTimer('searchExpParsing')
                     # NOTE: I might roll my own parser. It's actually super heavy but I only gotta do it once though.
-                    yamlObj:Any = SearchExp.parseYAMLValue(ssearchExp.value)
+                    # yamlObj:Any = SearchExp.parseYAMLValue(ssearchExp.value)
                     for cmPanel in self.panelList:
                         if filterInterrupt(): return
-                        displayBool:bool = not cmPanel.readable.matchSearchExp(ssearchExp, yamlObj, preCalcd=True)
+                        displayBool:bool = not cmPanel.readable.matchSearchChain(searchChain)
                         FlowLayout.setHiddenFlag(cmPanel, displayBool)
                         if not displayBool:
                             passed += 1
@@ -762,7 +763,7 @@ class ReadableLibrary(QScrollArea):
                         passed += 1
                 self.logger.log(logging.NOTSET, f"General search took {p_timer.readHStr()}")
                 
-            self.updateComicDisplayLabel(f'{searchFlag}: {passed}/{len(self.displayReadableList)}')
+            self.updateComicDisplayLabel(f'{searchFlag}|{passed}/{len(self.displayReadableList)}')
         # Force re-layout manually
         # self.logger.info(f"Completed filter {currFilterId}")
         # self.containerWidget.layout().doLayout(self.containerWidget.contentsRect(), testOnly=False)
@@ -1980,7 +1981,7 @@ class PageEditor(QListWidget):
         selectedIdxs:List[int] = [idx.row() for idx in self.selectedIndexes()]
 
         rect:QRect = self.visualItemRect(item)
-        leftRect:QRect = rect.adjusted(0, 0, -rect.width()/2, 0)
+        leftRect:QRect = rect.adjusted(0, 0, int(-rect.width()/2), 0)
         # rightRect:QRect = rect.adjusted(rect.width()/2, 0, rect.width()/2, 0)
         inLeftSide:bool = leftRect.contains(m_pos)
             
@@ -2055,6 +2056,6 @@ class PageEditor(QListWidget):
             item.setToolTip(fileList[idx])
             # item.dragMoveEvent
             # color = int(PageEditor.stColor + ((PageEditor.edColor - PageEditor.stColor)/self.readable.pageCount * idx))
-            color = QColor(PageEditor.stColor).lighter(100 + 200*idx/self.readable.pageCount)
+            color = QColor(PageEditor.stColor).lighter(int(100 + 200*idx/self.readable.pageCount))
             self.logger.debug(f"Setting idx [{idx}] to color {hex(color.rgb())}")
             item.setBackground(QColor(color))

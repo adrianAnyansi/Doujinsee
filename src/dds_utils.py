@@ -11,12 +11,12 @@ from pathlib import Path
 from random import randint
 from PyQt6.QtWidgets import QLabel
 from PyQt6.QtCore import QMetaObject
-from PyQt6.QtGui import QColor, QImage, QMovie
+from PyQt6.QtGui import QColor, QImage, QMovie, QTextCharFormat
 from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 NEWLINE = "\n"
 
 # TODO: Move this to UIWidget
@@ -903,3 +903,15 @@ def minmax(min_value:int, value:int, max_value:int):
     Return value within min/max
     """
     return min(max(value, min_value), max_value)
+
+
+def makeTextCharFormat(foreground:QColor, background:QColor):
+    "Make a text format"
+
+    newTextCharFormat:QTextCharFormat = QTextCharFormat()
+    if foreground:
+        newTextCharFormat.setForeground(foreground)
+    if background:
+        newTextCharFormat.setBackground(background)
+    
+    return newTextCharFormat
