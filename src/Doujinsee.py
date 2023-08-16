@@ -406,7 +406,7 @@ class MainWindow(QMainWindow):
         self.logger.info(f"Finished loading Comics in {self.startupTimer.readHStr()}, displaying {len(self.DB_Manager.comicObjList)} comics")
 
         self.libraryWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)        
-        # self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
+        self.libraryWidget.stopComicQueueTimer() # Not expecting new comics now
         self.leftSideBar.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
 
         # self.WAIT_FOR_INGEST = False

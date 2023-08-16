@@ -1,6 +1,8 @@
 # Doujinsee
 This is an application similar to ComicRack that's designed specifically for reading Doujinshi and other Manga as well as organizing & tagging the database.
 
+![Screenshot](./sample_images/Screenshot%202023-07-26%20182549.png)
+
 ## Goals
 Why am I building this in the first place? What does it need to do?
 

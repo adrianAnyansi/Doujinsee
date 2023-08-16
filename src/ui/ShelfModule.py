@@ -312,10 +312,10 @@ class ReadableLibrary(QScrollArea):
     openComicSignal:pyqtSignal = ReadableSignals.openComicSignal
     openAndReadComicSignal:pyqtSignal = ReadableSignals.openAndReadComicSignal
 
+    PANEL_TIME_PER_ITER = 20
     QUEUE_NOCOVER_TIME = 20
-    QUEUE_COVER_TIME = 1
-    PANEL_TIME_PER_ITER = 140
-    QUEUE_CHECK_INTERVAL = 100
+    QUEUE_COVER_TIME = PANEL_TIME_PER_ITER//2000  # NOTE: Change when using visibility trick
+    QUEUE_CHECK_INTERVAL = int(1000/10)
     
     def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, initReadableList:List[Readable]=None,
         shelfFilter:SearchExp=None):
@@ -325,10 +325,17 @@ class ReadableLibrary(QScrollArea):
         super(ReadableLibrary, self).__init__()
 
         # Internal variables
-        self.displayReadableList:List[Readable] = []
+        self.displayReadableList:List[Readable] = []    # Currently displayed panels
         self.randomComicChosen = [None] * 10
-        self.panelList:List[ComicPanel] = []
+        self.panelList:List[ComicPanel] = []            # All panels
         self.threadList:List[QThread] = []
+        
+        # Adding multiple widgets seems to have a rate-limiting effect, these numbers arent important
+        # Also tested on a mid-CPU with a HDD
+        if AppSettings.QUICK_LOAD:  # Quick load library
+            ReadableLibrary.QUEUE_COVER_TIME = 0 # load everything in one run
+        else:
+            ReadableLibrary.QUEUE_COVER_TIME = ReadableLibrary.PANEL_TIME_PER_ITER / 8 # Dont know if this has any effect
 
         # self.timing = AppTiming()
         self.loadComicPanelsTimer:PerfTimer = None # debug timer
@@ -365,8 +372,12 @@ class ReadableLibrary(QScrollArea):
         self.containerWidget:QWidget = QWidget()
         self.containerWidget.resizeEvent = self.containerLibWidgetResizeHandler
         
-        self.fLayout:FlowLayout = FlowLayout()
+        # self.fLayout:FlowLayout = FlowLayout()
+        self.layoutType = FlowLayout
+        self.fLayout = FlowLayout()
         self.containerWidget.setLayout(self.fLayout)
+        self.fLayout.layoutResized.connect(lambda totalHeight: self.containerWidget.setFixedHeight(totalHeight))
+        # self.containerWidget.setFixedHeight(10000)
 
         # TODO: Setup other views
 
@@ -380,7 +391,6 @@ class ReadableLibrary(QScrollArea):
         # self.listViewIdx = 0
         # self.setWidget(self.tableView)
 
-        self.fLayout.layoutResized.connect(lambda totalHeight: self.containerWidget.setFixedHeight(totalHeight))
         self.setWidget(self.containerWidget)
         
         # NOTE: Combine & palette
@@ -446,7 +456,8 @@ class ReadableLibrary(QScrollArea):
         "Resize handler"
         self.logger.log(logging.NOTSET, f"Resize event for the Readable libContainerWidget {resizeEvent.size()}<-{resizeEvent.oldSize()}")
         # self.containerWidget.setMinimumWidth(resizeEvent.size().width())
-        self.containerWidget.setFixedHeight(int(self.fLayout.heightForWidth(resizeEvent.size().width())))
+        if self.layoutType == FlowLayout:
+            self.containerWidget.setFixedHeight(int(self.fLayout.heightForWidth(resizeEvent.size().width())))
 
     # ---------- Readable create/handling ------------------------
 
@@ -480,31 +491,16 @@ class ReadableLibrary(QScrollArea):
     def addComicPanel(self, readable:Readable,  paintWhenAdded=True):
         "Add a single readable to the library"
 
-        # FIXME: Doesnt use panelList
         self.displayReadableList.append(readable)
         comicPanel:ComicPanel = ComicPanel(readable)
 
         coverImgThread = ComicPanel.LoadCreateCoverImage(readable)
-
-        # def updateCPImage(qimg, m_index:QModelIndex):
-            # self.logger.info(f"Set decoration role of {m_index.row()}, {m_index.column()}")
-            # self.listViewModel.setData(m_index, qimg, Qt.ItemDataRole.DecorationRole)
-        
-        # m_idx = self.listViewIdx
-        # m_index = self.listViewModel.index(m_idx//6, m_idx%6, QModelIndex())
-        # m_index = self.listViewModel.index(m_idx, 0, QModelIndex())
-        # readable._antenna.madeNewCoverImgSgl.connect(partial(updateCPImage, m_index=m_index))
         
         QThreadPool.globalInstance().start(coverImgThread)
         
         # self.containerWidget.setUpdatesEnabled(False)
         self.panelList.append(comicPanel)
         self.fLayout.addWidget(comicPanel)
-
-        # item = QStandardItem(readable.details.title)
-        # self.listViewModel.appendRow(item)
-        # self.listViewModel.setData(m_index, readable.details.title, Qt.ItemDataRole.DisplayRole)
-        # self.listViewIdx += 1
 
         # Define things that ReadableLib is allowed to do/send
         comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
@@ -536,18 +532,24 @@ class ReadableLibrary(QScrollArea):
     def evalComicQueue(self):
         "Pops off queue to add to library"
         # self.logger.info("Evaluating timer queue")
-        amount = ReadableLibrary.PANEL_TIME_PER_ITER
+        amount:int = ReadableLibrary.PANEL_TIME_PER_ITER
         
         # self.containerWidget.setUpdatesEnabled(False)
+        if (AppSettings.QUICK_LOAD):
+            self.containerWidget.setVisible(False)
+        
         while amount > 0 and len(self.comicLoadQueue) > 0:
-            readable = self.comicLoadQueue.pop(0)
-            self.addComicPanel(readable, paintWhenAdded=True)
+            readable:Readable = self.comicLoadQueue.pop(0)
+            self.addComicPanel(readable, paintWhenAdded=False)
             
             minusAmount = ReadableLibrary.QUEUE_NOCOVER_TIME
             if readable.coverImageFileName and Path(readable.coverImageFileName).exists():
                 minusAmount = ReadableLibrary.QUEUE_COVER_TIME
 
             amount -= minusAmount
+        # QApplication.processEvents()
+        if (AppSettings.QUICK_LOAD):
+            self.containerWidget.setVisible(True)
         # self.containerWidget.setUpdatesEnabled(True)
 
         if self.pauseComicQueueBool and not self.comicLoadQueue:

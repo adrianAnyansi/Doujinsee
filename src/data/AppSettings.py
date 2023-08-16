@@ -113,6 +113,7 @@ class AppSettings(object):
     READ_DB_ON_LOAD:bool = True
 
     ENABLE_TAB_PREVIEW:bool = False
+    QUICK_LOAD:bool = True
     
     PREFETCH:int = 5
     IMG_SAVE_FORMAT:str = 'png' # Used for thumbnails

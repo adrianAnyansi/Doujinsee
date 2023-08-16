@@ -516,7 +516,7 @@ class Comic(Readable):
             coverImgFull = ComicFile.createQImageFromReaderFN(str(img_filename.absolute()))
         
         else:
-            if page_idx:
+            if page_idx != None :
                 self.coverPageTrueIdx = page_idx
             elif self.coverPageTrueIdx == None:
                 # TODO: Volume might need to support its own pageMapping

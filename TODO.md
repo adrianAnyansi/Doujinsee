@@ -1,29 +1,43 @@
 # Active thoughts
 
-  I forgot when I went to 0.1.3 but its been a while.
-  Some notes:
+  On 0.1.4 now, doing some random things before returning to Volume & etc
+
+  See Quick Tag thoughts
     Need the new tag system, old one is really painful.
-    Trim title and jpn title on save, it costs a lot of time.
-    Add new colours to the cover image overlay:
-      delete = red diagonal line
-    Make the search bar more noticeable and on the left side (dark out the bottom)
-      Also auto-hide when unfocused, since I cant fix the cursor? Or just change the background
+    
+  Add new colours to the cover image overlay:
+    delete = red diagonal line
+
+  Make the search bar more noticeable and on the left side (dark out the bottom)
+    Also auto-hide when unfocused, since I cant fix the cursor? Or just change the background
 
   Found a new bug- inputting _ in a SuggestWidget crashed the program
     Need to make it so certain crashes do not get propogated upwards to the main window
+  
   Look into implimenting mouse middle-side buttons?
   Fix bug with suggestwidget colouring
     Hide/consume already used tags, or change their colouring
 
-  Also, I thought of a solution to the copy/paste issue.
-  Treat all the [words] as separate instances trying to add to the read-only list. Ignore duplicates and strip the [] when the paste key is used. Even if it isnt used, I can still treat closed [] as valid commands.
-
   Also, start making auto-backups of the DB. I'm going to have issues eventually.
+  
   Implement page up/down for comic
 
-  Need more weight on sequential letter matches
-  Need to implement Ctrl+Shift+T to reopen tabs
+  Need more weight on sequential letter matches, see #Fuzzy Search Thoughts
   
+
+  Quick Tag sounds really good right now
+    auto focus
+    text + Enter = add tag
+    -text + Enter = remove tag
+    group tags by type based on user settings
+
+  Currently quickLoad cuts my main DB from 33s startup to about 9s
+    The library is practically unusable without the full list anyways so its on by default
+
+  Also would like interia scroll built in when using arrow keys, current is jerky
+
+  Having 2 branches is really hurting right now as well, I'm mixing up stuff
+    Merging into main again 
 
   I'm on 0.1.2 now
   I've been using the program for a few weeks- not that often. And I'm actually here cause of my first crash (lol) I don't plan on doing a lot of work right now. Next few months will be busy. 
@@ -31,11 +45,41 @@
   Some weeks of use have shown the edge-cases I currently care about so I'll note those and fix big problems.
 
   I want to fix a bug that caused a crash and write some other stuff
+
+# FuzzyMatch Thoughts
+
+  So now that I've improved SearchExp (in the other branch), I've been putting some thought into making some changes to FuzzyMatch Scoring.
+  See it has an issue where it takes two words; say "delete" and "deals" (not good examples); and when it matches "del" it says delete == deals or deals > delete because deals has less penalty from missed letters and input_string order is ignored during scoring.
+
+  So the improvement is:
+    1. Letter finding that penalizes jumps & misordering
+      (but it would need to do this while also keeping order after merging, meaning I cant do 2 without having an ordered list)
+
+    2. Transition to binary overlap and stop using sets/tuples until return the textHint values
  
+Thats a lot of work when I haven't even solved the Volume issue (or know how to), so its on the backburner at this time. 
+I need to think about the functions I want PageEditor to do and then draw out the UI for it so I know how it's going to fit into DetailPane and etc.
 
 # BIG BUG LIST
+- If renaming a page within a ComicFile, a crash occurs possibly due to the fileDirectoryList not being updated with proper info?
+(note: zip file info might be saved & not updated)
+[2023-08-03 18:52:40,393] [CRITICAL ]::__main__@791              > Traceback (most recent call last):
+  File "ui\ShelfModule.py", line 904, in <lambda>
+  File "ui\ShelfModule.py", line 901, in refreshPageMapping
+  File "data\ReadableModule.py", line 525, in setCoverThumbnail
+  File "data\ReadableModule.py", line 453, in getPage
+  File "data\ComicFileSystem.py", line 199, in getPage
+  File "data\ComicFileSystem.py", line 246, in loadPageToCache
+  File "data\ComicFileSystem.py", line 512, in loadPage
+  File "zipfile.py", line 1464, in read
+  File "zipfile.py", line 1545, in open
+zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' differ.
+
+- re-running pageMap does not update the pageCount until reload
+
+- During a lazy-load of an image, the callback will crash if the ComicReader has been unloaded before the callback is called.
+
 - Copying rich-text from a textEdit to itself will still paste as rich-text on the 1st attempt.
-- A certain comic had an error and crashed, reviewing that.
 
 - DetailPane sizing should be looked at. Need to review that code and how to get a native response.
 - When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
@@ -321,7 +365,7 @@ I need to sketch this UI. Also the how to handle stuff that's not on the main th
 
 # FuzzyMatch implementation Notes
 
-Moved my notes over here. I don't plan on testing anymore significant improvements until 
+Moved my notes over here. I don't plan on testing anymore significant improvements until I need them.
 
 ### Some General Non-Performance Improvements
 ---
