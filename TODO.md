@@ -1,5 +1,21 @@
 # Active thoughts
 
+  Intermediate thoughts
+
+  Quick Tag sounds really good right now
+    auto focus
+    text + Enter = add tag
+    -text + Enter = remove tag
+    group tags by type based on user settings
+
+  Add a setting for "quick load" using the visible trick
+  Currently it cuts my main DB from 33s startup to about 10s
+  The library is practically unusable without the full list anyways
+
+  Also would like interia scroll built in when using arrow keys, current is jerky
+
+  Having 2 branches is really hurting right now as well, I'm mixing up stuff 
+
   I'm on 0.1.2 now
   I've been using the program for a few weeks- not that often. And I'm actually here cause of my first crash (lol) I don't plan on doing a lot of work right now. Next few months will be busy. 
 
@@ -22,6 +38,24 @@ Thats a lot of work when I haven't even solved the Volume issue (or know how to)
 I need to think about the functions I want PageEditor to do and then draw out the UI for it so I know how it's going to fit into DetailPane and etc.
 
 # BIG BUG LIST
+- If renaming a page within a ComicFile, a crash occurs possibly due to the fileDirectoryList not being updated with proper info?
+(note: zip file info might be saved & not updated)
+[2023-08-03 18:52:40,393] [CRITICAL ]::__main__@791              > Traceback (most recent call last):
+  File "ui\ShelfModule.py", line 904, in <lambda>
+  File "ui\ShelfModule.py", line 901, in refreshPageMapping
+  File "data\ReadableModule.py", line 525, in setCoverThumbnail
+  File "data\ReadableModule.py", line 453, in getPage
+  File "data\ComicFileSystem.py", line 199, in getPage
+  File "data\ComicFileSystem.py", line 246, in loadPageToCache
+  File "data\ComicFileSystem.py", line 512, in loadPage
+  File "zipfile.py", line 1464, in read
+  File "zipfile.py", line 1545, in open
+zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' differ.
+
+- re-running pageMap does not update the pageCount until reload
+
+- During a lazy-load of an image, the callback will crash if the ComicReader has been unloaded before the callback is called.
+
 - Copying rich-text from a textEdit to itself will still paste as rich-text on the 1st attempt.
 
 - DetailPane sizing should be looked at. Need to review that code and how to get a native response.
