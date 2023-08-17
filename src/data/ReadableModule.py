@@ -276,40 +276,45 @@ class Readable(object):
         raise NotImplementedError("Abstract")
         
         
-    SHORTHAND_PROPS = {
+    SHORTHAND_PROPS:Dict[str,str] = {
         'a':'artists',
         't':'title',
         'tg':'tags',
         'pg':'pageCount'
     }
 
+    COMIC_BASIC_ATTR_MAP = None
+    READABLE_DETAILS_ATTR_MAP = None
+
     def getPropValue(self, attrName:str) -> Any:
         """
         Return propValue from this readable if attribute exists
         NOTE: Case-insensitive
         """
-        attrName = attrName.lower()
 
         # Translate shortcut names to attributes
         if attrName in Readable.SHORTHAND_PROPS:
             attrName = Readable.SHORTHAND_PROPS[attrName]
 
-        # if hasattr(self, attrName):
-        #     propValue = getattr(self, attrName, None)
-        # elif hasattr(self.details, attrName):
-        #     propValue = self.details.__dict__.get(attrName, None)
-        #     if isinstance(propValue, IndexSet):
-        #         propValue = propValue.strList
+        attrName = attrName.lower()
 
-        # FIXME: Building this per query is very slow, put this into class
-        attrLowerDict = {attr.lower():attr for attr in self.__dict__}
-        for attrN in self.COMPUTED_PROPERTIES: # TODO: Just search the attrN
-            attrLowerDict[attrN.lower()] = attrN
+        # NOTE: Since Comic & Volume have different properties, I can't cache the values as easily as expected
+        # I've cached into the class to hopefully make this faster.
+        # TODO: Handle Volume differently?
+        if Readable.COMIC_BASIC_ATTR_MAP == None:
+            attrLowerDict = {attr.lower():attr for attr in self.__dict__}
+            Readable.COMIC_BASIC_ATTR_MAP = attrLowerDict
+            for attrN in self.COMPUTED_PROPERTIES: # TODO: Just search the attrN
+                attrLowerDict[attrN.lower()] = attrN
+
+        attrLowerDict = Readable.COMIC_BASIC_ATTR_MAP
         
         if attrName in attrLowerDict:
             return getattr(self, attrLowerDict[attrName], None)
         
-        detailsLowerDict = {attr.lower():attr for attr in self.details.__dict__}
+        if Readable.READABLE_DETAILS_ATTR_MAP == None:
+            Readable.READABLE_DETAILS_ATTR_MAP = {attr.lower():attr for attr in self.details.__dict__}
+        detailsLowerDict = Readable.READABLE_DETAILS_ATTR_MAP
         if attrName in detailsLowerDict:
             propValue = self.details.__dict__.get(detailsLowerDict[attrName], None)
             if isinstance(propValue, IndexSet):
@@ -604,7 +609,7 @@ class Comic(Readable):
             Comic.JSONName.READ_HISTORY: self.readHistory,
             Comic.JSONName.DOWNLOAD_DATE: self.downloadDate,
             # Comic.JSONName.UNSEARCHABLE: self.unsearchable,
-            # TODO: Add volumeLink?
+            Comic.JSONName.VOLUME_LINK: self.volumeLink, # FIXME: Review volumeLink
         }
 
         return superJson | json_obj 

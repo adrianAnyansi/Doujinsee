@@ -1,9 +1,46 @@
 # Active thoughts
 
+  Got a long list of TODO here. Compressing some notes
+  
+  - Rewriting the SearchExp parser.
+    - SearchChain should have a partial complete so user-input/shelf can use it independently.
+      It also needs a partialValid for testing.
+    - Simplify Eval
+      - Make the type/list/value combined so I'm not juggling variables
+      - Make internal evaluation based on OPERATOR -> TYPES where approriate (much cleaner due to number of edge_cases)
+    - Allow partial match in EvalChain
+      - Make it so chains can reduce to valid partials if asked
+    - Upgrade typeHint
+      - I think it will have to be 2 pass, since the input-string =/= SearchExp, and I can't eval the SearchExp before it's built
+      - But I will be making new objects for the pass that hold the color type
+        Also makes sense to create a linked list like SearchChain so I can do easy replacement, or do list insert
+        - Then during the eval pass, I can make edits and show errors or ignored text
+          I might be easier to change return types so the Eval function doesn't have to do object matching
+          And the typeHint will directly link to text so I can make proper updates.
+        Type:
+          Don't do value color until 2nd pass
+          Color . , [] () independently
+          Color errors in red
+          If an object is invalid, red error
+          If a searchExp or op is invalid, gray (ignored)
+          
+
   On 0.1.4 now, doing some random things before returning to Volume & etc
 
-  See Quick Tag thoughts
-    Need the new tag system, old one is really painful.
+  For SearchExp, remove EqualsShortcut :
+    Fixed bug with != (but it assumes every != is valid*)
+    
+    seq = [n1, n2] is ordered, instead of unordered
+    seq # [n] doesn't seem to work at all
+    seq #= [n] works for both of the above (unintentional)
+
+    str # str2 doesn't work (really useful for titles)
+    CONSIDER: Something for doing partial matches in lists
+
+    neither quotes/brackets are handled right now
+
+    partial match and handling
+
     
   Add new colours to the cover image overlay:
     delete = red diagonal line
@@ -36,29 +73,7 @@
 
   Also would like interia scroll built in when using arrow keys, current is jerky
 
-  Having 2 branches is really hurting right now as well, I'm mixing up stuff
-    Merging into main again 
 
-  I'm on 0.1.2 now
-  I've been using the program for a few weeks- not that often. And I'm actually here cause of my first crash (lol) I don't plan on doing a lot of work right now. Next few months will be busy. 
-
-  Some weeks of use have shown the edge-cases I currently care about so I'll note those and fix big problems.
-
-  I want to fix a bug that caused a crash and write some other stuff
-
-# FuzzyMatch Thoughts
-
-  So now that I've improved SearchExp (in the other branch), I've been putting some thought into making some changes to FuzzyMatch Scoring.
-  See it has an issue where it takes two words; say "delete" and "deals" (not good examples); and when it matches "del" it says delete == deals or deals > delete because deals has less penalty from missed letters and input_string order is ignored during scoring.
-
-  So the improvement is:
-    1. Letter finding that penalizes jumps & misordering
-      (but it would need to do this while also keeping order after merging, meaning I cant do 2 without having an ordered list)
-
-    2. Transition to binary overlap and stop using sets/tuples until return the textHint values
- 
-Thats a lot of work when I haven't even solved the Volume issue (or know how to), so its on the backburner at this time. 
-I need to think about the functions I want PageEditor to do and then draw out the UI for it so I know how it's going to fit into DetailPane and etc.
 
 # BIG BUG LIST
 - If renaming a page within a ComicFile, a crash occurs possibly due to the fileDirectoryList not being updated with proper info?
@@ -170,6 +185,21 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 # Long Thoughts
 --------------
 
+
+## FuzzyMatch Thoughts
+
+  So now that I've improved SearchExp (in the other branch), I've been putting some thought into making some changes to FuzzyMatch Scoring.
+  See it has an issue where it takes two words; say "delete" and "deals" (not good examples); and when it matches "del" it says delete == deals or deals > delete because deals has less penalty from missed letters and input_string order is ignored during scoring.
+
+  So the improvement is:
+    1. Letter finding that penalizes jumps & misordering
+      (but it would need to do this while also keeping order after merging, meaning I cant do 2 without having an ordered list)
+
+    2. Transition to binary overlap and stop using sets/tuples until return the textHint values
+ 
+Thats a lot of work when I haven't even solved the Volume issue (or know how to), so its on the backburner at this time. 
+I need to think about the functions I want PageEditor to do and then draw out the UI for it so I know how it's going to fit into DetailPane and etc.
+
 ## General - Library Management Backlog for 1.0.0
   - Database control for volume is probably un-tested, I should go back to that.
   - Index Editor is sort-of hard-coded in, and it's really not as necessary as I thought. I like the [untagged] definition but it needs Scripting.
@@ -177,8 +207,8 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 ## Nested folders
   
   Both folders & archive are folder formats. Obviously these can be nested and that causes issues cause 
-  1) This makes the directoryList hard to retrieve
-  2) This can be considered a Volume and I want to detect that
+  1. This makes the directoryList hard to retrieve
+  2. This can be considered a Volume and I want to detect that
 
   Nested formats should be considered ComicFiles because all top-level folders should be considered a ComicFile. Because of the Volume paradigm, a single Comic or Volume can be built from any ComicFile if you should put multiple chapters in a single folder or even different Comics in a single folder.
 
@@ -194,19 +224,33 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
   So no plans on working on this right now
 
 
-## Torrent checker
+# Volume is (not) done*
 
-  So one sleepless night, I literally rewrote the torrent comparison program into a bash* script. Upon using it, the problem was obvious-
-  To properly delete a torrented file, not only the file & torrent must be deleted, but also the torrent from the torrent program, which requires manual intervention- and in that section I can delete both data & torrent at the same time.
-  So the goal of deleting the torrent+data would always cause a issue in the torrent program before, so this is satisifactory for me.
-  In the case I change my mind, the functions has outputs to put into a UI; so it can be reabsorbed later.
+  So volume is nearly done. I'm worried about adding it to the main database because DB corruption would be terrible. And I don't want to have some hidden error since Volume is underused.
+  But virtual comic seems fine; its not a hard solution. But I'm going to test the hell out of it first. I already missed a bug with volumeLink so I'm not going to transition until its done.
 
-# Volume is done*
+## What's needed?
 
-  The virtual comic vs real comic works perfectly. I can't move between the two, the current implementation is designed to only work to combine Comics but I'll be able to do more soon.
-  I'm real happy with the solution, although I haven't figured out a clean way to break a ComicFile into multiple Comics/Virtual Comics. That prob needs its own UI.
+  Page Editor : I need to be able to re-order stuff. Though its a very rare use-case. Its also helpful for regular Comics who are broken.
+  Comic Editor : I already have this, simple ordering of Comics. But I need to be able to add Virtual Comics in here.
+                  And to be able to add virtual comics, that needs a nested window or something of that sort.
 
-  A lot of cleanup has put more CRUD in DB which should make it stable I hope.
+  ComicMapping -> Chapters -> PageMapping [disable-reorder]
+    Thoughts: I want the underlying code to follow the Comic/Virtual Comic.
+    Ignore Comics overlapping, that just means your organization is terrible.
+    This means once I have the Comics in order, I have a pageMapping of all the above. Since the Comics must be well formed, I assume this mapping is.
+    Then, I can choose the Chapters automatically by each virtual Comic, cause the Comic counts as a sorted page. Then if I need to skip things for the Comics ONLY (like covers or credits) I can. That can be optional though.
+    So making Chapters -> Virtual Comics.
+
+## Virtual Comics
+  Need to cover more edge cases.
+  How do I flag a VComic to inherit the Volume text? Maybe automatically on creation + button. That way its clean from Volume -> Comic as an overwrite.
+
+  Should Volume inherit data from its children? Well updating a volumeLink comic will have to chain upwards.
+  I forgot if Volume has independent tags or not, I think it should?
+    but didnt I want to do minus tags? So a volume doesn't over-tag itself-
+    thinking about this
+  But not independent artists/groups since that's declared by the Comic.
 
 ## Volume/Comic Creation
   Using a dropdown bypasses a lot of stuff boring stuff (yay). And I programmed DetailPane to handle the Create case so I can have a virtual Volume/Comic and do anything I'd like with it. *Chef's kiss*
@@ -267,8 +311,12 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 
   Since this requires a lot of inferrence based on directoryList, I'm very much not doing it right now.
 
-# Main Menu
 
+
+
+
+# Main Menu
+---
   Icon-Text looks ugly, needs a UI pass.
   Currently the formula is everything is a tab, not a sidebar like most things.
   
@@ -473,7 +521,17 @@ Instead I want to do 2 things.
 Also score notes:
 small letter counts have higher scores than better matches in long matches cause the decrease is more than the increase. I think a general doubling of match rewards will resolve this. Or give words a bigger disadvantage for not matching letters in the query.
 
+#### 26/06/23
+Noting some changes I did previously to writing today (16/08/23)
+This was mostly a refactor with some tweaks as I was trying to debug some irritations I had with the FuzzyMatch logic.
+Changed lookback amount, moved some functions around to group scoring/sorting/etc, also marked old functions as deprecated.
 
+The core issue I found is that generally, certain situations will occur a better result in a smaller word because the order doesn't matter.
+Obviously this is an issue, but my current code doesn't care about word order, only final location. 
+It's also pretty hard to contain that information when the recursive function is spitting out 3 different sets and has 18 arguments.
+
+I've shelved that idea for now, but obviously if I go back and start doing this, I will need to make an object that contains both binary representation for overlap and array representation for coloring and order.
+Then the scoring function needs to take that object as well. That's a big order that I'm going to shelf for now.
 
 
 

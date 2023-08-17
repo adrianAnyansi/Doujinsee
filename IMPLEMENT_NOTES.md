@@ -64,16 +64,18 @@ Currently there are only 2 valid search cases: Generic Search and SearchExp, bec
 ## Generic Search
 If no comparison operator is found, this is treated as a generic search. The search function will check if the searchStr is a substring of the title, artist, group or tag of all valid readables in the shelf/library.
 
+
 ## SearchExp
 -----
-SearchExp is an expression that filters a bunch of Readables.
-Think of it as a logical if statement for Readable properties. Not only can this string be dynamically parsed, it can be chained multiple times. This gives programmable level flexibility in a user-defined string.
+SearchExp is an expression that filters a bunch of Readables based on their data/properties.
+Think of it as a SQL statement for Readable properties. Not only can this string be dynamically parsed, it can be chained multiple times. This gives programmable level flexibility in a user-defined string.
 
 If you try and filter a property that is not available on that Readable, it is treated as False.
 
 ### Syntax
 This is a single searchExpression.  Note evaluation is left to right.
 > `<obj>.<prop> <comparison> <value>` 
+> `comic.title = The Last Stand`
 
 | | |
 |-|-|
@@ -84,6 +86,7 @@ This is a single searchExpression.  Note evaluation is left to right.
 
 #### Operator
 >`<searchExp> <operator> <searchExp>`
+>`<searchExp> & <searchExp>`
 
 | | |
 |-|-|
@@ -106,8 +109,8 @@ If searchExp1.value is enclosed in quotes, treat as searchExp1 OR searchExp2
 > `<searchExp> <comparison> <searchExp>`  
 Invalid, but both searchExp are valid and are treated as searchExp1 OR searchExp2
 
-> `<operator> <operator>`  
-Invalid but the operator is treated as operator TRUE operator
+> `<operator1> <operator2>`  
+Invalid but the expression is treated as operator1 ignoring operator2
 
 ### Parser Notes
 ---
@@ -118,17 +121,19 @@ Parser also returns a type hint for colouring/marking searchExp locations.
 It only stores valid attributes/properties, so a searchExp with only a prop will have 1 type-hint and not 1+3 empty ones. Do not colour based on this typeHint
 
 #### Properties
-- `.<prop>`: This means the property is comic by default
+- `.<prop>` | `<prop>`: This means the property is comic by default
 - `title`|`t`: Title of the comic (includes both eng & original)
-- `title_eng`: English title of the comic
-- `title_org`: Original language title of comic
 - `artist`|`a`: artist name(s)
 - `tag`|`tg`: tags. approx. is not allowed here
+- `pageCount`|`pg`: pageCount of the Readable
+
+- `title_eng`: English title of the comic
+- `title_org`: Original language title of comic
 
 #### Comparisons
 - `=`/`!=`: exactly equals (case-insentisive) or doesn't equal
 - `~`: approximately equals (string). For integers this is +- (10%+5) 
-- `>`/`<`/`>=`/`<=`: typical int comparisons (date/int/float) only
+- `>`/`<`/`>=`/`<=`: typical number comparisons (date/int/float) only
 
 #### Sequences
 - `#` / `^`: Find/Exclude a single object within a sequence
@@ -136,19 +141,123 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 
 #### Logical statements (operators)
 - `&`/`^` : and/or to join multiple statements 
-NOTE: Not doing unary NOT, cause its annoying and I'm tired of expanding my class
 
 
 ---------------
 
+### NOT (and the lack of it)
 
-### Value resolving and comparisons
+Im not doing unary NOT (i.e !<searchExp>). Here is the reasoning.
+1. Nearly every case where you'd want to do unary NOT can be covered by changing the operator.
+  i.e = to != or # to !#
+  You can't invert a single value like !value so there's no reason to do that
+  The only case is for multiple searchexp (!(<searchExp> & <searchExp>)) but that could be written as 
+    <inv_searchExp> | <inv_searchExp> and be more clear.
+  While I am a programmer, NOT cases are unclear to non-programmers and adds a decent amount of complexity.
+  I haven't set made big use of shelving, but if I feel the need to add it, its not significant.
+  I will add restrictions:
+    !(<exps>) is the only use case so it can be neatly packaged into bracket code
+2. The complexity, adding an extra flag for pre-prop isn't bad but code for it isn't necessary.
+    If I choose to ignore the ! operator and did x(<exp>), I might like that more.
+
+### Brackets and Quotes
+These are pretty common for parsing languages like this. Quotes get to ignore keywords and they're useful.
+They have to get shoved into the SearchExp parser though, which is somewhat annoying, but the YAML(?) parser can/should deal with them once the entire value is contained in searchExp.val
+
+Brackets are exactly similar, but much easier to handle. Just add as a new "Operator". 
+When parsing the SearchExp, recurse whenever an () is hit.
+
+### Value resolving 
 -------
 When comparing the searchExp value (str) to a Readable python data type, here's how that works.
+There are 5 base types:
+int/float => num
+a_datetime
+str
+seq[] + above types
+empty seq[]
+
+> <sub>Defining the DB object value as `eval.val` and the external user comparison value as `comp.val`<sub>
 
 Value is converted into a python object using YAML which handles int, float, strings & sequences. Since string is the default of anything not matching the primitive data types, this shouldn't error.
+I might write a simple parser to make this faster, but currently it's not priority. String Values get cached so it's probably not an issue.
 
-> <sub>Defining the DB object as `read.val` and the comparison as `comp.val`<sub>
+a_datetime (abstract-datestr) is an arbitary type I'm going to build which is something like 10-02 (Feb 10th) going up to dd-mm-yyyy hh:mm:ss.
+This cast will only occur when eval.val is a a_datetime
+
+### Value comparisons
+
+No Markdown tables, just text here.
+Going to explain every command and comparison
+
+#### Direct comparisons
+= : Equals comparison. Primary does a DIRECT match.
+---
+str = str       |         str == str
+[] = []         |         [] == []          | which is always True
+seq = seq       |         set(seq) == set(seq)
+num = num       |         num == num, num will be cast to the comparison type (int/float)
+a_datetime = a_datetime |     a_datetime comparison (match least significant range)
+
+str = NON str   |     INVALID, False
+[] = seq   |     INVALID, False
+seq = NON seq   |     INVALID, False
+num = NON num   |     INVALID, False
+a_dstr = NON a_dstr |   INVALID, False
+
+!= : Not-Equals comparison. Literally the opposite of Equals, does no special processing for any sequence.
+---
+a_dstr != a_dstr  |   a_datestr that don't include this range
+
+~ : Approx. Designed to be like equals, but allow for some wiggle room
+str ~ str       |       fuzzy match str to around 90%. Use the simple match not the fuzzy
+[] ~ []         |       returns true
+seq ~ seq       |       INVALID, use the # comparison for subsets. (Maybe match within 90% of elements?)
+num ~ num        |      match with 90% of eval.val
+a_d ~ a_d       |       match with 1 deviation of eval.val, so 10-02 would expand to 09-02 -> 11-02
+
+similar to =, return False
+
+#### Numeric Comparisons
+Most of the numeric comparisons act the same so I will use * to represent <,>,<=,>=.
+
+*: Numeric comparison. Do number compare unless otherwise
+num * num       |      num * num with number compare, no need to convert type.
+[]  * num       |      [].length * num; do logic with the length of the sequence
+seq  * num       |      [].length * num; do logic with the length of the sequence
+seq * seq       |       UNSURE, maybe compare the two sequence lengths?
+str * ANY       |       str.length * num; do logic with length
+a_d * a_d       |       treat as range + comparison. say from ABC, B is the day range of 10-02. AB matches <= 10-02 and A matches < 10-02
+a_d * ANY       |       INVALID, makes no sense
+
+#### Sequence Comparisons
+These are particularly to compare sequences against each other.
+Note that seq are either [str] or [num], and [str] does a lower-case comparison.
+
+\# : Has element or [els].
+str # str2      |       str2 in str
+[] # [] or seq # []  |   Always true
+seq # str        |      str in seq.lower
+seq # seq       |       seq2.lower subset of seq.lower
+a_d # a_d       |       UNSURE Dunno what to make of this- a_d = a_d already does range comparisons. Maybe you check if seq[a_d] contains a_d?
+num # ANY       |       INVALID
+num # seq or str # seq or a_d # seq | flip order, check does seq # num and etc       
+
+!#: Not-Has element or subset. Inversion of Has element
+See above
+
+\#=: This was planned for subset, but I'm not sure what to use this for right now.
+
+#### Operator Notes
+Operators work as expected;
+<searchExp> AND <searchExp>, <searchExp> OR <searchExp>; with partial edge-cases detailed above.
+Note that there is no AND presidence, <searchExp> OR <searchExp> AND <searchExp> =/= <searchExp> OR (<searchExp> AND <searchExp>)
+As you probably guessed this is cause it's easier for the parser and we want the user to be explicit.
+A non-programmer will not do 2 operators while expecting the AND to override (and I don't want to provide feedback for it)
+
+
+Old notes below
+---
 
 - If a numeric comparison like `>` is used on a non-numeric type, throw error.  
 - If a sequence comparison `#` is used on a non-sequence, throw error
@@ -188,18 +297,9 @@ However with primitive types, this may not be necessary
 
 > TODO: Think about others when they come up
 
-
 Also becoming quite obvious I need an additional flag for the approx operator
 something like ~/23 or ~/5% to control the bounds instead of hardcoding it
 
-# Value comparison version 2
-Correcting this now that I've written an impl and keep adding to it
-
-str = str | normal
-[] = [] | [] #= [] 
-[] = 4 | len([]) = 4
-
-TODO: Complete
 
 -----
 
@@ -282,7 +382,7 @@ It only works with strings. When activated, it signals both the string selected 
 Also supports a colorList for background/foreground colours.
 Also supports a filter that sorts/filters the string contents based on FuzzyMatch results.
 
-## Tag Input/Window
+## Tag Input/Window (QuickTag)
 
 After manually adding tags for many comics (200 of 1200 btw), Im starting to see the limitations of system. It works, but it could be quicker.
 1. It takes 3 clicks to reach tags; either by mouse: context-menu -> click tags or Ctrl+D -> Ctrl+Down assuming it gets focus from the ComicReader. Considering you have to do this a lot, it's tedious.
@@ -300,8 +400,13 @@ Solution is simple.
 
 I don't plan on working on this at the moment; but it will save a lot of time for tagging stuff. Might also add some helpers to remind myself which tags I need to consider.
 
-# Features & UI
 
+
+
+
+
+# Features & UI
+---
 Ok this is where I describe HOW I want things to work/perform/do rather than pages upon pages for technical notes
 
 
@@ -397,9 +502,19 @@ This means if the underlying content is changed in any way, the link is not brok
 NOTE: But if the ComicFile is changed, do a reflow for all connected objects. Comics/Volumes need to recalc the pageCount/order? Or just leave it?
 
 For the unique hash, I'm using the byte size of that content instead of a md5_hash. This is cause
-1) Summing / reading sizes on disk is faster than md5
-2) Torrent comparison is easy
-3) This is only used when searching for an orphaned files. Will talk about this in-
+1. Summing / reading sizes on disk is faster than md5
+2. Torrent comparison is easy
+3. This is only used when searching for an orphaned files. Will talk about this in-
+
+
+### Torrent checker
+
+  So one sleepless night, I literally rewrote the torrent comparison program into a commandline* script. Upon using it, the problem was obvious-
+  To properly delete a torrented file, not only the file & torrent must be deleted, but also the torrent from the torrent program, which requires manual intervention- and in that section I can delete both data & torrent at the same time.
+  So the goal of deleting the torrent+data would always cause a issue in the torrent program before, so this is satisifactory for me.
+  In the case I change my mind, the functions has outputs to put into a UI; so it can be reabsorbed later.
+
+  But yeah I had to do bencoding library and whatever and the code is more efficient than the previous one. Now it does matching, deletion, file-checking, etc, etc.
 
 ### Orphaned ComicFiles
 
@@ -465,6 +580,8 @@ When exporting the DB, comic_ids are only necessary for linking to volumes. So f
 But with importing folders, we discard the ids BUT keep the references. This is what namespaces is for, to keep references when the comic_id cannot be trusted.
 
 
+
+
 ## Volume vs. Comic explanation
 
 Simply, Volume is a group of Comics.  
@@ -488,9 +605,9 @@ There might be a case where a volume wants to override the pageMapping, there it
 ### Prefetch
 
 The initial idea was the file-like-object would handle preloading images, so you would just fetch whatever page you wanted while file handled memory. 2 things complicated this
-1) Objects like ComicPanel only want 1 page, and ComicReader wants to load images on its own time without prefetching and locking the GUI thread.
-2) Using thread lazy-loading, you want to define how much you prefetch so it can be done in parallel instead of synchronous
-3) The main issue seems to be not file-IO but displaying, so it might not matter
+1. Objects like ComicPanel only want 1 page, and ComicReader wants to load images on its own time without prefetching and locking the GUI thread.
+2. Using thread lazy-loading, you want to define how much you prefetch so it can be done in parallel instead of synchronous
+3. The main issue seems to be not file-IO but displaying, so it might not matter
 
 For those reasons, I'm removing prefetch logic from ComicFile. ComicPanel can schedule the cover_page load manually and lazy-load, ComicReader can do the same. Prefetch can become something managed by the UI and not the file.
 Also the edge case- you can open multiple files, close them and comicFile will not free that memory. The UI has to know that the file is no longer needed and unload it. Also the UI can keep a reference while the comicFile unloads it (though prob just a QPixmap).

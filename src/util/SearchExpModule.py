@@ -18,16 +18,11 @@ class SearchExp(object):
     classLogger = logging.getLogger('SearchExp')
 
     class Term(object):
-        "Enum like class"
+        """
+        Class to hold constants for SearchExp evaluation.
+        Designed to be symbols separate from regular strings to make parsing easier and logic clearer
 
-        # def __init__(self, term:str, leftExp=None):
-        #     self.term:str = term 
-        #     self.leftExp:SearchExp = leftExp
-        #     self.rightExp:SearchExp = None
-
-        # @property
-        # def valid(self):
-        #     return self.leftExp and self.leftExp.valid and self.rightExp and self.rightExp.valid
+        """
 
         class SearchObject(object):
             "Case-insentive enum for "
@@ -43,7 +38,7 @@ class SearchExp(object):
 
             # General comparisons
             Equals = '='            # For lists, this must be equal
-            EqualsShortcut = ':'    # Simple shortcut that's somewhat unnecessary
+            # EqualsShortcut = ':'    # Simple shortcut that's somewhat unnecessary
             Approx = '~'            # NOTE: I shortened these so its redundant now
             NotEquals = '!='        # Negation of list
 
@@ -56,32 +51,39 @@ class SearchExp(object):
             # Sequence 
             Has = '#'       # Can be individual or subset of list
             NotHas = '^'    # Opposite of Has
-            HasEquals = '#=' # HasEquals has to be the same list
+            # Isn't this redundant, I can do list = list for comparison, and list # list for subset
+            HasEquals = '#=' # HasEquals has to be the same list # Isnt this better for 
             
             # SearchExp comparisons
-            And = '&'       # AND 2 searchexp
-            Or = '|'        # OR 2 searchexp
+            And = '&'       # SearchExp AND SearchExp
+            Or = '|'        # SearchExp OR SearchExp
 
-            # NOT shouldn't be necessary, but still considering
-            # With chain, I can add brackets but that also might be unnecessary/overkill
+            # Ordering Operators
+            # NOTE: Brackets here until I use them
+            Bracket_Open = '('  
+            Bracket_Close = ')'
+
             
             # All comparisons
-            COMPARISON = set([Equals, EqualsShortcut, Approx, GreaterEquals, GreaterThan, LessEquals, LessThan, Has, NotHas])
             LOGICAL = set([And, Or])
             
             # Subsets 
-            SEQUENCE_COMPARISON = set([Has, NotHas])
-            EQUAL_ALL = set([Equals, EqualsShortcut])
-            GENERAL_COMPARISON = set([Equals, EqualsShortcut, Approx, NotEquals])
+            SEQUENCE_COMPARISON = set([Has, NotHas, HasEquals])
+            EQUAL_ALL = set([Equals])
+            DIRECT_COMPARISON = set([Equals, NotEquals, Approx ])
             NUMERIC_COMPARISON = set([GreaterEquals, GreaterThan, LessEquals, LessThan])
+
+            # All comparisons
+            COMPARISON = set.union(EQUAL_ALL, DIRECT_COMPARISON, NUMERIC_COMPARISON, SEQUENCE_COMPARISON)
+            LT_OF_COMPARISON = set(''.join(COMPARISON)) # NOTE: Clunky but single line
 
             # All the possible operators
             ALL = set.union(COMPARISON, LOGICAL)
 
     
-        DoubleQuote = '"'
-        Period = '.'
-        Space = ' '
+        DOUBLE_QUOTE = '"' # TODO: Handle brackets and quotes
+        PERIOD = '.'
+        SPACE = ' '
     
 
     def __init__(self, search_str:str=None) -> None:
@@ -117,11 +119,12 @@ class SearchExp(object):
         return bool(self.prop) and bool(self.compareOp) and bool(self.value)
 
     # Class object    
+    # TODO: Remove references to this
     attrStrings = ['obj', 'prop', 'compareOp', 'value']
 
-    @property
-    def attrOrder(self):
-        return [self.obj, self.prop, self.compareOp, self.value]
+    # @property
+    # def attrOrder(self):
+    #     return [self.obj, self.prop, self.compareOp, self.value]
 
     def __repr__(self) -> str:
         if self.obj:
@@ -141,8 +144,8 @@ class SearchExp(object):
 
     class Chain(object):
         """
-        This is a string of valid SearchExp -> logical operator -> SearchExp ...
-        Just a helper object to make search parsing easier
+        This is a Double-Linked-List* of SearchExp <-> logical operator <-> SearchExp ...
+        Allows linear parsing of an entire SearchExp
         """
 
         def __init__(self, searchExp:"SearchExp" = None, logicOp:"SearchExp.Term.Operator" = None) -> None:
@@ -233,6 +236,9 @@ class SearchExp(object):
             return currChain
         
         def isSingleLinkValid(self) -> bool:
+            """
+            Check if THIS link/chain is valid. Used by isValid chains
+            """
             if self.isEmpty():
                 return False
             elif self.isSearchExp() and not self.searchExp.valid:
@@ -242,21 +248,50 @@ class SearchExp(object):
             return True
         
         def isValid(self) -> bool:
-            "Return True if the chain is valid"
+            "Return True if all links in the chain are valid"
             currChain = self
             while currChain:
                 if not currChain.isSingleLinkValid():
                     return False
                 currChain = currChain.next
-            
             return True
+        
+        def isPartiallyValid(self) -> bool:
+            "Return True if Chain contains at least 1 valid SearchExp"
+            currChain = self
+            while currChain:
+                if currChain.isSearchExp() and currChain.searchExp.valid:
+                    return True
+                currChain = currChain.next
+            return False
 
     class TextFormat(object):
+        """
+        Coloring scheme for different parts of SearchExps
+        """
         OBJ             = makeTextCharFormat(QColor("darkorange"), None)
         PROP            = makeTextCharFormat(QColor("Orange"), None)
         VALUE           = makeTextCharFormat(QColor("DarkTurquoise"), None)
         COMPAREOP       = makeTextCharFormat(QColor("LightBlue"), None)
         OPERATOR        = makeTextCharFormat(QColor("White"), None)
+        KeyError        = makeTextCharFormat(QColor("DarkRed"), None)
+
+    class CompareSequence(object):
+        def __init__(self, val) -> None:
+            self.valType = None
+            # self.isSeq = None
+            self.isEmptySequence = None
+            self.compareVal = None
+            self.isSeq = isinstance(val, Sequence)
+
+            if self.isSeq:
+                self.isEmptySequence = len(val) == 0
+            if not self.isEmptySequence:
+                self.valType = type(val[0])
+                self.compareVal = set(val)
+            else:
+                self.valType = type(val)
+                    
 
     @staticmethod
     def DetermineVariableType(compValue:Any) -> Type:
@@ -278,7 +313,8 @@ class SearchExp(object):
     @staticmethod
     def parseYAMLValue(value:str) -> Any:
         "Parse a SearchExp value to Python object (str, int, float or sequence of the previous)"
-        # TODO: Writing a subset of this will make parsing much faster
+        # TODO: Writing a subset of YAML will make parsing much faster
+        # However that might be days, and then I have to test it against YAML and it might be slow
         return yaml.load(value, Loader=yaml.SafeLoader)
         # try:
         #     # unsafe YAML parse
@@ -288,12 +324,16 @@ class SearchExp(object):
         
     
     @staticmethod
-    def Eval(compValues:List[Any], searchExpChain:"SearchExp.Chain") -> bool:
+    def Eval(compValues:List[Any], searchExpChain:"SearchExp.Chain", discardInvalid:bool=False) -> bool:
         """
-        Evaluate an entire SearchExp Chain comparing multiple values together.
+        Evaluate an entire SearchExp Chain comparing each value from a stack
         Returns bool if the SearchExpChain matches all values.
-        Fails fast with AND logic operators.
+        Fails fast with AND logic operators. Succeeds fast with OR logic.
         NOTE: Parser ignores AND/OR precedence, doesn't handle brackets or NOT
+
+        compValues is a List of values to compare vs each SearchExp in the chain
+        searchExpChain is the chain to eval
+        discardInvalid: If true, invalid SearchExp & operators are ignored during evaluation, allowing for partial matches
         """
 
         evalBuffer:List[bool] = []
@@ -318,9 +358,8 @@ class SearchExp(object):
                         if currChain: 
                             currChain = currChain.next # Skip to next chain
                         continue
-                # TODO: Handle NOT here with a flag
             
-            # Evaluate the current formula and reduce
+            # Evaluate the current formula VAL1 OP VAL2 and reduce
             if logicOp and len(evalBuffer) > 1:
                 ans:bool = None
                 val1:bool = evalBuffer.pop(-1)
@@ -334,18 +373,22 @@ class SearchExp(object):
         
             currChain = currChain.next
             
+        # Finished evaluating
         if len(evalBuffer) == 1:
             return evalBuffer[-1]
         else:
             raise Exception(f"Failed to parse SearchExp.Chain, final buffer{evalBuffer}")
 
 
-
     @staticmethod
     def EvalSearchExp(compValue:Any, searchExp:"SearchExp") -> bool:
         """
-        Compare values using valid operators
-        If skipYAMLParse is True, then the searchValue is a string that has not been parsed to a Python value
+        Compares external value to a SearchExp using it's own value
+        
+        Performs many operations to determine type & valid comparisons
+        compValue == None (null) will return False
+        Invalid comparisons will return False
+        See Implement Notes for more details.
         """
 
         searchCompOp:"SearchExp.Term.Operator" = searchExp.compareOp
@@ -358,7 +401,7 @@ class SearchExp(object):
 
         if searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
             # TODO: When datetime, dont do this
-            if compIsList: # NOTE: Convert into length comparsion
+            if compIsList: # NOTE: Convert into list.length comparsion
                 compValue = len(compValue)
                 compIsList = False
                 compType = int
@@ -566,86 +609,83 @@ class SearchExp(object):
             # op= lt_pt or lt_pt+buffer (lt is always excluded)
             # non-char= lt_pt-space or lt_pt-space+buffer
 
-            if readMode in [SearchExp.ReadMode.Pre_Prop, SearchExp.ReadMode.Pre_Value]: # Looking for prop or value
+            # Looking for prop or value
+            if readMode in [SearchExp.ReadMode.Pre_Prop, SearchExp.ReadMode.Pre_Value]: 
                 
-                if s_lt in SearchExp.Term.Operator.COMPARISON: # Found comparison operator before finding next word
+                if s_lt in SearchExp.Term.Operator.LT_OF_COMPARISON: # Found comparison operator before finding next word
                     if not currChain.isEmpty() and not currChain.isSearchExp(): # Skipping Value|Prop to new SearchExp
                         currChain = currChain.link(SearchExp.Chain(searchExp=SearchExp())) # Create a new chain separating it from operator
-                    # if len(retVal) > 1 and isinstance(retVal[-2], SearchExp.Term):
-                    #     retVal[-2].rightExp = retVal[-1]
-                    # retVal.append(SearchExp())
                     changeMode(SearchExp.ReadMode.Comparison)
                 
                 elif s_lt in SearchExp.Term.Operator.LOGICAL: # Change to logical mode, didn't find prop/value
                     changeMode(SearchExp.ReadMode.Logical)
 
-                elif s_lt != SearchExp.Term.Space: # word found, change to Prop/Value readMode
+                elif s_lt != SearchExp.Term.SPACE: # word found, change to Prop/Value readMode
                     if readMode == SearchExp.ReadMode.Pre_Prop:
                         if not currChain.isEmpty() and not currChain.isSearchExp(): # separating it from last operator/searchExp
-                            currChain = currChain.link(SearchExp.Chain(searchExp=SearchExp())) 
-                        # if len(retVal) > 1 and isinstance(retVal[-2], SearchExp.Term):
-                        #     retVal[-2].rightExp = retVal[-1]
-                        # retVal.append(SearchExp())
+                            currChain = currChain.link(SearchExp.Chain(searchExp=SearchExp()))
                     nextStringReadMode:SearchExp.ReadMode = \
-                        SearchExp.ReadMode.Prop if readMode == SearchExp.ReadMode.Pre_Prop else SearchExp.ReadMode.Value
+                        SearchExp.ReadMode.Prop if (readMode == SearchExp.ReadMode.Pre_Prop) else SearchExp.ReadMode.Value
                     changeMode(nextStringReadMode)
 
-
-            elif readMode == SearchExp.ReadMode.Prop: # Object + Property retrieval
-                if s_lt == SearchExp.Term.Period: # Get obj
+            # Object + Property retrieval
+            elif readMode == SearchExp.ReadMode.Prop: 
+                if s_lt == SearchExp.Term.PERIOD: # Get obj
                     if lt_pt-track_pt > 0: # only add if object str > 0
                         currChain.searchExp.obj = search_string[track_pt:str_end] # exclude period
-                        # retVal[-1].obj = search_string[track_pt:str_end] # exclude period
                         if includeTypeHint:
                             typeHint.append([track_pt, str_end])
                     track_pt = skipSpaces(search_string, lt_pt+1) # no defer flag and skip period char
                     # Stay in prop mode until COMPARISON is hit
 
-                elif s_lt==EOL or s_lt in SearchExp.Term.Operator.COMPARISON: # Prop found, save value
+                elif s_lt==EOL or s_lt in SearchExp.Term.Operator.LT_OF_COMPARISON: # Prop found, save value
                     # FIXME: This logic is bad.
+                    # FIXME: This can still fail since ! individually is not valid
+                    # So I might add not lol
                     # First its doing a single compare against 2-letter words
                     # 2nd when there are collisions like !() or !\w, it can't backtrack.
                     currChain.searchExp.prop = search_string[track_pt:str_end]
-                    # retVal[-1].prop = search_string[track_pt:str_end]
                     if includeTypeHint:
                         typeHint.append([track_pt, str_end])
                     changeMode(SearchExp.ReadMode.Comparison)   # Go to comparison mode
             
-            elif readMode == SearchExp.ReadMode.Comparison: # Comparison mode
-                if s_lt==EOL or s_lt not in SearchExp.Term.Operator.COMPARISON:
+            # Get Comparison Operator
+            elif readMode == SearchExp.ReadMode.Comparison: 
+                if s_lt==EOL or s_lt not in SearchExp.Term.Operator.LT_OF_COMPARISON:
                     compareOp:str = search_string[track_pt:op_end] # TODO: Use Enum or class?
                     currChain.searchExp.compareOp = compareOp
-                    # retVal[-1].compareOp = searchComp
+
                     if includeTypeHint:
                         typeHint.append([track_pt, op_end])
                     lt_pt = skipSpaces(search_string, lt_pt)
                     changeMode(SearchExp.ReadMode.Pre_Value)
 
+            # Get value
             elif readMode == SearchExp.ReadMode.Value: # Value 
                 if s_lt==EOL or s_lt in SearchExp.Term.Operator.LOGICAL:
                     currChain.searchExp.value = search_string[track_pt:str_end]
-                    # retVal[-1].value = search_string[track_pt:str_end]
+
                     if includeTypeHint:
                         typeHint.append([track_pt, str_end])
                     changeMode(SearchExp.ReadMode.Logical)
 
-            elif readMode == SearchExp.ReadMode.Logical: # Logical operator
+            # Logical operator
+            elif readMode == SearchExp.ReadMode.Logical: 
                 if s_lt==EOL or s_lt not in SearchExp.Term.Operator.LOGICAL:
                     logicOp = search_string[track_pt:op_end]
                     
-                    # leftVal = retVal[-1] if len(retVal) > 0 and isinstance(retVal[-1], SearchExp) else None
-                    # retVal.append(SearchExp.Term(searchOp, leftVal))
                     if currChain.isEmpty():
                         currChain.logicOp=logicOp
                     else:
                         currChain = currChain.link(SearchExp.Chain(logicOp=logicOp))
+                    
                     if includeTypeHint:
                         typeHint.append([track_pt, op_end])
 
                     lt_pt = skipSpaces(search_string, lt_pt)
                     changeMode(SearchExp.ReadMode.Pre_Prop)
 
-            if s_lt == SearchExp.Term.Space:
+            if s_lt == SearchExp.Term.SPACE:
                 spaceOffset += 1
             else:
                 spaceOffset = 0
