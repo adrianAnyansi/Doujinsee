@@ -302,6 +302,7 @@ class ComicFile(object):
 
     @staticmethod
     def createQImage(img_bytes:bytes, img_file_ext:str) -> QImage:
+        "Deprecated, QImageReader loads faster and doesnt hang main thread"
         # qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
         qimg:QImage = QImage.fromData(img_bytes, img_file_ext)
         if qimg.format() == QImage.Format.Format_Invalid: # This check exists cause people are dumb with file_formats

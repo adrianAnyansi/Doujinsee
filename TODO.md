@@ -1,6 +1,13 @@
 # Active thoughts
 
   Got a long list of TODO here. Compressing some notes
+
+  Fixed the bug with ComicReader callback
+
+  Need to capture PageUp/Down for ComicReader since the DetailPane seems to capture that event
+
+
+  Smooth scrolling logic needs to work on AutoRepeater somehow, build functions for stuff
   
   - Rewriting the SearchExp parser.
     - SearchChain should have a partial complete so user-input/shelf can use it independently.
@@ -76,6 +83,13 @@
 
 
 # BIG BUG LIST
+
+- PageRemap needs logging so I know the input+output
+
+- If a thumbnail is being generated, the comicFile is not checked
+
+- PNG & thumbnail settings are not used from the config
+
 - If renaming a page within a ComicFile, a crash occurs possibly due to the fileDirectoryList not being updated with proper info?
 (note: zip file info might be saved & not updated)
 [2023-08-03 18:52:40,393] [CRITICAL ]::__main__@791              > Traceback (most recent call last):

@@ -435,6 +435,16 @@ class ReadableLibrary(QScrollArea):
         self.hideDetailPaneAction.triggered.connect(self.hideDetailsPane)
         self.addAction(self.hideDetailPaneAction)
 
+        self.scrollToEnd:QAction = QAction()
+        self.scrollToEnd.setShortcut(Qt.Key.Key_End)
+        self.scrollToEnd.triggered.connect(partial(self.scrollToEndHandler, True))
+        self.addAction(self.scrollToEnd)
+
+        self.scrollToStart:QAction = QAction()
+        self.scrollToStart.setShortcut(Qt.Key.Key_Home)
+        self.scrollToStart.triggered.connect(partial(self.scrollToEndHandler, False))
+        self.addAction(self.scrollToStart)
+
     # ===============================================================
 
     def wheelEvent(self, scrEvent:QWheelEvent) -> None:
@@ -625,6 +635,10 @@ class ReadableLibrary(QScrollArea):
 
     def alphabetaticalSort(self):
         self.fLayout.sortContents(lambda x: x.widget().readable.details.title)
+
+    def scrollToEndHandler(self, down=True):
+        scrollGoal = 1_000_000 if down else 0
+        self.verticalScrollBar().setValue(int(scrollGoal))
     
     
     def setupSidebarBtns(self):
@@ -1553,6 +1567,13 @@ class ComicReader(QScrollArea):
         lazyCallback is a system variable, simply changes logs and acts like hardload
         skipDisplay should be used to skip displaying the image (i.e if the ComicReader is expecting a resize)
         """
+
+        try: # HACK: Calls C++ function to verify C++ object still exists, if error occurs, exit.
+            self.parent()
+        except RuntimeError as re:
+            self.logger.warn("ComicReader C++ object appears to have been destroyed. Ignoring page handler.")
+            return
+
         preText = ternaryIfIfElse(hardLoad, lazyCallback, 'Hard↓', "Lazy↺", "Lazy⏱")
         self.logger.debug(f"{preText} load page_idx {page_idx} for {self.readable.details.title}")
         if hardLoad or lazyCallback:

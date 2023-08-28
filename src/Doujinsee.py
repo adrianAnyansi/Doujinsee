@@ -498,7 +498,8 @@ class MainWindow(QMainWindow):
         del self.imageReqCallbackFns[req_id]
         # self.logger.debug(f"Resolving request {req_id} for page load {page_idx}/{comic_id} on mainThread")
         self.statusBarLabel2nd.setText(f"Loaded {comic_id}.{page_idx}")
-        callbackFn()
+        if (callbackFn):
+            callbackFn()
 
     # ==================================================================
     #               callbacks for after startup
