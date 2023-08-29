@@ -162,6 +162,8 @@ if __name__ == "__main__":
     torrentDir:str = r"D:/HGST/Licenses"
     fileDir:str = r"D:/HGST/bin"
 
+    logger.info(f"Comparing Torrent Dir {str(torrentDir)} with file Dir {str(fileDir)}")
+
     torrentDict, fileDNE = TorrentFileInfo.compareDirectories([Path(torrentDir)], [Path(fileDir)], logger=logger, userScript=True)
 
     logger.info(f"------ OUTPUT ------------\n")
