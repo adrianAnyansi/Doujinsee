@@ -220,6 +220,10 @@ class UtilsMethodTest(unittest.TestCase):
         for attr in query2:
             self.assertEqual(getattr(searchChain2[2].searchExp, attr), query2[attr])
 
+
+    def test_07_01_searchCompare(self):
+        "Test comparison operators for search"
+
     def test_07_1_searchExpMatcher(self):
         "Compare Readables to search expression"
 

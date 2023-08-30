@@ -1,54 +1,15 @@
+# Work for today
+
 # Active thoughts
 
-  Got a long list of TODO here. Compressing some notes
+  Will probably move to 0.1.5 after the SearchExp rewrite, and maybe fit the FuzzyMatch order in there if there's time.
 
-  Fixed the bug with ComicReader callback
-
-  Need to capture PageUp/Down for ComicReader since the DetailPane seems to capture that event
-
+  Partially transitioning to new PC, fortunately the database can be search & replaced.
 
   Smooth scrolling logic needs to work on AutoRepeater somehow, build functions for stuff
-  
-  - Rewriting the SearchExp parser.
-    - SearchChain should have a partial complete so user-input/shelf can use it independently.
-      It also needs a partialValid for testing.
-    - Simplify Eval
-      - Make the type/list/value combined so I'm not juggling variables
-      - Make internal evaluation based on OPERATOR -> TYPES where approriate (much cleaner due to number of edge_cases)
-    - Allow partial match in EvalChain
-      - Make it so chains can reduce to valid partials if asked
-    - Upgrade typeHint
-      - I think it will have to be 2 pass, since the input-string =/= SearchExp, and I can't eval the SearchExp before it's built
-      - But I will be making new objects for the pass that hold the color type
-        Also makes sense to create a linked list like SearchChain so I can do easy replacement, or do list insert
-        - Then during the eval pass, I can make edits and show errors or ignored text
-          I might be easier to change return types so the Eval function doesn't have to do object matching
-          And the typeHint will directly link to text so I can make proper updates.
-        Type:
-          Don't do value color until 2nd pass
-          Color . , [] () independently
-          Color errors in red
-          If an object is invalid, red error
-          If a searchExp or op is invalid, gray (ignored)
-          
 
-  On 0.1.4 now, doing some random things before returning to Volume & etc
+  Major SearchExp refactor
 
-  For SearchExp, remove EqualsShortcut :
-    Fixed bug with != (but it assumes every != is valid*)
-    
-    seq = [n1, n2] is ordered, instead of unordered
-    seq # [n] doesn't seem to work at all
-    seq #= [n] works for both of the above (unintentional)
-
-    str # str2 doesn't work (really useful for titles)
-    CONSIDER: Something for doing partial matches in lists
-
-    neither quotes/brackets are handled right now
-
-    partial match and handling
-
-    
   Add new colours to the cover image overlay:
     delete = red diagonal line
 
@@ -58,16 +19,12 @@
   Found a new bug- inputting _ in a SuggestWidget crashed the program
     Need to make it so certain crashes do not get propogated upwards to the main window
   
-  Look into implimenting mouse middle-side buttons?
   Fix bug with suggestwidget colouring
     Hide/consume already used tags, or change their colouring
 
   Also, start making auto-backups of the DB. I'm going to have issues eventually.
   
-  Implement page up/down for comic
-
   Need more weight on sequential letter matches, see #Fuzzy Search Thoughts
-  
 
   Quick Tag sounds really good right now
     auto focus
@@ -81,14 +38,15 @@
   Also would like interia scroll built in when using arrow keys, current is jerky
 
 
-
 # BIG BUG LIST
 
 - PageRemap needs logging so I know the input+output
+  - re-running pageMap does not update the pageCount until reload
+    - Also make sure pagemapping does all the proper rewrites when changing pagemapping
 
-- If a thumbnail is being generated, the comicFile is not checked
-
-- PNG & thumbnail settings are not used from the config
+- Thumbnail
+  - If a thumbnail is being generated, the comicFile is not checked
+  - PNG & thumbnail settings are not used from the config
 
 - If renaming a page within a ComicFile, a crash occurs possibly due to the fileDirectoryList not being updated with proper info?
 (note: zip file info might be saved & not updated)
@@ -104,45 +62,34 @@
   File "zipfile.py", line 1545, in open
 zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' differ.
 
-- re-running pageMap does not update the pageCount until reload
-
-- During a lazy-load of an image, the callback will crash if the ComicReader has been unloaded before the callback is called.
-
 - Copying rich-text from a textEdit to itself will still paste as rich-text on the 1st attempt.
+  - FIXED?
 
 - DetailPane sizing should be looked at. Need to review that code and how to get a native response.
 - When swapping tabs via the sidebar, the currentChanged is triggered despite the index not changing
 
 - When the deleteSgl is handled and closeTabSgl is thrown, it targets the tab currently open and not the tab in the background
+  - FIXED?
 
 - Sometimes on slow page loading, the page load fails and is not picked up by the callback?? (hard to define)
 - On blur, the cursor does not disappear (Qt cursor not mine)
 - Bug when you resize ComicReader and switch pages, the curr page is not resized
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
 - TODO: Bug where the detailPane in ComicReader cannot be opened with the Ctrl+D shortcut. Not sure what causes this
+  - FIXED? I made a new action to cover this, hasn't reoccurred
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
 
-
-# Work for today
-
-- Only looking at the page bug.
-- CLEARLY show if a Comic has a missing /None comicFile
-
-- Maybe write tests for the simple Volume/Comic/ComicFile generation
-- Volume
-  - Chapter funcs: Need UI for new chapter but dont want to do animation yet
 
 # TODO List
 
 ## TODO:
 --------------
 - Page Editor & Volume expansion
-  - Reset Mapping
   - Update Cover Image
   - Hide selection
   - Create comic/virtual comic from this
   - Edit comic/virtual comic
-  - Add/Change ComicFile
+  - Add/Change ComicFile (should have disclaimer)
 - Scripting
   - Simple smart tag function
   - Dry-run
@@ -153,14 +100,11 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - Tag Window
   - Separate tag window for comics to make typing new ones easier
   - change colours for tags so its easier to differentiate
-  
-- support for multiple searchexp
 
 ## Optional
 --------------
 - Details
-  - Trim the titles on save
-  - 
+  - Add more stuff for volume/pages etc
 - Footer class refactor
 - Layout optimization?
   - I did the cache test, could do it for the balanced layout
@@ -174,22 +118,24 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - TabBar rewrite
 - SearchExp, test and fix bugs. 
   - better syntax highlighting
+  - Formalize searchExp coloring (Also add support for lists/arrays)
+  - Under searchBar, make a disambigation so I know what symbols are what and what the value is evaluating as, or if the prop is available
+  - searchExp != [] does not work correctly while = does
+
 - Library sort
   - Release Date
   - Download Date
 - Create virtual comic + comicReader if a file is dragged onto the program (or open from DB)
 - Automatically track monitored folder
 - When a library/shelf is being filtered, it should display an icon so I know the entire library isnt being shown. Similar effect with sorting
-- Copy/Paste functionality for the indexes*
 - Make the StackedWidgets keep the max Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
     - Make the whole ComicReader capable of handling QPixmaps for testing
   - is it faster to scale pixmap or qimage? I feel I've tested this before. Or use a QPainter transform? (which could be GPU)
+
 - Need feedback on already used tags, maybe changing the colour used in the optionlist
 - Stuff is coloured even if its not been used/saved (should I also show removed tags before save?)
+
 - On switching pages, make page blink if there's more image below the screen
-- Formalize searchExp coloring (Also add support for lists/arrays)
-  - Under searchBar, make a disambigation so I know what symbols are what and what the value is evaluating as, or if the prop is available
-- searchExp != [] does not work correctly while = does
 - custom mouse cursor maybe?
 - Add a "Open On Disk" to right-click/Detail Pane
 - Sorting by file-size in Database Viewer
@@ -199,6 +145,40 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 # Long Thoughts
 --------------
 
+## Rewriting the SearchExp parser.
+- SearchChain should have a partial complete so user-input/shelf can use it independently.
+  It also needs a partialValid for testing.
+- Simplify Eval
+  - Make the type/list/value combined so I'm not juggling variables
+  - Make internal evaluation based on OPERATOR -> TYPES where approriate (much cleaner due to number of edge_cases)
+- Allow partial match in EvalChain
+  - Make it so chains can reduce to valid partials if asked
+- Upgrade typeHint
+  - I think it will have to be 2 pass, since the input-string =/= SearchExp, and I can't eval the SearchExp before it's built
+  - But I will be making new objects for the pass that hold the color type
+    Also makes sense to create a linked list like SearchChain so I can do easy replacement, or do list insert
+    - Then during the eval pass, I can make edits and show errors or ignored text
+      I might be easier to change return types so the Eval function doesn't have to do object matching
+      And the typeHint will directly link to text so I can make proper updates.
+    Type:
+      Don't do value color until 2nd pass
+      Color . , [] () independently
+      Color errors in red
+      If an object is invalid, red error
+      If a searchExp or op is invalid, gray (ignored)
+          
+    Fixed bug with != (but it assumes every != is valid*) (double check this)
+    
+    seq = [n1, n2] is ordered, instead of unordered
+    seq # [n] doesn't seem to work at all
+    seq #= [n] works for both of the above (unintentional)
+
+    str # str2 doesn't work (really useful for titles)
+    CONSIDER: Something for doing partial matches in lists
+
+    neither quotes/brackets are handled right now
+
+    partial match and handling
 
 ## FuzzyMatch Thoughts
 
@@ -208,6 +188,8 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
   So the improvement is:
     1. Letter finding that penalizes jumps & misordering
       (but it would need to do this while also keeping order after merging, meaning I cant do 2 without having an ordered list)
+      
+      I thought of a possible solution- have a penalty based on the last known position of the last letter. Then use that int as an offset to the final score. Also I might cache the scoring, but that has gone bad before so...
 
     2. Transition to binary overlap and stop using sets/tuples until return the textHint values
  

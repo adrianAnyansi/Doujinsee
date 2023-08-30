@@ -2,13 +2,25 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Run Main App",
+            "name": "Run Debug App [NW]",
             "type": "python",
             "request": "launch",
             "program": "./src/Doujinsee.py",
             "args": [
                 "--root",
                 "./test/settings"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Run Test App [W]",
+            "type": "python",
+            "request": "launch",
+            "program": "./src/Doujinsee.py",
+            "args": [
+                "--root",
+                "./test/settings_test_comics"
             ],
             "console": "integratedTerminal",
             "justMyCode": true
