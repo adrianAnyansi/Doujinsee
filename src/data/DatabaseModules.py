@@ -817,6 +817,7 @@ class DB_Manager(object):
                 logger.warn(f"Stop ingestDir {str(dir_path)} thread early")
                 return
             try:
+                comicFilePath = comicFilePath.absolute()    # Cast to absolute since we don't want to use relative folders
                 if str(comicFilePath) in DB_Manager.comicFileDict:
                     continue
                 

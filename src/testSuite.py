@@ -31,6 +31,7 @@ class UtilsMethodTest(unittest.TestCase):
         def is_dir(self):
             return self.dirValue
 
+    @unittest.skip('Using Path lib instead')
     def test_01_fileExtension(self):
         FILENAME = "blahblah.py"
         CAPITAL_FILENAME = "BLAGHBLAGH.PY"
@@ -318,7 +319,7 @@ class UtilsMethodTest(unittest.TestCase):
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~24')), False)
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~20.1')), True)
 
-    @unittest.skip("You guessed it, more performance")
+    @unittest.skip("You guessed it, more performance. Also object caching means its irrelevant")
     def test_07_2_ParserPerformance(self):
         "Testing performance of searchExp"
 

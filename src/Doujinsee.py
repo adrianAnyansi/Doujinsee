@@ -72,6 +72,18 @@ class MainWindow(QMainWindow):
         # QApplication.setOverrideCursor(cursor)
         # QApplication.changeOverrideCursor(cursor)
 
+        # self.setStyleSheet(
+        #     """
+        # QToolTip {
+        #         background-color: white;
+        #         font: 12px "Roboto" purple;
+        #         color: white;
+        #         padding: 1px;
+        #         border: none;
+        #     }
+                           
+        # """)
+
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
         self.leftSideBar:MainSideBar = MainSideBar()
@@ -208,6 +220,8 @@ class MainWindow(QMainWindow):
                 font-size: 11px;
                 color: snow;
             }
+                                           
+
             """)
         
         self.centerTabWidget.tabBar().setMovable(True)

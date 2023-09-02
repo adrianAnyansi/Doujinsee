@@ -31,6 +31,13 @@
             "request": "launch",
             "program": "./src/testSuite.py",
             "justMyCode": true
+        },
+        {
+            "name": "Run Search/Fuzzy Test",
+            "type": "python",
+            "request": "launch",
+            "program": "./src/testSuite2/test_Search_n_fuzzy.py",
+            "justMyCode": true
         }
     ]
 }

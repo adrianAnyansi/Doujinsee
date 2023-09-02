@@ -112,7 +112,7 @@ class ComicPanel (QFrame):
         textShadow.setColor(QColor("black"))
         self.titleLabel.setGraphicsEffect(textShadow)
         self.titleLabel.setMaximumWidth(ComicPanel.COVER_PAGE_V_WIDTH + horizontalOffset)
-        self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.titleLabel.setFont(QFont('Candara', 11, weight=600))
         self.titleLabel.setStyleSheet("""
             QLabel {
@@ -121,12 +121,13 @@ class ComicPanel (QFrame):
             color: white;
             padding-top: 0.1em;
             }
+                                
             """)
 
 
         self.artistLabel:QLabel = QLabel(', '.join(readable.details.artists.strList))
         self.artistLabel.toolTip = readable.details.artists.strList
-        self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        # self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.artistLabel.setFont(QFont('Candara', 9, weight=600))
         self.artistLabel.setStyleSheet("""background: transparent; color: lightgray; padding-top: 0.1em""")
 
@@ -876,13 +877,15 @@ class DetailsPane(QScrollArea):
             color: {DetailsPane.color};
         }}
         QToolTip {{
-            background-color: {AppPalette.comic_BG};
-            color: {DetailsPane.color};
-            border: 1px solid snow;
-        }}
-            """
+                background-color: lightpink;
+                font: 12px "Roboto" purple;
+                color: white;
+                padding: 1px;
+                border: none;
+            }}
+        """
         )
-
+        # NOTE: There's a bug in PyQt6 that affects tooltip colors. This is a bandaid til that's fixed
 
         # Add editable fields within the container widget.
         self.indpTitle = QLabel("Details Pane")
