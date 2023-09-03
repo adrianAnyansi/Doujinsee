@@ -1,14 +1,27 @@
 # Work for today
 
+  FuzzyMatch score fixing & refactor
+  Start working on QuickTag
+
+  Formalize Volume and virtual Comics/chapters within it
+
 # Active thoughts
 
-  Will probably move to 0.1.5 after the SearchExp rewrite, and maybe fit the FuzzyMatch order in there if there's time.
+  Did a lot of hacky stuff that I might end up removing which sucks. The parser was something I had to cut losses on.
+  Now I'm mostly done with SearchExp (yes the whole rewrite was just so I could do title # str and search quickly, but I got excited)
 
-  Partially transitioning to new PC, fortunately the database can be search & replaced.
+  After FuzzyMatch, go to 0.1.5
 
-  Smooth scrolling logic needs to work on AutoRepeater somehow, build functions for stuff
+  I want to sidetrack and finish FuzzyMatch scoring, because its a requirement for QuickTag.
 
-  Major SearchExp refactor
+  PC transition is almost done, it wasn't stable so I lost so much time but I think it's fine now. *crosses fingers*
+
+  SearchExp still needs some final fixes:
+    Properly define the cases and add testcases for all
+    Figure out a better solution for len checks
+    See if the parser should be thrown away, is there any case where it's useful
+
+  Smooth scrolling logic needs to work on AutoRepeater somehow, build functions for it, add QTimer, etc.
 
   Add new colours to the cover image overlay:
     delete = red diagonal line
@@ -33,9 +46,7 @@
     group tags by type based on user settings
 
   Currently quickLoad cuts my main DB from 33s startup to about 9s
-    The library is practically unusable without the full list anyways so its on by default
-
-  Also would like interia scroll built in when using arrow keys, current is jerky
+    The library is practically unusable without the full list anyways so its on by default now
 
 
 # BIG BUG LIST

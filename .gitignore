@@ -5,7 +5,6 @@ comicrack_reference/*
 example_comics/*
 cover_pages/*
 test/*
-src/ext_lib/UnRAR.exe
 ref_images/*
 dist/*
 build/*

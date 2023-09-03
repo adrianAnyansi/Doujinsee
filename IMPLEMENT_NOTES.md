@@ -171,19 +171,20 @@ When parsing the SearchExp, recurse whenever an () is hit.
 -------
 When comparing the searchExp value (str) to a Readable python data type, here's how that works.
 There are 5 base types:
-int/float => num
-a_datetime
-str
-seq[] + above types
-empty seq[]
+**int/float => num** - i.e 12 or 12.34, negative nums ignored
+**a_date** - i.e 12-03-23
+**r_date** - 6d/6w/6yrs this is cast into an a_date at runtime
+**str** - any str like sdafasdf. "" forces str
+**seq[] + above types** - [ any val ]
+**empty seq[]** - [] special conditions for certain comp
 
-> <sub>Defining the DB object value as `eval.val` and the external user comparison value as `comp.val`<sub>
+> <sub>Defining the DB object value as `prop.val` and the external user comparison value as `comp.val`<sub>
 
 Value is converted into a python object using YAML which handles int, float, strings & sequences. Since string is the default of anything not matching the primitive data types, this shouldn't error.
 I might write a simple parser to make this faster, but currently it's not priority. String Values get cached so it's probably not an issue.
 
 a_datetime (abstract-datestr) is an arbitary type I'm going to build which is something like 10-02 (Feb 10th) going up to dd-mm-yyyy hh:mm:ss.
-This cast will only occur when eval.val is a a_datetime
+This cast will only occur when prop.val is a a_datetime
 
 ### Value comparisons
 
@@ -200,10 +201,16 @@ num = num       |         num == num, num will be cast to the comparison type (i
 a_datetime = a_datetime |     a_datetime comparison (match least significant range)
 
 str = NON str   |     INVALID, False
-[] = seq   |     INVALID, False
+[] = seq        |     INVALID, False
 seq = NON seq   |     INVALID, False
+seq = str       |     Apparently I had a thought that seq = val is seq # val, but I think that's not what equals is for. Either do seq # val or seq = [val] to be specific
+seq = num       |     Length check
 num = NON num   |     INVALID, False
 a_dstr = NON a_dstr |   INVALID, False
+
+NOTE: So my issue is that; seq = num is weird because it should fail due to wrong typing, but it needs to do a length check. This implies that ~ does length cast, which implies that str = num does length checks. It might be best to disallow ~ from length checks & then cast str = num?
+
+The issue is that its weird to make 4 extra operators for one obscure check. Maybe entirely disallow str = num & str * num, that case seems silly.
 
 != : Not-Equals comparison. Literally the opposite of Equals, does no special processing for any sequence.
 ---
@@ -213,8 +220,8 @@ a_dstr != a_dstr  |   a_datestr that don't include this range
 str ~ str       |       fuzzy match str to around 90%. Use the simple match not the fuzzy
 [] ~ []         |       returns true
 seq ~ seq       |       INVALID, use the # comparison for subsets. (Maybe match within 90% of elements?)
-num ~ num        |      match with 90% of eval.val
-a_d ~ a_d       |       match with 1 deviation of eval.val, so 10-02 would expand to 09-02 -> 11-02
+num ~ num        |      match with 90% of prop.val
+a_d ~ a_d       |       match with 1 deviation of prop.val, so 10-02 would expand to 09-02 -> 11-02
 
 similar to =, return False
 
@@ -229,6 +236,8 @@ seq * seq       |       UNSURE, maybe compare the two sequence lengths?
 str * ANY       |       str.length * num; do logic with length
 a_d * a_d       |       treat as range + comparison. say from ABC, B is the day range of 10-02. AB matches <= 10-02 and A matches < 10-02
 a_d * ANY       |       INVALID, makes no sense
+
+
 
 #### Sequence Comparisons
 These are particularly to compare sequences against each other.
