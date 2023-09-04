@@ -131,22 +131,22 @@ class UtilsMethodTest(unittest.TestCase):
         # from dds_utils import parseDoujinshiFileName
         # test_dir = 'example_comics/'
 
-        filename =  '(C69) [Takemure Sesshu (Chotto Dake Aru Yo.)] POSTGIRL San Wa Furumukanai  [English]'
+        filename =  '(C69) [Takanashi Yamato (Bakamoto)] Nagareboshi wo Negai  [English]'
         comic_details = parseDoujinshiFileName(filename)
 
         self.assertEqual(comic_details["location"], "C69")
-        self.assertEqual(comic_details["artistList"][0], "Chotto Dake Aru Yo.")
-        self.assertEqual(comic_details["groupList"][0], "Takemure Sesshu")
-        self.assertEqual(comic_details["title"], "POSTGIRL San Wa Furumukanai")
+        self.assertEqual(comic_details["artistList"][0], "Bakamoto")
+        self.assertEqual(comic_details["groupList"][0], "Takanashi Yamato")
+        self.assertEqual(comic_details["title"], "Nagareboshi wo Negai")
 
-        filename2 = '[waterwheel (Shirota Dai)] Watashi wa Motto H ga Shitai (Boku wa Tomodachi ga Sukunai) [desudesu]'
+        filename2 = '[darkprophet (True Chaos Project)] Watashi wa Motto H ga Shitai (Sonic the Hedgehog) [desudesu]'
         comic_details2 = parseDoujinshiFileName(filename2)
 
         self.assertEqual(comic_details2["location"], None)
-        self.assertEqual(comic_details2["artistList"][0], "Shirota Dai")
-        self.assertEqual(comic_details2["groupList"][0], "waterwheel")
+        self.assertEqual(comic_details2["artistList"][0], "True Chaos Project")
+        self.assertEqual(comic_details2["groupList"][0], "darkprophet")
         self.assertEqual(comic_details2["title"], "Watashi wa Motto H ga Shitai")
-        self.assertEqual(comic_details2["parody"], "Boku wa Tomodachi ga Sukunai")
+        self.assertEqual(comic_details2["parody"], "Sonic the Hedgehog")
 
         filename3 = '[artist] Comic Name Here'
         filepathObj = UtilsMethodTest.FakePath(True)
@@ -162,11 +162,11 @@ class UtilsMethodTest(unittest.TestCase):
         # self.assertEqual(comic_details3['artistList'], [])
         self.assertEqual(comic_details3['title'], 'Comic Name Here')
 
-        filename4 = "[Artist3DX]Word's Adjective"
+        filename4 = "[Artist3DZ]Word's Adjective"
         zipPathObj = UtilsMethodTest.FakePath(False)
         comic_details3 = parseDoujinshiFileName(filename4, zipPathObj)
-        self.assertEqual(comic_details3['artist'], "Artist3DX")
-        self.assertEqual(comic_details3['artistList'], ["Artist3DX"])
+        self.assertEqual(comic_details3['artist'], "Artist3DZ")
+        self.assertEqual(comic_details3['artistList'], ["Artist3DZ"])
         self.assertEqual(comic_details3['title'], "Word's Adjective")
 
 
@@ -277,7 +277,7 @@ class UtilsMethodTest(unittest.TestCase):
         ltMatchList = [randchoice([True, False]) for n in range(wordLen)]
         rScoreProof(randomStr, ltMatchList)
 
-    @unittest.skip("Generator is deprecated")
+    @unittest.skip("Generator is superior")
     def test_12_5_allCombGenerator(self):
         "Testing generator & 2 combination speeds"
 
@@ -329,41 +329,45 @@ class UtilsMethodTest(unittest.TestCase):
         queryList = FuzzyMatch.createWordList(query)
         buckets = FuzzyMatch.sortWordListIntoBuckets(queryList)
 
+        # TODO: Incomplete testing
         # self.assertSequenceEqual([])
         # print(buckets)
     
-    @unittest.skip("Turning off FuzzyMatch for now")
+    # @unittest.skip("Turning off FuzzyMatch for now")
     def test_13_fuzzyMatchPerformance(self):
         "Test actual fuzzy match instead of just utilities"
 
         testList = [
-            "UUUU",
-            "Beyond Rubies",
-            "Black Community Service",
-            "Sarah's No Nut November",
-            "The Invitation",
-            "The Invitation ch.2",
-            "Medical Drunkard",
-            "A Certain Brewery's Secret Service",
-            "Answer Checking",
-            "Onegai! Baito-kun   Please! Part-timer-kun",
-            "Hinako Ikusei Nisshi2 ~Hinako no Kako to Genzai~ Hinako Rearing Log 2 - Hinako's Past and Present",
-            "Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan",
-            "Bisko-san no Hakkou Nyuukyo-duke. - Kankourei 5 -   Bismarck's Fermented Pickle Docking - KanColle 5",
-            "Nightmare Buster",
-            "A School Committee For Indiscipline Chapter 1",
-            "Patchouli Defeated - After",
-            "Captured Cattle",
-            "Kami-sama ni Negaigoto  God, Please grant my Wish!",
-            "Fureaenakereba Shinu Shikanee!! If I Can't Touch You, I'll Just Die!!",
-            "Mesuniku Seitai Kikan Hassei Kiroku",
-            "Omoitattara Chichijitsu",
-            "Lina's No Nut November"
+            "UUUUUUUUUU",
+            "Shikabane Hime: Aka | Corpse Princess: Aka",
+            "Attack on Titan: Crimson Bow and Arrow",
+            "Code Geass - Colors"
+            "Nichijou | My Ordinary Life - Hyadain no Kakakata Kataomoi",
+            "Phi Brain Kami no Puzzle Book 13"
+            "Naruto Shippuuden | Toumei Datta Sekai"
+            "Jujutsu Kaisen - Kaikai Kitan",
+            "Miss Kobayashi's Dragon Maid S | Ai no Supreme!",
+            "Dr.STONE   Ohaiyo Sekai!   Good Morning World!",
+            "Kimetsu no Yaiba: Kenshi Mura - Demon Slayer | Kizuna no Kiseki",
+            "Ueki no Housoku - The Law of Ueki",
+            "AYAYA 30 Hour Compilation",
+            "Watashi no na wa “Kirayoshikage” nenrei 33-sai jitaku wa moriōchō hokutō-bu no bessō chitai ni ari.",
+            "[Kohei Horikoshi] Boku no Hero Academia - Tankobon 4",
+            "Boku no Hero Akademia The Movie Futari no Eiyu",
+            "JoJo no Kimyou na Bouken Part 4: Diamond wa Kudakenai",
+            "Nanatsu no Taizai: Imashime no Fukkatsu",
+            "Saiki Kusuo no Ψ-nan: Kanketsu-hen",
+            "Karakai Jouzu no Takagi-san 3",
+            "Hunter x Hunter: Greed Island",
+            "Deadman Wonderland: Akai Knife Tsukai",
+            "Ansatsu Kyoushitsu: Deai no Jikan",
+            "Konjiki no Gash Bell!!"
         ]
-        testquery = 'drunk nurse'
-        testquery2 = 'no nut november'
-        testquery3 = 'no no no yes'
         
+        testquery = 'demon slayer'
+        testquery2 = 'watashi kira'
+        testquery3 = 'na na na tsu'
+        testquery3_5 = 'stone land'
 
         # EDGE CASES
         testquery4 = 'n n n n n n' # BAD OVERLAP CASE
@@ -380,30 +384,47 @@ class UtilsMethodTest(unittest.TestCase):
         # print(f"WScore: {score}, query: {testquery2}, matchStr: {FuzzyMatch.highlightLetter(testList[0], matchList)}")
 
         def testFuzzyMatch(query_str:str, targetList:List[str]):
-            if wordComb:
-                testWordAll:Tuple[int, List, str] = [FuzzyMatch.fuzzyMatchWordSet(query_str, sent) for sent in targetList]
-            else:
-                testWordAll:Tuple[int, List, str] = [FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent) for sent in targetList]
+            if wordFunc == 0:
+                testWordAll:List[FuzzyMatch.Result] = [FuzzyMatch.fuzzyMatchWordSet(query_str, sent) for sent in targetList]
+            elif wordFunc == 1:
+                testWordAll:List[FuzzyMatch.Result] = [FuzzyMatch.fuzzyMatcherWordRestricted(query_str, sent) for sent in targetList]
+            elif wordFunc == 2:
+                testWordAll:List[FuzzyMatch.Result] = [FuzzyMatch.fuzzyMatchWordBin(query_str, sent) for sent in targetList]
+            elif wordFunc == 3:
+                testWordAll:List[FuzzyMatch.Result] = FuzzyMatch.Eval(query_str, targetList)
+            
+            testWordAll.sort(reverse=True, key=lambda fzr: fzr.score)
             for fuzzyResult in testWordAll:
-                print(f"Score: {fuzzyResult.score}, query: {query_str}, matchStr: {FuzzyMatch.debugUpperLetter(fuzzyResult.target_str, fuzzyResult.ltMatchTuple)}")
+                
+                print(f"Score: {fuzzyResult.score:4.1f}, {fuzzyResult.sortPenalty:1.2f} query: {query_str}, matchStr: {FuzzyMatch.debugUpperLetter(fuzzyResult.target_str, fuzzyResult.lt_iter)}")
+            print(f"")
         
-        wordComb = True
-        print(f"Testing {'wordSet' if wordComb else 'wordRestricted'} method")
+        wordFunc = 2
+        fuzzyMatchType = [
+            'wordSet',
+            'wordRestricted',
+            'wordBin',
+            'wordBin+Eval'
+        ]
+        print(f"Testing {fuzzyMatchType[wordFunc]} method")
 
+        # Simple
         testFuzzyMatch(testquery, testList)
         testFuzzyMatch(testquery2, testList)
         testFuzzyMatch(testquery3, testList)
+        testFuzzyMatch(testquery3_5, testList)
         
-        # testFuzzyMatch(testquery4, testList)
+        # Note wordSet is much faster in overlap cases
+        # testFuzzyMatch(testquery4, testList)    # Small overlap case
+        # testFuzzyMatch(testquery5, testList)    # Large no overlap
+        # # testFuzzyMatch(testquery6, testList)  # Large with 1 overlap
 
-        # testFuzzyMatch(testquery5, testList)
-        # testFuzzyMatch(testquery6, testList)
+        # testFuzzyMatch(testquery7, testList)    # lots of overlap with simple* words
 
-        testFuzzyMatch(testquery7, testList)
+        # testFuzzyMatch(testquery8, testList)    # very long string
 
-        # testFuzzyMatch(testquery8, testList)
 
-        # testFuzzyMatch('Elec', ['ewe', 'Evolution of Electricity'])
+        testFuzzyMatch('wes', ['sweaty', 'western'])
 
 
     def test_14_YAML_Parser(self):
@@ -623,13 +644,7 @@ class UtilsMethodTest(unittest.TestCase):
         "Testing 7z.exe transition"
 
         testPaths = [
-            Path(r"test\[InCase] The Invitation (Ongoing - Chapter 2).zip"),
-            Path(r"test\[Pinvise] Medical Drunkard (Space Battleship Yamato 2199) [Eng] {doujin-moe.us}.zip"),
-            Path(r"test\[Tsukino Jyogi] A Certain Brewery's Secret Service (COMIC HOTMilK 2012-03).rar"),
-            Path(r"test\[Sago-Jou]  Ayafuya Rocket [English] (Hidamari Sketch).cbz"),
-            Path(r"test\(同人CG集) [GFF (栗林クリス)] TRUE END (スマイルプリキュア!).zip"),
-            Path(r"test\[Tomotsuka Haruomi] Wild Horse [English].rar"),
-            Path(r"test\(COMIC1☆9) [dam labo (dam)] Sorede Ii noka  Tenryuu-chan.   Are You Fine With That, Tenryuu-chan  (Kantai Collection -KanColle-) [English] [Easy Baby].rar")
+            # TODO: Replace when test_comics is finalized
         ]
 
         for zipFilePath in testPaths:

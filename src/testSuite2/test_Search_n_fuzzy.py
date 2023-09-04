@@ -11,13 +11,8 @@ import logging
 from string import ascii_letters
 
 # from dds_utils import *
-# from ui.ShelfModule import *
-# from data.ComicFileSystem import *
-# from data.DatabaseModules import *
 from util.SearchExpModule import SearchExp
 from data.DatabaseModules import Comic
-# from data.Read7ZipModule import *
-# from data.TorrentFileModule import *
 
 unittestLogger = logging.getLogger(__name__)
 

@@ -119,7 +119,8 @@ class SearchExp(object):
     def preCalcValue(self, force=False) -> Any:
         """Pre-calculate YAML values+types for this value"""
         if force or self.calcValue == None:
-            self.calcValue = SearchExp.parseYAMLValue(self.value)
+            if self.value != None:
+                self.calcValue = SearchExp.parseYAMLValue(self.value)
         return self.calcValue
         
 
@@ -519,15 +520,22 @@ class SearchExp(object):
 
         while currChain:
             if currChain.isSearchExp():
-                currChain.preCalcValues()
-                evalBuffer.append(SearchExp.EvalSearchExp2(compareValueCopy.pop(0), currChain.searchExp))
+                if currChain.isSingleLinkValid():
+                    currChain.searchExp.preCalcValue()
+                    evalBuffer.append(SearchExp.EvalSearchExp2(compareValueCopy.pop(0), currChain.searchExp))
+                elif not discardInvalid:
+                    evalBuffer.append(False)
+                else:
+                    logicOp = None # Pop logicOp, treat first as empty
             else:
+                # TODO: Check logicOp is empty before overwrite
                 logicOp = currChain.logicOp
                 compareValueCopy.pop(0)
                 # NOTE: If brackets are added, simply recurse when bracket found and return answer
 
-                if logicOp == SearchExp.Term.Operator.Or and evalBuffer[-1] == True:
-                    # Shortcut, ignore the next searchExp 
+                if logicOp == SearchExp.Term.Operator.Or and evalBuffer[-1] == True or \
+                    logicOp == SearchExp.Term.Operator.And and evalBuffer[-1] == False:
+                    # Shortcut, skip the next searchExp 
                     logicOp = None
                     if currChain.next.isSearchExp():
                         currChain = currChain.next
@@ -535,7 +543,7 @@ class SearchExp(object):
                             currChain = currChain.next # Skip to next chain
                         continue
             
-            # Evaluate the current formula VAL1 OP VAL2 and reduce
+            # Evaluate Logic OP, VAL1 OP VAL2 and reduce
             if logicOp and len(evalBuffer) > 1:
                 ans:bool = None
                 val1:bool = evalBuffer.pop(-1)
@@ -892,7 +900,8 @@ class SearchExp(object):
         
         elif searchCompOp == SearchExp.Term.Operator.Approx:
             if isinstance(leftVal, str):
-                fuzzyResult:FuzzyMatch.FuzzyResult = FuzzyMatch.fuzzyMatchWordSet(rightVal, leftVal)
+                # NOTE: Deprecated rn
+                fuzzyResult:FuzzyMatch.Result = FuzzyMatch.Eval(rightVal, [leftVal])
                 return fuzzyResult.score > 100 # This needs to be tested*
             elif type(leftVal) in [int, float]:
                 return leftVal > rightVal*SearchExp.NUMERIC_APPROX_LOW \

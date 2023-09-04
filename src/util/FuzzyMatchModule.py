@@ -9,7 +9,10 @@ from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, Any, Call
 
 def fuzzyMatchRecursive(input_str:str, input_pt:int, query_str:str, query_pt:int,
     srcMatches, matches, nextMatch) -> int:
-    "Implemented from ForrestTheWoods version"
+    """
+    Implemented from ForrestTheWoods version
+    Unused except for testing
+    """
 
     score = 0
     if query_pt >= len(query_str) or input_pt >= len(input_str):
@@ -65,73 +68,168 @@ class FuzzyMatch(object):
 
     class Scoring(object):
         LETTER_MATCH = 4            # default
-        LEAD_LETTER_MATCH = 8       # first letter of word
-        FIRST_LETTER_MATCH = 6      # first letter (all). 
         LETTER_UNMATCH = -1         # unmatched letter
-        ADJACENCY_LETTER_MATCH = 7  # previous letter matched
-        WORD_MATCH = 12             # entire word match
+        LEAD_LETTER_MATCH = 20       # first letter (all). 
+        FIRST_LETTER_MATCH = 12      # first letter of word
+        ADJACENCY_LETTER_MATCH = 8  # previous letter matched
+        ADJ_LETTER_MATCH_RAMP = 1   # Stacking bonus multiple matches in a now
+
+        WORD_MATCH = 22             # entire word match
+
+        SORT_PENALTY = -1            # Sort penalty is a multiplicative against 
+        SKIP_LETTER = -2
 
         MAX_WORST_SCORE = -9999     # Placeholder for comparisons
 
-    class FuzzyResult(object):
+    class Overlap(object):
+        """
+        Object represents overlap of a string.
+        Built to handle in-place binary repr of overlap
+        """
+
+        BIT_MASK = 0b1
+
+        def __init__(self, target_str=None, overlapBin=0, target_str_len=None) -> None:
+            self.bin = overlapBin
+            self.binLen = 0
+
+            if target_str:
+                self.binLen = len(target_str)
+            elif target_str_len:
+                self.binLen = target_str_len
+
+        def setLeftDigit(self, idx:int, boolValue:bool=True) -> "FuzzyMatch.Overlap":
+            "Set digit from left side"
+            if boolValue:
+                self.bin |= 1 << idx
+            else:
+                self.bin &= ~(1 << idx)
+            return self
+        
+        def setDigit(self, idx:int, boolValue:bool=True) -> "FuzzyMatch.Overlap":
+            "Set digit from right side [default]"
+            return self.setLeftDigit(self.binLen-idx, boolValue)
+
+        def copy(self):
+            "Return copy of binary object"
+            return FuzzyMatch.Overlap(None, self.bin, self.binLen)
+        
+        def __iter__(self):
+            """
+            Generator to iterate over values like an array
+            """
+            curr_idx = 0
+            while (curr_idx < self.binLen):
+                binDigit = self.bin >> (self.binLen-curr_idx) & FuzzyMatch.Overlap.BIT_MASK
+                binValue = (binDigit == 1)
+                yield binValue
+                
+                curr_idx += 1
+
+        def __add__(overlapA:"FuzzyMatch.Overlap", overlapB:"FuzzyMatch.Overlap"):
+            """
+            Overload add/concat operator
+            """
+            if overlapA.binLen != overlapB.binLen:
+                raise Exception("Trying to overlap binary numbers of differing length")
+
+            retVal:FuzzyMatch.Overlap = FuzzyMatch.Overlap(None, overlapA.bin + overlapB.bin,
+                            target_str_len=overlapA.binLen)
+            return retVal
+        
+        def mergeWOverlap(self, exd_overlap:"FuzzyMatch.Overlap"):
+            """
+            Merge binary and return if overlap exists
+            Returns: mergedOverlap, OverlapOccurredBool
+            """
+            mergedOverlap:FuzzyMatch.Overlap = self + exd_overlap
+            resultOverlap:int = ((mergedOverlap.bin & self.bin) & exd_overlap.bin)
+            noOverlap:bool = resultOverlap == 0
+
+            return (mergedOverlap, noOverlap)
+
+    class Result(object):
         """
         The result of a fuzzyMatch, including score and matchList
-        Currently including target_str. You should already have access during scoring so it seems redundant
+        Target_str is needed for internal scoring
         """
 
-        def __init__(self, target_str:str, ltMatchTuple:Tuple[bool]) -> None:
-            self.target_str = target_str
-            self.ltMatchTuple = ltMatchTuple
-            self.binaryRepr = None # binary representation of overlap
-            self.score = None
-            self.positiveScore = None
+        def __init__(self, target_str:str, ltMatchTuple:Tuple[bool]=None, binRepr:"FuzzyMatch.Overlap"=None) -> None:
+            self.target_str:str = target_str
 
-        def calcScore(self) -> "FuzzyMatch.FuzzyResult":
+            self.ltMatchTuple:Tuple[int] = ltMatchTuple
+            self.binaryRepr:int = binRepr # binary representation of overlap
+            
+            self.sortPenalty:int = 0
+            self.score:int = None
+            # self.pctScore:int = None
+            self.positiveScore:int = None
+
+        @property
+        def lt_iter(self):
+            "Helper function"
+            return self.ltMatchTuple if self.ltMatchTuple else self.binaryRepr
+
+        def calcScore(self, force=True) -> "FuzzyMatch.Result":
             "Return self"
-            self.score = FuzzyMatch.scoreFuzzyString(self.target_str, self.ltMatchTuple)
+            if force or self.score:
+                self.score = FuzzyMatch.scoreFuzzyString(self.target_str, self.lt_iter)
             return self
 
-        def calcPositiveScore(self) -> "FuzzyMatch.FuzzyResult":
-            "Calculate positive score only and Return self"
-            self.positiveScore = FuzzyMatch.scoreFuzzyString(self.target_str, self.ltMatchTuple, positiveOnly=True)
+        def calcPositiveScore(self) -> "FuzzyMatch.Result":
+            "NOTE: Deprecated. Calculate positive score only and Return self"
+            self.positiveScore = FuzzyMatch.scoreFuzzyString(self.target_str, self.lt_iter, positiveOnly=True)
             return self
+        
+        def getPctScore(self) -> "FuzzyMatch.Result":
+            "Return self, calc score as percentage of max match vs worst match"
+            self.calcScore()
+            worstScore = FuzzyMatch.scoreFuzzyString(self.target_str, [0 for i in range(len(self.target_str))])
+            bestScore = FuzzyMatch.scoreFuzzyString(self.target_str, [1 for i in range(len(self.target_str))])
+            # self.pctScore = 
+            return (self.score - worstScore) / (bestScore - worstScore)
 
         def comprCheck(self, __o:object):
-            if not isinstance(__o, FuzzyMatch.FuzzyResult):
+            "NOTE: deprecated, used Python operators"
+            if not isinstance(__o, FuzzyMatch.Result):
                 raise TypeError(f" '>' is not supported between instances of '{type(self)}' and '{type(__o)}'")
             # if __o.target_str != self.target_str:
             #     raise TypeError(f"Target strings do not match, {__o.target_str} != {self.target_str}")
 
         def __eq__(self, __o: object) -> bool:
-            if not isinstance(__o, FuzzyMatch.FuzzyResult):
-                raise TypeError(f" '>' is not supported between instances of '{type(self)}' and '{type(__o)}'")
+            if __o == None:
+                return False
+
+            if not isinstance(__o, FuzzyMatch.Result):
+                raise TypeError(f" '==' is not supported between instances of '{type(self)}' and '{type(__o)}'")
             
             # if __o.target_str == self.target_str and __o.ltMatchTuple == self.ltMatchTuple:
-            if __o.ltMatchTuple == self.ltMatchTuple:
+            if (len(__o.lt_iter) == len(self.lt_iter)) and (__o.lt_iter == self.lt_iter):
                 if __o.score == None or self.score == None or __o.score == self.score and \
                    __o.positiveScore == None or self.positiveScore == None or __o.positiveScore == self.positiveScore:
                         return True
             return False
         
-        def __ge__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+        def __ge__(self, __o:"FuzzyMatch.Result") -> bool:
             self.comprCheck(__o)
             return self.score > __o.score
 
-        def __le__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+        def __le__(self, __o:"FuzzyMatch.Result") -> bool:
             self.comprCheck(__o)
             return self.score < __o.score
 
-        def __lt__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+        def __lt__(self, __o:"FuzzyMatch.Result") -> bool:
             self.comprCheck(__o)
             return self.score <= __o.score
 
-        def __gt__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
+        def __gt__(self, __o:"FuzzyMatch.Result") -> bool:
             self.comprCheck(__o)
             return self.score >= __o.score
 
+        @staticmethod
         def FromTuple(tuplePair:Tuple[int, Tuple[bool]], target_str:str):
 
-            n_fmr = FuzzyMatch.FuzzyResult(target_str, ltMatchTuple=tuplePair[1])
+            n_fmr = FuzzyMatch.Result(target_str, ltMatchTuple=tuplePair[1])
             n_fmr.score = tuplePair[0]
             return n_fmr
 
@@ -145,6 +243,25 @@ class FuzzyMatch(object):
             self.setChecked:int = 0
             self.partialChecked:int = 0
             self.inferAdd:int = 0
+
+    @staticmethod
+    def Eval(query_str:str, targetStrList:List[str], minScore:int=-9999, scoreAsPct=False) -> List["FuzzyMatch.Result"]:
+        """
+        Given a list of target strings, fuzzy match query to all targetStrings
+        """
+
+        wordList:List[str] = FuzzyMatch.createWordList(query_str)
+        return [
+            FuzzyMatch.fuzzyMatchWordBin(wordList, target_str, minScore, scoreAsPct)
+            for target_str in targetStrList]
+    
+    @staticmethod
+    def EvalSingle(query_str:str, target_str:str, minScore:int=-9999, scoreAsPct=False) -> "FuzzyMatch.Result":
+        """
+        Given a target strings, fuzzy match query
+        """
+        return FuzzyMatch.fuzzyMatchWordBin(query_str, target_str, minScore, scoreAsPct)
+        
 
     def fuzzyMatcher(ptrn_str:str, target_str:str) -> int:
         """
@@ -195,7 +312,7 @@ class FuzzyMatch(object):
 
         return (finalScore, finalMatch)
 
-    def fuzzyMatchWordSet(query_str:str, target_str:str, minScore:int=-9999) -> FuzzyResult:
+    def fuzzyMatchWordSet(query_str:str, target_str:str, minScore:int=-9999) -> Result:
         """
         Optimized version of fuzzyMatcher but changing things
         """
@@ -216,8 +333,7 @@ class FuzzyMatch(object):
             allWordResult:List[Tuple[int, Set[int]]] = []
             
             # TODO: Only on large words* break up
-            for lt in [word[0]]:
-            # lt = word[0]
+            for lt in word[0:1]: # NOTE: Incase I want to start from 2nd letter as expansion
                 for lt_loc in targetLetterLoc.get(lt, []):
                     if lt_loc in checkedIdx:
                         continue
@@ -234,10 +350,10 @@ class FuzzyMatch(object):
 
         # Do 0 & 1 cases
         if not allQueryWordResults:
-            return FuzzyMatch.FuzzyResult(target_str, worstMatchTuple).calcScore()
+            return FuzzyMatch.Result(target_str, worstMatchTuple).calcScore()
         elif len(allQueryWordResults) <= 1:
             matchTuple = FuzzyMatch.createMatchListFromLtSet(allQueryWordResults[0][0][1], len(target_str))
-            return FuzzyMatch.FuzzyResult(target_str, matchTuple).calcScore()
+            return FuzzyMatch.Result(target_str, matchTuple).calcScore()
 
         # NOTE: Overlap+No overlap is too rare to do word bucket sorting
         overlapCache:Dict = {}
@@ -263,14 +379,14 @@ class FuzzyMatch(object):
         
         # FMlogger.warning(f"For query: {query_str}->{target_str}? ({[len(wordScoreR) for wordScoreR in allQueryWordResults]})")
         # FMlogger.warning(f"Checks: num/total-cache[{debug.numChecked}/{debug.totalComb}-{debug.cacheChecked}] set[{debug.setChecked}] partial/infer [{debug.partialChecked}/{debug.inferAdd}]")
-        return FuzzyMatch.FuzzyResult(target_str, worstMatchTuple).calcScore()
+        return FuzzyMatch.Result(target_str, worstMatchTuple).calcScore()
 
     def fuzzyMatcherWordRestricted(query_str:str, target_str:str) -> Tuple[int, Tuple[bool]]:
         """
         This takes a query_str, will return score based on how well target_str matches
         See Scoring for the scoring breakdown
         NOTE: Deprecated, did much testing to figure out the fastest overlap check
-                Lessons learned were moved into fuzzyMatch
+                Lessons learned were moved into fuzzyMatchWordSet
         """
         
         # Break target str into letter loc map
@@ -328,9 +444,9 @@ class FuzzyMatch(object):
         # Then loop the sets with letter overlap
 
         if not allQueryWordResults: # return worst score if empty
-            return FuzzyMatch.FuzzyResult(target_str, worstMatchTuple).calcScore()
+            return FuzzyMatch.Result(target_str, worstMatchTuple).calcScore()
         elif len(allQueryWordResults) <= 1: # If only one word, return best result
-            return FuzzyMatch.FuzzyResult(target_str, allQueryWordResults[0][0][1]).calcScore()
+            return FuzzyMatch.Result(target_str, allQueryWordResults[0][0][1]).calcScore()
         
         # Using the generator of sorted combinations, iterate down until we find a result that doesn't overlap
         overlapCache:Dict = {} # Cache of all tested combinations
@@ -537,8 +653,85 @@ class FuzzyMatch(object):
         
         # utilLogger.warning(f"Did {numChecked}/{totalComb}?({[len(wordScoreR) for wordScoreR in allQueryWordResults]})")
         # utilLogger.warning(f"Checks: num-cache[{numChecked}-{cacheChecked}] set[{setChecked}] partial/infer [{partialChecked}/{inferAdd}]")
-        return FuzzyMatch.FuzzyResult(target_str, highestResult[1]).calcScore() # calc true score
+        return FuzzyMatch.Result(target_str, highestResult[1]).calcScore() # calc true score
 
+    def fuzzyMatchWordBin(query_str:Union[str, List[str]], target_str:str, minScore:int=-9999, scoreAsPct=False) -> Result:
+        """
+        Optimized Binary version of FuzzyMatcher. Uses score weighed binary numbers for overlap testing
+        """
+
+        WORD_MATCH_START = 2
+        LT_MAX_SKIP = 3
+        MAX_BACKLOOK = -2
+
+        # Create target by letterIdx & Query word list
+        targetLetterLoc:Dict[str, List[int]] = FuzzyMatch.createLetterLocationRef(target_str)
+        if isinstance(query_str, str):
+            queryWordList:List[str] = FuzzyMatch.createWordList(query_str)
+        else:
+            queryWordList:List[str] = query_str
+
+        worstMatch:FuzzyMatch.Overlap = FuzzyMatch.Overlap(target_str=target_str)
+        worstResult:FuzzyMatch.Result = FuzzyMatch.Result(target_str, binRepr=worstMatch).calcScore()
+
+        allQueryWordResults:List[List[FuzzyMatch.Result]] = []
+        for word in queryWordList:
+            if word == '':  # TODO: Move this check to queryWordList
+                continue
+            checkedIdx:set = set()
+            allPossWordMatches:List[FuzzyMatch.Result] = []
+            
+            # NOTE: Maybe break up words > 5 lts
+            for lt_idx, lt in enumerate(word[0:WORD_MATCH_START]):
+                for lt_loc in targetLetterLoc.get(lt, []):
+                    if lt_loc in checkedIdx:    continue
+
+                    rConst = FuzzyMatch.rSubWordConstants(target_str, word, lt_loc, MAX_BACKLOOK)
+                    fn = FuzzyMatch.Overlap(target_str=rConst.target_str).setDigit(lt_loc, True)
+                    scorePenalty = rConst.createSortPenalty()
+                    currWordMatch:Tuple[int, FuzzyMatch.Overlap] = FuzzyMatch.rSubWordMatch_Bin(
+                            targetLetterLoc, fn, lt_idx+1, rConst, scorePenalty, LT_MAX_SKIP
+                    )
+                    
+                    # NOTE: By not getting the overlap, there is risk of overchecking the same area in a word search.
+                    # However this is extremely rare, not to mention I do this with by not reusing the word in duplicates
+                    # checkedIdx (add idx of fn if idx == True)
+                    allPossWordMatches.append(currWordMatch)
+            
+            if allPossWordMatches: # add non-empty
+                allPossWordMatches.sort(reverse=True)
+                # allPossWordMatches.sort(key=lambda wr: wr[0], reverse=True) # After exploring all options, sort
+                allQueryWordResults.append(allPossWordMatches)
+
+        # Do 0 & 1 cases
+        if not allQueryWordResults:
+            return worstResult
+            # return FuzzyMatch.Result(target_str, binRepr=worstMatch).calcScore()
+        elif len(allQueryWordResults) <= 1:
+            firstWordMatchResult = allQueryWordResults[0][0]
+            return firstWordMatchResult
+
+        # Perform N case overlap
+        debug = FuzzyMatch.Debug()
+        # worstScore:int = FuzzyMatch.scoreFuzzyString(target_str, worstMatch)
+
+        for possibleScore, comb in FuzzyMatch.genNextLowestCombination(allQueryWordResults):
+            if possibleScore + worstResult.score < minScore:
+                break
+            # Do combination stuff
+            debug.numChecked += 1
+            nComb:List[FuzzyMatch.Overlap] = [allQueryWordResults[word_idx][comb_idx].binaryRepr 
+                for word_idx, comb_idx in enumerate(comb) if comb_idx != -1]
+            
+            mergedOverlap, combSafe = FuzzyMatch.linearMergeBin(nComb, debug)
+
+            if combSafe:
+                fzr = FuzzyMatch.Result(target_str, binRepr=mergedOverlap).calcScore()
+                fzr.sortPenalty = sum([allQueryWordResults[word_idx][comb_idx].sortPenalty 
+                                        for word_idx, comb_idx in enumerate(comb) if comb_idx != -1])
+                return fzr
+        
+        return worstResult
 
     # =================================================================
     # Letter finding
@@ -584,18 +777,18 @@ class FuzzyMatch(object):
                 break
                 
         # If no matches for that letter were found, skip letter
-        if not currResult: 
+        if not currResult and max_skip > 0:
             return FuzzyMatch.rSubWordScoreRestrict(
                 target_str, queryLetterLoc, ltIdxSet, anchor_idx, word, lt_idx+1, max_skip-1)
         else:
             return currResult
 
-    def rSubWordScore(target_str:str, queryLetterLoc:Dict[str, List[int]], ltMatchTuple:Tuple[bool], anchor_idx:int, word:List[str], lt_idx:int) -> "FuzzyMatch.FuzzyResult":
+    def rSubWordScore(target_str:str, queryLetterLoc:Dict[str, List[int]], ltMatchTuple:Tuple[bool], anchor_idx:int, word:List[str], lt_idx:int) -> "FuzzyMatch.Result":
         """
         Given that the first letter has been chosen, based on the anchor
         match a letter close to that location and continue til the end
         recursively determining the best score based on each branch
-        NOTE: Deprecated, similar but order version of rSubWordScore
+        NOTE: Deprecated, similar but order version of rSubWordScoreRestrict
         """
 
         MAX_BACKLOOK = -3
@@ -635,13 +828,72 @@ class FuzzyMatch(object):
         else:
             return retResult
 
+    class rSubWordConstants(object):
+        "Helper class so function header doesn't have 15 variables"
+        def __init__(self, target_str, word, anchor_idx, backlook=-2) -> None:
+            self.MAX_BACKLOOK:int = backlook
+            # self.MAX_SKIP = skip
+            self.target_str:str = target_str
+            self.word:str = word
+            self.anchor_idx:int = anchor_idx
+
+        def createSortPenalty(self):
+            return {"penalty": 0, "last_idx":self.anchor_idx}
+
+    def rSubWordMatch_Bin(queryLtByLoc:Dict[str, List[int]], fn:"FuzzyMatch.Overlap", curr_idx:int, rConst:"FuzzyMatch.rSubWordConstants", scorePenalty:Dict, max_skip:int=3) -> "FuzzyMatch.Result":
+        """
+        First letter has been chosen, recursively match letters in order within given bounds
+        Recurse until no letters can be found then return highest score found
+
+        """
+
+        if curr_idx >= len(rConst.word) or max_skip <= 0:
+            fzResult = FuzzyMatch.Result(rConst.target_str, binRepr=fn)
+            fzResult.calcScore()
+            fzResult.score += scorePenalty["penalty"]
+            fzResult.sortPenalty = scorePenalty["penalty"]
+            return fzResult
+            # return (FuzzyMatch.scoreFuzzyString(rConst.target_str, fn, positiveOnly=True) - scorePenalty["penalty"], fn)
+        
+        next_lt:str = rConst.word[curr_idx]
+        low_bound:int = max(-1*(curr_idx-1)+rConst.anchor_idx, rConst.MAX_BACKLOOK+rConst.anchor_idx)
+        high_bound:int = curr_idx+1 + rConst.anchor_idx # NOTE: Clamping doesn't matter, queryLtLoc is bounded
+
+        maxResult:FuzzyMatch.Result = None
+
+        for next_lt_loc in queryLtByLoc.get(next_lt, []):
+            if next_lt_loc >= low_bound and next_lt_loc <= high_bound:
+                nQueryLtByLoc:Dict[str, List[bool]] = queryLtByLoc.copy()
+                nQueryLtByLoc[next_lt] = [loc for loc in nQueryLtByLoc[next_lt] if loc != next_lt_loc] # duplicate & remove el
+
+                next_fn = fn.copy()
+                next_fn.setDigit(next_lt_loc, True)
+                next_scorePenalty = scorePenalty.copy() # shallow copy
+                next_scorePenalty["penalty"] += (abs(next_scorePenalty["last_idx"]+1 - next_lt_loc) )*FuzzyMatch.Scoring.SORT_PENALTY # penalize when changing more than 1 index
+                next_scorePenalty["last_idx"] = next_lt_loc
+                currResult:FuzzyMatch.Result = FuzzyMatch.rSubWordMatch_Bin(
+                    nQueryLtByLoc, next_fn, curr_idx+1, rConst, next_scorePenalty, max_skip
+                )
+
+                maxResult = currResult if maxResult == None else max(maxResult, currResult)
+            elif next_lt_loc > high_bound: # Early quit
+                break
+
+        # If no matches for that letter were found, skip letter
+        if not maxResult and max_skip > 0:
+            scorePenalty["penalty"] += FuzzyMatch.Scoring.SKIP_LETTER
+            return FuzzyMatch.rSubWordMatch_Bin(queryLtByLoc, fn, curr_idx+1, rConst, scorePenalty, max_skip-1)
+        else:
+            return maxResult
+
+
     # =================================================================
     # Scoring
     # =================================================================
 
     def recursiveScoreString(target_str:str, ltMatchList:Tuple, ltCombList:List[Tuple[int, int]]) -> Tuple[int, Tuple[bool]]:
         """Score strings and return highest recursive value"
-            NOTE: Deprecated
+            NOTE: Deprecated, separated scoring and matching
         """
 
         if not ltCombList: # empty
@@ -668,7 +920,7 @@ class FuzzyMatch(object):
         
     def scorePartialFuzzyString(target_str:str, ltMatchList:Tuple, idx:int) -> int:
         """
-        NOTE: DEPRECATED, use positive score instead
+        NOTE: DEPRECATED, use scoreFuzzyString
         Given a single index, discover the score differential if it is made true
         """
         
@@ -711,7 +963,7 @@ class FuzzyMatch(object):
         score += FuzzyMatch.Scoring.WORD_MATCH
         return score
 
-    def scoreFuzzyString(target_str:str, targetMatchTuple:Tuple[bool], positiveOnly=False):
+    def scoreFuzzyString(target_str:str, targetMatchTuple:Iterable[bool], positiveOnly=False):
         """
         NOTE: Current scoring
         Given a string and boolean tuple, score the match
@@ -866,8 +1118,8 @@ class FuzzyMatch(object):
 
     def debugUpperLetter(text:str, matchList:List[bool]):
         "Helper function to see what letters matched"
-        return ''.join([text[idx].upper() if matchList[idx] else text[idx].lower() 
-            for idx in range(len(text))])
+        return ''.join([text[idx].upper() if matchListBool else text[idx].lower() 
+                        for idx, matchListBool in enumerate(matchList) ])
         
 
     # ==========================================================================================
@@ -892,7 +1144,10 @@ class FuzzyMatch(object):
         return combs
 
     def gen2Combination(indexIterable:Tuple[int], nullValue=-1) -> List[Tuple]:
-
+        """
+        Creates all combinations of 2 
+        NOTE: Deprecated, genNextLowest yields in order 
+        """
         combs = []
         for idx in range(len(indexIterable)):
             for idx2 in range(idx+1, len(indexIterable)):
@@ -906,6 +1161,7 @@ class FuzzyMatch(object):
         """
         Helper function generates all combinations of words by idx
         includeNegative adds a -1 to every combination which acts as an empty space
+        NOTE: Deprecated, genNextLowest yields instead (and in order)
         """
         allComb = [[]]
         for wordScores in wordResult:
@@ -924,35 +1180,41 @@ class FuzzyMatch(object):
         assuming each word contains at least 1 value, including the worstResult value
         """
 
+        def getScore(obj:Any) -> int:
+            "Helper func so I can handle both Tuple & FuzzyResult"
+            if isinstance(obj, FuzzyMatch.Result):
+                return obj.score # Fz.Result.score
+            else:
+                return obj[0] # Tuple[int, Fz.Tuple]
+
         combIdxHeap = [] # Sorted by next highest value
-        seenComb = set() # Tuple of seen values to skip repeats
+        seenComb:set = set() # Tuple of seen values to skip repeats
         currCombArr:List[int] = [0 for wordScore in allWordResults]
-        currScore:int = sum([wordScoreResult[0][0] for wordScoreResult in allWordResults])
+        currScore:int = sum([getScore(wordScoreResult[0]) for wordScoreResult in allWordResults])
         
         heapq.heappush(combIdxHeap, (-currScore, currScore, currCombArr))
 
-        while True:
-            if combIdxHeap: # Yield value on heap
-                negaScore, currScore, currCombArr = heapq.heappop(combIdxHeap)
-                yield (currScore, currCombArr)
+        while combIdxHeap: # Yield value on heap
+            negaScore, currScore, currCombArr = heapq.heappop(combIdxHeap)
+            yield (currScore, currCombArr)
 
-                # Add new values to heap
-                for wordIdx, combidx in enumerate(currCombArr):
-                    wordResults = allWordResults[wordIdx]
+            # Add new values to heap
+            for wordIdx, combidx in enumerate(currCombArr):
+                wordResults = allWordResults[wordIdx]
 
-                    if combidx != -1 and combidx+1 <= len(wordResults):
-                        n_combArr = currCombArr[:]
-                        n_combArr[wordIdx] = combidx+1 if combidx+1 < len(wordResults) else -1
-                        if tuple(n_combArr) in seenComb:
-                            continue
-                        
-                        n_score = 0
-                        for w_idx, combidx in enumerate(n_combArr):
-                            n_score += allWordResults[w_idx][combidx][0] if combidx != -1 else 0
-                        heapq.heappush(combIdxHeap, (-n_score, n_score, n_combArr))
-                        seenComb.add(tuple(n_combArr))
-            else:   # heap is empty, iteration complete
-                return 
+                if combidx != -1 and combidx+1 <= len(wordResults):
+                    n_combArr = currCombArr[:]
+                    n_combArr[wordIdx] = combidx+1 if combidx+1 < len(wordResults) else -1
+                    if tuple(n_combArr) in seenComb:
+                        continue
+                    
+                    n_score:int = 0
+                    for w_idx, combidx in enumerate(n_combArr):
+                        n_score += getScore(allWordResults[w_idx][combidx]) if combidx != -1 else 0
+                    heapq.heappush(combIdxHeap, (-n_score, n_score, n_combArr))
+                    seenComb.add(tuple(n_combArr))
+            
+        # heap is empty, iteration complete
 
     # ==========================================================================================
     # Overlap testing
@@ -1049,13 +1311,14 @@ class FuzzyMatch(object):
         if len(allLtSets) <= 1:
             return allLtSets[0], True
 
+        # Check for overall overlap set duplicate, if yes quit
         keyFzSet:FrozenSet = frozenset(allLtSets)
         if len(keyFzSet) < len(allLtSets):
             debug.setChecked += 1
             return (None, False)
 
         for falseFzSet in falseCache:
-            if falseFzSet.issubset(keyFzSet): # NOTE: Manual check is faster*
+            if falseFzSet.issubset(keyFzSet):
                 debug.partialChecked += 1
                 return (None, False)
 
@@ -1084,6 +1347,22 @@ class FuzzyMatch(object):
 
         return lrgMergedSet, lrgBool
 
+    def linearMergeBin(allFzOverlapList:List["FuzzyMatch.Overlap"], debug) -> Tuple["FuzzyMatch.Overlap", bool]:
+        """
+        Merge binary overlaps into a single binary overlap.
+        Does not attempt to find the overlap position.
+        """
+
+        if len(allFzOverlapList) == 1:
+            return allFzOverlapList[0], True
         
-    
+        # NOTE: No point doing set/cache checks, arthimetic is very fast
+
+        init_overlap:FuzzyMatch.Overlap = allFzOverlapList[0]
+        for i in range(1, len(allFzOverlapList)):
+            n_overlap = allFzOverlapList[i]
+            init_overlap, noOverlapBool = init_overlap.mergeWOverlap(n_overlap)
+            if not noOverlapBool:
+                return (None, False)
             
+        return (init_overlap, True)

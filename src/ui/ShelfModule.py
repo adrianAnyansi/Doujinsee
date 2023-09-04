@@ -757,8 +757,6 @@ class ReadableLibrary(QScrollArea):
                 searchFlag = 'S.Exp'
                 try:
                     p_timer:PerfTimer = PerfTimer('searchExpParsing')
-                    # NOTE: I might roll my own parser. It's actually super heavy but I only gotta do it once though.
-                    # yamlObj:Any = SearchExp.parseYAMLValue(ssearchExp.value)
                     for cmPanel in self.panelList:
                         if filterInterrupt(): return
                         displayBool:bool = not cmPanel.readable.matchSearchChain(searchChain)
@@ -766,8 +764,8 @@ class ReadableLibrary(QScrollArea):
                         if not displayBool:
                             passed += 1
                     self.logger.log(logging.NOTSET, f"SearchExp took {p_timer.readHStr()}")
-                except:
-                    self.logger.debug("Failed to parse searchExp value. Early quit")
+                except Exception as e:
+                    self.logger.debug(f"Failed to parse searchExp value; error: {e} Early quit")
 
             else:
                 # NOTE: This takes like 20ms, Im not interrupting that
@@ -780,7 +778,7 @@ class ReadableLibrary(QScrollArea):
                         passed += 1
                 self.logger.log(logging.NOTSET, f"General search took {p_timer.readHStr()}")
                 
-            self.updateComicDisplayLabel(f'{searchFlag}|{passed}/{len(self.displayReadableList)}')
+            self.updateComicDisplayLabel(f'{searchFlag}\n{passed} | {(passed/len(self.displayReadableList)*100):.1f}%')
         # Force re-layout manually
         # self.logger.info(f"Completed filter {currFilterId}")
         # self.containerWidget.layout().doLayout(self.containerWidget.contentsRect(), testOnly=False)

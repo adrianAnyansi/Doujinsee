@@ -1,6 +1,12 @@
 # Work for today
 
+  Partial searchExp to be properly tested and handled
+    Note: I'm delaying this- I need more thinking on how to return the updated typeHint; and if I want to do that during Eval. Also what should be highlighted for what kind of error, whether invalid should be False/True, how to return invalid errors & etc. 
+
   FuzzyMatch score fixing & refactor
+
+  Fuzzy needs to bias word matching based on length of word not generic
+  
   Start working on QuickTag
 
   Formalize Volume and virtual Comics/chapters within it
@@ -52,6 +58,7 @@
 # BIG BUG LIST
 
 - PageRemap needs logging so I know the input+output
+  - 01.jpg should be before 1.5.jpg (why do people do dumb naming schemes aaaa)
   - re-running pageMap does not update the pageCount until reload
     - Also make sure pagemapping does all the proper rewrites when changing pagemapping
 
