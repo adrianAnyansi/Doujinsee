@@ -749,8 +749,7 @@ class ReadableLibrary(QScrollArea):
             self.updateComicDisplayLabel(f'Total: {len(self.displayReadableList)}')
         else:
             searchChain:SearchExp.Chain = SearchExp.ParseText(search_txt)
-            # ssearchExp:SearchExp = SearchExp(search_txt) # check if valid searchExp
-            passed:int = 0
+            passedFilter:int = 0
             searchFlag:str = 'Gnr'
 
             if searchChain.isValid():
@@ -762,7 +761,7 @@ class ReadableLibrary(QScrollArea):
                         displayBool:bool = not cmPanel.readable.matchSearchChain(searchChain)
                         FlowLayout.setHiddenFlag(cmPanel, displayBool)
                         if not displayBool:
-                            passed += 1
+                            passedFilter += 1
                     self.logger.log(logging.NOTSET, f"SearchExp took {p_timer.readHStr()}")
                 except Exception as e:
                     self.logger.debug(f"Failed to parse searchExp value; error: {e} Early quit")
@@ -775,10 +774,10 @@ class ReadableLibrary(QScrollArea):
                     displayBool:bool = not ReadableLibrary.isSearchTxtInReadable(cmPanel.readable, search_txt)
                     FlowLayout.setHiddenFlag(cmPanel, displayBool)
                     if not displayBool:
-                        passed += 1
+                        passedFilter += 1
                 self.logger.log(logging.NOTSET, f"General search took {p_timer.readHStr()}")
                 
-            self.updateComicDisplayLabel(f'{searchFlag}\n{passed} | {(passed/len(self.displayReadableList)*100):.1f}%')
+            self.updateComicDisplayLabel(f'{searchFlag}\n{passedFilter} | {(passedFilter/len(self.displayReadableList)*100):.1f}%')
         # Force re-layout manually
         # self.logger.info(f"Completed filter {currFilterId}")
         # self.containerWidget.layout().doLayout(self.containerWidget.contentsRect(), testOnly=False)

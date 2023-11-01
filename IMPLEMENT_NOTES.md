@@ -154,7 +154,7 @@ Im not doing unary NOT (i.e !<searchExp>). Here is the reasoning.
   The only case is for multiple searchexp (!(<searchExp> & <searchExp>)) but that could be written as 
     <inv_searchExp> | <inv_searchExp> and be more clear.
   While I am a programmer, NOT cases are unclear to non-programmers and adds a decent amount of complexity.
-  I haven't set made big use of shelving, but if I feel the need to add it, its not significant.
+  I haven't made big use of shelving, but if I feel the need to add it, its not significant work.
   I will add restrictions:
     !(<exps>) is the only use case so it can be neatly packaged into bracket code
 2. The complexity, adding an extra flag for pre-prop isn't bad but code for it isn't necessary.

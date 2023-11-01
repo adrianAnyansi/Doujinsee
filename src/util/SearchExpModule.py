@@ -260,6 +260,7 @@ class SearchExp(object):
         
         def isValid(self) -> bool:
             "Return True if all links in the chain are valid"
+            # TODO: Check operator links, update for brackets 
             currChain = self
             while currChain:
                 if not currChain.isSingleLinkValid():
@@ -275,6 +276,21 @@ class SearchExp(object):
                     return True
                 currChain = currChain.next
             return False
+        
+        def getMostValidChain(self) -> "SearchExp.Chain":
+            """
+            Return the most valid SearchExp Chain from current evaluated SearchExp
+            This can be itself if the whole chain is valid
+            """
+            # TODO: Update when brackets & etc are introduced
+            searchExpMode:bool = True
+            currChain:SearchExp.Chain = self
+            finalChain:SearchExp.Chain = None
+
+            if currChain.isSearchExp() and searchExpMode:
+                if finalChain:
+                    finalChain.link(currChain)
+                    finalChain = currChain
 
     class TextFormat(object):
         """
@@ -298,10 +314,10 @@ class SearchExp(object):
     class CmpObj(object):
 
         def __init__(self, val, forceType=None) -> None:
-            self.valType = forceType
+            self.valType = forceType # Type of the value
             # True if sequence (list, tuple, set, etc) but NOT str
-            self.isSeq = isinstance(val, Sequence) and not isinstance(val, str)
-            self.isEmptySeq = None
+            self.isSeq = isinstance(val, Sequence) and not isinstance(val, str) # True if value is a list or set but not a string
+            self.isEmptySeq = None # True if value is an empty List or Set (but not empty str)
             self.val = val
 
             if self.isSeq:
@@ -332,6 +348,8 @@ class SearchExp(object):
             return False
 
         def convertToSetIfNecessary(self) -> bool:
+            "Convert sequences to set if necessary"
+            # TODO: Certain comparisons could be faster without set conversion
             if self.isSeq:
                 self.val = set(self.val)
                 return True
@@ -506,7 +524,7 @@ class SearchExp(object):
         Evaluate an entire SearchExp Chain comparing each value from a stack
         Returns bool if the SearchExpChain matches all values.
         Fails fast with AND logic operators. Succeeds fast with OR logic.
-        NOTE: Parser ignores AND/OR precedence, doesn't handle brackets or NOT
+        NOTE: Parser doesn't handle brackets or NOT
 
         compValues is a List of values to compare vs each SearchExp in the chain
         searchExpChain is the chain to eval
@@ -566,6 +584,8 @@ class SearchExp(object):
     @staticmethod
     def EvalSearchExp(compValue:Any, searchExp:"SearchExp") -> bool:
         """
+        Deprecated; This uses the older eval system & old comparison functions
+
         Compares external value to a SearchExp using it's own value
         
         Performs many operations to determine type & valid comparisons
@@ -664,7 +684,7 @@ class SearchExp(object):
     @staticmethod
     def EvalSearchExp2(propValue:Any, searchExp:"SearchExp") -> bool:
         """
-        Compares external value to a SearchExp internal value with its comparison operator
+        Compares external value (propValue) to a SearchExp internal value with its comparison operator
 
         See Implementation Notes for exact comparisons
         """

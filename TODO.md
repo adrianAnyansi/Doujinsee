@@ -1,49 +1,41 @@
-# Work for today
+Disclaimer
+---
+  This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
-  Partial searchExp to be properly tested and handled
-    Note: I'm delaying this- I need more thinking on how to return the updated typeHint; and if I want to do that during Eval. Also what should be highlighted for what kind of error, whether invalid should be False/True, how to return invalid errors & etc. 
+# Work for today-ish
 
-  FuzzyMatch score fixing & refactor
+  Volume stuff
+  - Take a 2nd look at page Editor UX and implement page hiding
+  - Implement page cover and put UI to properly save
+  - write pageHide to DB
 
-  Fuzzy needs to bias word matching based on length of word not generic
+  - Implement database functions of Volume
+  - Start to sketch out DetailPane and etc
+
+# Goals
+
+  I'm trying to define some goals since Doujinsee has been fairly stable and I have other projects to work on. I've got a lot of stuff outside Doujinsee to consider- so this is merely some future planning for when I'm ready to fully commit to new features.
+
+  I'm considering 0.2.0 as personally stable, reliable for my use but missing some UI and stability that I would really like.
+
+  0.3.0 is just 0.2.0 but extremely stable. 
   
-  Start working on QuickTag
+  0.5.0 is Alpha, program is stable, reliable, tested and contains GUI/logs/warnings for a new user. I would release and gain feedback for new features, while promising current non-necessary features.
 
-  Formalize Volume and virtual Comics/chapters within it
+  1.0.0 is something I'd release publicly and ask for money for with updated UI & GUI, fully tested program and all major features including Scripting & all other features.
 
 # Active thoughts
 
-  Did a lot of hacky stuff that I might end up removing which sucks. The parser was something I had to cut losses on.
-  Now I'm mostly done with SearchExp (yes the whole rewrite was just so I could do title # str and search quickly, but I got excited)
+  Ok both are fairly secure but there needs to be more complete testing. While fuzzymatch is too abstract to be tested properly; SearchExp is like 80% tested; but still not fully complete; along with brackets & NOT.
+  Going to elaborate in #Long_thoughts 
 
-  After FuzzyMatch, go to 0.1.5
+  Also temporarily shelving Quick Tag as well. I think its not big- but its not a full solution for the problem. That leaves Volume.
 
-  I want to sidetrack and finish FuzzyMatch scoring, because its a requirement for QuickTag.
+  So lets go through the things I want for 0.2.0, or personal stable.
 
-  PC transition is almost done, it wasn't stable so I lost so much time but I think it's fine now. *crosses fingers*
+  I want Volume so I can label and sort the remaining comics I have. I want QuickTag since I know Detail is unwieldy for read & write. I'm struggling to think of anything else right now.
 
-  SearchExp still needs some final fixes:
-    Properly define the cases and add testcases for all
-    Figure out a better solution for len checks
-    See if the parser should be thrown away, is there any case where it's useful
-
-  Smooth scrolling logic needs to work on AutoRepeater somehow, build functions for it, add QTimer, etc.
-
-  Add new colours to the cover image overlay:
-    delete = red diagonal line
-
-  Make the search bar more noticeable and on the left side (dark out the bottom)
-    Also auto-hide when unfocused, since I cant fix the cursor? Or just change the background
-
-  Found a new bug- inputting _ in a SuggestWidget crashed the program
-    Need to make it so certain crashes do not get propogated upwards to the main window
-  
-  Fix bug with suggestwidget colouring
-    Hide/consume already used tags, or change their colouring
-
-  Also, start making auto-backups of the DB. I'm going to have issues eventually.
-  
-  Need more weight on sequential letter matches, see #Fuzzy Search Thoughts
+  ---
 
   Quick Tag sounds really good right now
     auto focus
@@ -51,11 +43,10 @@
     -text + Enter = remove tag
     group tags by type based on user settings
 
-  Currently quickLoad cuts my main DB from 33s startup to about 9s
-    The library is practically unusable without the full list anyways so its on by default now
 
+# BIG BAD BUG LIST
 
-# BIG BUG LIST
+- Bad ZIP read crashes the program (similar to ZIP error where failure to read the file causes a crash). This seems caused by the fact that RAR5 is not (?) supported by unrar on windows (seriously why do we still use RAR files). RAR files should either be completely decommissioned OR a check is forced for RAR compatibility.
 
 - PageRemap needs logging so I know the input+output
   - 01.jpg should be before 1.5.jpg (why do people do dumb naming schemes aaaa)
@@ -65,6 +56,7 @@
 - Thumbnail
   - If a thumbnail is being generated, the comicFile is not checked
   - PNG & thumbnail settings are not used from the config
+    (NOTE: using png as default, seems QT might not support others)
 
 - If renaming a page within a ComicFile, a crash occurs possibly due to the fileDirectoryList not being updated with proper info?
 (note: zip file info might be saved & not updated)
@@ -97,13 +89,33 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
   - FIXED? I made a new action to cover this, hasn't reoccurred
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
 
+- Quick Load blinks when adding new comics (due to quickLoad not being disabled)
+
+# SMALL(ish) FEATURES
+
+- tab should go to next closest instead
+- Make =* into it's own length check to separate from str = num
+- When closing a tab, choose next open tab that's not Library
+- Have a script* clear unused thumbnails
+- Create backup databases on a regular basis (with timestamps)
+- Smooth scrolling
+- Add colours & options to cover images (diagonal line for delete)
+
+- Make the search bar more noticeable and on the left side (dark out the bottom)
+    Also auto-hide when unfocused, since I cant fix the cursor? Or just change the background
+
+- Fix bug with suggestwidget colouring (FIXED?)
+    Hide/consume already used tags, or change their colouring
+
+- Bug with inputting _ has already been (FIXED)
+    Need to make it so certain crashes do not get propogated upwards to the main window
+
 
 # TODO List
 
-## TODO:
+## Main TODO:
 --------------
 - Page Editor & Volume expansion
-  - Update Cover Image
   - Hide selection
   - Create comic/virtual comic from this
   - Edit comic/virtual comic
@@ -127,24 +139,17 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - Layout optimization?
   - I did the cache test, could do it for the balanced layout
 - Shelving
-  - Improve searchExp parser + testing
+  - Build Shelving tabs & functionality from Library
 - Version the database files
   - Where do I put this data? Need a schema note
 - Scripting basics
   - Alias thoughts
   - Fixed/programmed tags
 - TabBar rewrite
-- SearchExp, test and fix bugs. 
-  - better syntax highlighting
-  - Formalize searchExp coloring (Also add support for lists/arrays)
-  - Under searchBar, make a disambigation so I know what symbols are what and what the value is evaluating as, or if the prop is available
-  - searchExp != [] does not work correctly while = does
-
 - Library sort
-  - Release Date
   - Download Date
 - Create virtual comic + comicReader if a file is dragged onto the program (or open from DB)
-- Automatically track monitored folder
+- Automatically track monitored folders
 - When a library/shelf is being filtered, it should display an icon so I know the entire library isnt being shown. Similar effect with sorting
 - Make the StackedWidgets keep the max Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
     - Make the whole ComicReader capable of handling QPixmaps for testing
@@ -163,56 +168,25 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 # Long Thoughts
 --------------
 
-## Rewriting the SearchExp parser.
+## Upgrading the SearchExp parser.
+So SearchChain is pretty successful, it's one of those situations where Linked-Lists actually are useful? Fun.
+
+Why am I not doing Partial if its so simple? So the thing is it would be better wrapped up with other improvements. What SearchExp requires 
+  1. NOT/Brackets/Quotes
+  2. User feedback based on the evaluation of the string
+  3. Type Hint improvements to SearchChain
+Both of those require the parser to be upgraded; first to evaluate all the new features but also because the best time to parse for errors. Another thing is that I want to wrap the typeHint into SearchChain (?) so its not an array output.
+For that same reason, evaluating partial should be written after the user feedback is performed since its where the First Possible Error is found. The valid parser will change when I add more operators so I'd be wasting time.
+Eval is 90% done & wayyy better, testing 70% done, it doesn't need work right now.
+
 - SearchChain should have a partial complete so user-input/shelf can use it independently.
-  It also needs a partialValid for testing.
-- Simplify Eval
-  - Make the type/list/value combined so I'm not juggling variables
-  - Make internal evaluation based on OPERATOR -> TYPES where approriate (much cleaner due to number of edge_cases)
-- Allow partial match in EvalChain
-  - Make it so chains can reduce to valid partials if asked
 - Upgrade typeHint
-  - I think it will have to be 2 pass, since the input-string =/= SearchExp, and I can't eval the SearchExp before it's built
-  - But I will be making new objects for the pass that hold the color type
-    Also makes sense to create a linked list like SearchChain so I can do easy replacement, or do list insert
-    - Then during the eval pass, I can make edits and show errors or ignored text
-      I might be easier to change return types so the Eval function doesn't have to do object matching
-      And the typeHint will directly link to text so I can make proper updates.
     Type:
       Don't do value color until 2nd pass
       Color . , [] () independently
       Color errors in red
       If an object is invalid, red error
       If a searchExp or op is invalid, gray (ignored)
-          
-    Fixed bug with != (but it assumes every != is valid*) (double check this)
-    
-    seq = [n1, n2] is ordered, instead of unordered
-    seq # [n] doesn't seem to work at all
-    seq #= [n] works for both of the above (unintentional)
-
-    str # str2 doesn't work (really useful for titles)
-    CONSIDER: Something for doing partial matches in lists
-
-    neither quotes/brackets are handled right now
-
-    partial match and handling
-
-## FuzzyMatch Thoughts
-
-  So now that I've improved SearchExp (in the other branch), I've been putting some thought into making some changes to FuzzyMatch Scoring.
-  See it has an issue where it takes two words; say "delete" and "deals" (not good examples); and when it matches "del" it says delete == deals or deals > delete because deals has less penalty from missed letters and input_string order is ignored during scoring.
-
-  So the improvement is:
-    1. Letter finding that penalizes jumps & misordering
-      (but it would need to do this while also keeping order after merging, meaning I cant do 2 without having an ordered list)
-      
-      I thought of a possible solution- have a penalty based on the last known position of the last letter. Then use that int as an offset to the final score. Also I might cache the scoring, but that has gone bad before so...
-
-    2. Transition to binary overlap and stop using sets/tuples until return the textHint values
- 
-Thats a lot of work when I haven't even solved the Volume issue (or know how to), so its on the backburner at this time. 
-I need to think about the functions I want PageEditor to do and then draw out the UI for it so I know how it's going to fit into DetailPane and etc.
 
 ## General - Library Management Backlog for 1.0.0
   - Database control for volume is probably un-tested, I should go back to that.
@@ -238,98 +212,125 @@ I need to think about the functions I want PageEditor to do and then draw out th
   So no plans on working on this right now
 
 
-# Volume is (not) done*
+## Volume is (not) done*
 
-  So volume is nearly done. I'm worried about adding it to the main database because DB corruption would be terrible. And I don't want to have some hidden error since Volume is underused.
-  But virtual comic seems fine; its not a hard solution. But I'm going to test the hell out of it first. I already missed a bug with volumeLink so I'm not going to transition until its done.
+  Saying volume is nearly done doesn't really explain what is left. Yes, Volume technically works. But its like saying "Well, the tower is standing on its end and hasn't fallen yet!" The foundation isnt set and that's why this huge paragraph exists.
 
-## What's needed?
+  The good thing about my database is that not only can I manually edit it easily, the program will crash or ignore information on startup (I hope.) So I plan to test and battle-test Volume until I'm comfortable with it; the same way Delete was tested and still had bugs when I tried to use it in person.
 
-  Page Editor : I need to be able to re-order stuff. Though its a very rare use-case. Its also helpful for regular Comics who are broken.
-  Comic Editor : I already have this, simple ordering of Comics. But I need to be able to add Virtual Comics in here.
-                  And to be able to add virtual comics, that needs a nested window or something of that sort.
+  So why isn't it done? I've taken some stabs at it but wasn't confident and abadoned it for Fuzzy&Search. I'm comfortable with the edge cases to properly scope this time and I've wanted to write this working-explanation for a while. Once that's done, I'll be writing out the Volume code and then the UI (which is not simple.) Finally I'd do the unit-tests and sleep nicely.
 
-  ComicMapping -> Chapters -> PageMapping [disable-reorder]
-    Thoughts: I want the underlying code to follow the Comic/Virtual Comic.
-    Ignore Comics overlapping, that just means your organization is terrible.
-    This means once I have the Comics in order, I have a pageMapping of all the above. Since the Comics must be well formed, I assume this mapping is.
-    Then, I can choose the Chapters automatically by each virtual Comic, cause the Comic counts as a sorted page. Then if I need to skip things for the Comics ONLY (like covers or credits) I can. That can be optional though.
-    So making Chapters -> Virtual Comics.
+  Virtual Comics is a good solution, but its an incomplete explanation for the entire problem; so here's the rest of it.
 
-## Virtual Comics
-  Need to cover more edge cases.
-  How do I flag a VComic to inherit the Volume text? Maybe automatically on creation + button. That way its clean from Volume -> Comic as an overwrite.
+### What is Volume and why is it complicated?
+  Volume's goal is simple; create a Readable that either combines multiple ComicFiles, splits 1 ComicFile or both. How to do that has been in contention for a while in my head- and I had a solution then changed it multiple times during implementation so I'm now I'm here for the last time *crosses fingers*
 
-  Should Volume inherit data from its children? Well updating a volumeLink comic will have to chain upwards.
-  I forgot if Volume has independent tags or not, I think it should?
-    but didnt I want to do minus tags? So a volume doesn't over-tag itself-
-    thinking about this
-  But not independent artists/groups since that's declared by the Comic.
+  Going from File -> Comic is simple. Keep track of pages, build things around that. Volume should just be N+1, but it isnt cause Volume needs to inherit from Comic's attributes; but also be its own Readable. How does a Volume use a Comic when it's part of a file, and how does a Volume use a single file multiple times? More importantly, if I want a Comic to be part of a Volume but not BE a comic within the database; how do I do that?
 
-## Volume/Comic Creation
+
+### Virtual Comics
+  This is where Virtual Comic comes in which is a simple idea but copy-your-homework fit. Instead of trying to build an object that abstracts a Comic or a ComicFile (and no you can't nest Volumes), just make ComicFiles into a Comic with a special flag removing them from the database. Then they retain the same properties without need of special treatment.
+  That also solved the use-case of Comics which **needed** to be independent but also part of a Volume, and allow for quick swapping of each.
+
+  Despite how cleanly virtual comic solves the database issue; I didn't think about using it for other solutions that I'll talk now.
+  Volume needs a Chapter dynamic, so you can quick flip between multiple sections of the Volume (Comics) and keep track of where you are. I thought I should save "space"/"data" by once again trying to force Chapters to be Readable objects when splitting ComicFiles into multiple Comics, but trying to implement it showed me how far off the road it is. Virtual Comics needs to be underlying structure of Volumes. And yes that means the 5 page intro to a Volume needs to be it's own Virtual Comic.
+
+### Other Volumes Concern
+  Ok so if Volume was just N+1, it would just be Comic. What other issues do I dislike about Volumes that I'm trying to solve?
+  An issue with a certain site is that all tags, artists & details are mashed together making it irritating to read. With Virtual Comics, it quickly solves this problem by having everything hooked to "chapters" then builds the Volume around it. 
+  I thought that I would want to set "Volume global tags", but with the copy & paste tag function; I can simply ctrl+c+v quickly. 
+
+  Honestly I can't think of much more that's not handled by the flags of just knowing it's a volume. I might still want to add extra details but I can concern myself with that later.
+
+### What's needed for Volume?
+  1. Page Editor : This needs to be useable for Comics & Volume. Page Editor is almost done for Comics and can be expanded. I just need to hook things together.
+  2. Database source. I gotta make sure Volume actually works like it should, you'd be surprised the amount of database manipulation occurs whenever changes are made in the backend.
+  3. All the edge ca-
+
+### All the edge cases
+
+  Well, I was going to make a feature lisst but its better to just list the problem + solution.
+
+- How does page remapping work with Volume?
+    Volume inherits the pageMapping from each Comic (V or C) and can re-order the comics.
+
+    In order to have Volume-wide pageMapping be useful, Volume needs to be able to unhide pages which requires an implementation of the HiddenPages variable to be reflected in Comic.
+    While page labelling is helpful, pageMapping is more fundamental.
+
+    The only main reason for this is to have certain Volume-only pages enabled, which is a bit of overkill for that specific issue. I might leave implementation for later when I see the use-case.
+
+      Comic pageMapping is just an array of ints [int]
+        Hidden pages needs to be [(int, idx)]
+        and then pageEditor is built from combining these two
+        build a function from Readable that combines both for PageEditor & breaks for writing
+
+      Volume pageMapping inherits from Comic pageMapping including hidden.
+        I will reference the comic with the pageMapping so Comics can be removed & switched.
+        Wait if Comics are interlaced + volume pageMapping; what does switching ComicList do? The interlace will have to transfer over right; which requires an remove+insert on the pageMapping... I feel like just remove the comic and insert like new instead.
+
+- Deletion
+    I already did some of this, but unlike Comics which have 1 link to ComicFile; Volume has several. Because Virtual Comics are contained in the Volume, they are deleted along the object. But for Comics, I need to do a back & forth to link the Comic **to** the Volume. Which is why VolumeLink exists, so I know what links to what. As long as that is airtight, Volume deletion is fine & Comics can handle the others.
+    
+    For Comic removal, that volumeLink is needed to remove the reference from the Volume. Unlike Comic which has 1 single reference and can simply be disabled without it's disk data; Volume would need it removed and need to resolve the pageMapping, count & access by itself.
+
+
+### Volume/Comic Creation
   Using a dropdown bypasses a lot of stuff boring stuff (yay). And I programmed DetailPane to handle the Create case so I can have a virtual Volume/Comic and do anything I'd like with it. *Chef's kiss*
   DetailPane needs proper resizing & layout support though.
-
-## Page Editor
-  Both Volume and Comic need pageEditor/widget for organizing stuff.
-  However this widget (to be good) needs more work than I want to do right now.
-
-  QListWidget is convienent, but its also lacks
-  1) rubberband support
-  2) Ability to resize widgets (for comicList proper size*)
-  3) A good reorder icon/drag feedback
-  4) Deletion
-
-  To explain how it'd work
-  Volume:
-    L->R layout, Widget height* (width) is based on pageCount
-    Right-click/Delete to delete comic
-    Double click switches tab
-    DragnDrop order
-  Comic:
-    Reset pageMapping
-    L->R layout, consistent size
-    Colour gradient in order, unless page is hidden/disabled
-    Right-click to label, disable, set cover image
-    star above cover image (if set)
-
-  virtual comic conversion flag also needs to be set, separate from the logic of deleting a comic (just convert the comic before deletion)
-
-  I'm thinking a horizontal scrolling box with selectable widgets in a hlayout, then there's a toolbar saying N selected
-
-  Drag & Drop API to move them using a big indicator
-
-## Virtual Volume Comic - Creation
-    From here, can pick a ComicFile which then goes into the Page Editor
-    Can make a selection, and then set that as a virtual comic
-      A list is shown below, same delete strat
-      No overlaps permitted
-      Different colours for each
-    
-    Exit closes the widget
-    Save creates a new Volume using those virtual Comics and opens the DetailPane for that
   
-  This is a bottom-up editor instead of a top-down, I can skip this as long as I dont care about chapters in certain comics
+  In the Volume Detail option, you can already add Comics to the ComicList.
+  However Im adding a [Add From ComicFile] button
+    1. Select a ComicFile; Virtual Comic gets built in the background
+    2. Display a Page Editor (Splitter) based that Virtual Comic for adding breakpoints, declaring chapters & page reorder.
+    3. Returns Virtual Comic(s) built from the Page Editor to be added to the ComicList.
 
-## Auto-Volume Creator
-  See the nested notes but basically
-  Looking at the directory can infer a Volume so I writing thoughts here.
-  
+    This Splitter version needs to handle
+      - Chapter declare
+      - Show/Hide page
+      - Cover image for volume
+
+#### Auto-Chapter
+  This is pretty simple, though I really don't want to do it right now. 
   1. If nested folders/archives exist, 
     Make into virtual comics with folder name = parsed title
-  2. If pages > 5 have different prefixes,
+  2. If groups of pages > 5 have different prefixes,
     Prefix = virtual comic name
-  
-  Don't do automatically, instead make a dialog for the user.
-  Also user can choose which Comics should be virtual or not
 
-  Since this requires a lot of inferrence based on directoryList, I'm very much not doing it right now.
+  Should be a dialog box and I've already ingested Volumes as Comics so its very far down the list.
+  Also virtual comics need a virtual flag, although I'd have that flag in the Volume Details plane anyways.
+  Also see nested folder notes
+
+### Page Editor
+  I've wrote some of this; QRubberband didnt work. (I think it's not the best solution since I can't click & drag cleanly)
+
+  Drag & Drop works, reorder works, Im just tired to go back to it.
+
+  Needed
+  - Thumbnails image otherwise it's useless without exit enter
+  - Right-click hides a page (removes it from pageMapping, but should keep its order)
+  - Reset button
+  - Star above cover page
+
+## QuickTag
+
+  So quick notes because I need to work on something else today.
+  QuickTag tries to solve 2 issues;
+  1. Tagging sucks, typing is great but the field doesn't focus and DetailPane covers part of the screen.
+  2. Forgetting / Making corrections is a huge issue. It's hard to remember what tags are available (specially custom ones) and its hard to cursor to remove a tag.
+
+  QuickTag is just a custom UI that uses the T keyboard shortcut
+  - Auto focuses cursor/keyboard when opened
+  - Groups tags based on the user feedback for quick review
+  - Highlights tags if they've been used
+  - Quick-add/remove tags using +tag/-tag
+
+All of these address point 1, but only kind of. The friction of some extra mouse/key input to get to tags doesn't come up that often; and for new comics I need to update the name as well like 20% of the time.
+
+The issue is point 2 is not reallly addressed by QuickTag. The grouping might remind me to not forget about things like artstyle- but specifics are not helped by this issue. So until I can solve that problem, QuickTag is shelved.
 
 
-
-
-
-# Main Menu
+## UI Improvements
+### Main Menu
 ---
   Icon-Text looks ugly, needs a UI pass.
   Currently the formula is everything is a tab, not a sidebar like most things.
@@ -377,8 +378,8 @@ Current impl
     Go through each comic and remove the volumeLink 
 
 
-# Index Editor
-  This seems pretty important too for management. Seeing indexes & changing colours is really helpful too. I also want descriptions quickly so I can keep track of how I tag things- and how many things are tagged.
+## Index Editor
+  Im starting to feel this is a glorified button? With scripting providing the index swap, SearchExp sorting extremely fast and coloring done externally- ok well it's still useful but its not critical. I'll likely not be working on it until the very very end.
 
   This needs listView AND a collapsable editor.
   Grouping: Num + Color as collapsible header
@@ -389,24 +390,7 @@ Current impl
     desc textbox:
 
 
-# Searching Notes
-SearchExp is mostly done, need to add more tests
-  I'm surprised it works so well, removing the YAML parser made it fast
-  - Should have a search property for the len of sequences, but I need another operator for that.
-    Also the only use-case is checking if artists has 0,1,2 artists
-    Also I'd likely want a numerical comparison so something like *> ??
-    Finally, dunno if my parser respects "" well
-  - Doing [] == [] with strings is case-senstive, and again, set
-  
-  - Need better structure for chained SearchExp instead of List? Thinking a double-linked list imo, or something better.
-  - Need to format the Term.Operator and other terms 
-  - The formatting needs to react better to data-types, generic search and invalid searchExps.
-  - Need an interrupt maybe?
-  - Gotta fix/work with SuggestionWidget for testing the names and such
-
-
-
-# Scripting
+## Scripting
 Will put way more notes here
 
 - Need to at least
@@ -425,7 +409,7 @@ I need to sketch this UI. Also the how to handle stuff that's not on the main th
 
 
 
-# FuzzyMatch implementation Notes
+## FuzzyMatch implementation Notes
 
 Moved my notes over here. I don't plan on testing anymore significant improvements until I need them.
 
@@ -547,8 +531,12 @@ It's also pretty hard to contain that information when the recursive function is
 I've shelved that idea for now, but obviously if I go back and start doing this, I will need to make an object that contains both binary representation for overlap and array representation for coloring and order.
 Then the scoring function needs to take that object as well. That's a big order that I'm going to shelf for now.
 
+#### 04/09/23
+Hey so I'm going to stop doing this diary format since I'm mostly happy with the performance and that was the main reason I was talking about all of these different implementations and etc. Lets talk about the tweaks I made in this one. Once again, tweaked scores to be more reasonable based on testing.
+I've added a class called Overlap that abstracts the letter matching completely, and it uses binary so it's at max speed. Not much to add, its boilerplate and I should stop trying to use simple types when I need multiple uses and updates to data.
 
-
+The sorting code is fairly simple and has no cost to the time complexity. It simply penalizes the score if the previous matched letter isn't adjacent to the current one. This fixes my issue with mispellings ranking higher than proper spelling.
+Also added percent score officially, so word length can be ignored.
 
 
 # The Big List
@@ -577,8 +565,8 @@ This is where all the features go to. None get removed so I can see progress
   - [x] Update the status by adding to the text unless a clear comes in.
   - [-] Generic slot for updating statusBar from anywhere
   - [ ] Formalize the fields into the global_ref_obj
-- [ ] Move tabPanel into global_ref
-- [ ] Formalize global pageLoad code
+- [-] Move tabPanel into global_ref
+- [x] Formalize global pageLoad code
 
 #### Left Sidebar (Activity)
 - [x] Library icon should switch to Library tab

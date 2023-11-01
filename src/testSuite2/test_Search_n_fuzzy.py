@@ -127,6 +127,8 @@ class SearchNFuzzyTest(unittest.TestCase):
         self.assertFalse(setContains(num2, list1))
         self.assertTrue(setContains(num2, list2))
 
+        # TODO: Not-Has comparisons
+
     def test_04_numericComp(self):
         "Number stuff"
 
@@ -147,6 +149,8 @@ class SearchNFuzzyTest(unittest.TestCase):
         self.assertEqual(num1 <= num2, numCompare(num1, num2, '<=') )
         self.assertEqual(num1 > num2, numCompare(num1, num2, '>') )
         self.assertEqual(num1 >= num2, numCompare(num1, num2, '>=') )
+
+        # TODO: Check length comparisons and fail other comprs
 
     def test_05_parseSE(self):
         """
@@ -337,6 +341,7 @@ class SearchNFuzzyTest(unittest.TestCase):
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # [here, unique]')), True)
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # [here, unique, objects, many]')), True)
 
+        # Test logical & and | comparisons
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # [here, unique] & .tags # there')), False)
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # [here, unique] & .tags # many')), True)
 
