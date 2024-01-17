@@ -316,8 +316,8 @@ class DB_Manager(object):
         # No need to delete volume links
         # NOTE: If anything other than volumeLink is calc'ed from comicList, use a helper function
         for volume in volumeList:
-            if comic in volume.comicList:
-                volume.comicList.remove(comic)
+            if comic in volume.chapterList:
+                volume.chapterList.remove(comic)
         
         DB_Manager.cls_logger.info(f"Comic {comic} deleted from the DB")
         DB_Manager.DB_ANTENNA.comicDeletedSgl.emit(comic)
@@ -403,7 +403,7 @@ class DB_Manager(object):
         """
         DB_Manager.volumeObjList.remove(volume) # ew list removal
         DB_Manager.removeComicFromIndexes(volume)
-        for comic in volume.comicList:
+        for comic in volume.chapterList:
             try:
                 comic.volumeLink.remove(volume)
             except KeyError as e:
@@ -947,7 +947,7 @@ class DB_Manager(object):
 
         for volume in DB_Manager.volumeObjList:
             DB_MAP.volume_Comic[volume] = []
-            for comic in volume.comicList:
+            for comic in volume.chapterList:
                 if comic.isComic: # Don't add virtual
                     DB_MAP.volume_Comic[volume].append(comic)
                     DB_MAP.comic_Volume[comic].append(volume)

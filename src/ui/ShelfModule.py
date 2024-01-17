@@ -1401,7 +1401,7 @@ class ComicReader(QScrollArea):
             volumeText = '' 
             if isinstance(self.readable, Volume): 
                 c, i = self.readable.getCurrentChapter(self.currPageIdx)
-                volumeText = f" - {c.details.title}[{i+1}/{len(self.readable.comicList)}]"
+                volumeText = f" - {c.details.title}[{i+1}/{len(self.readable.chapterList)}]"
             self.readableTitle.setText(f"{cf.directoryList[pg_map_idx]}{volumeText}")
             self.readableTitle.adjustSize()
 

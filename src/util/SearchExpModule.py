@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta
-from typing import Any, Sequence, Type, Sequence, Iterable, Tuple, List, Union, Set
+from typing import Any, Sequence, Type, Sequence, Iterable, Tuple, List, Union, Set, Dict
 import yaml
 from util.FuzzyMatchModule import FuzzyMatch
 from enum import Enum
 from dds_utils import skipSpaces, makeTextCharFormat
 import logging
 from PyQt6.QtGui import QColor
+from string import digits as STRING_DIGITS
 
 class SearchExp(object):
     """
@@ -51,7 +52,6 @@ class SearchExp(object):
             # Sequence 
             Has = '#'       # Can be individual or subset of list
             NotHas = '!#'    # Opposite of Has
-            # Isn't this redundant, I can do list = list for comparison, and list # list for subset
             # HasEquals = '#=' # HasEquals has to be the same list # Isnt this better for 
             
             # OrHas = <# # This could be a shortcut to say: artist is one of these [A,B,C,...]
@@ -66,6 +66,9 @@ class SearchExp(object):
             Bracket_Open = '('  
             Bracket_Close = ')'
 
+            # NOT operator
+            # NOTE: Not implemented until Parser rewrite
+            NotBracket = '!('
             
             # All comparisons
             LOGICAL = set([And, Or])
@@ -121,6 +124,7 @@ class SearchExp(object):
         if force or self.calcValue == None:
             if self.value != None:
                 self.calcValue = SearchExp.parseYAMLValue(self.value)
+                # self.calcValue = SearchExp.parseUserValue(self.value)
         return self.calcValue
         
 
@@ -303,13 +307,14 @@ class SearchExp(object):
         OPERATOR        = makeTextCharFormat(QColor("White"), None)
         KeyError        = makeTextCharFormat(QColor("DarkRed"), None)
 
-    class ValueType(object):
+    class ValueType(Enum):
         # TODO: Turn into a Enum
-        NUMBER = 'CMPOBJ_NUMBER'
-        ABSTRACT_DATE = 'CMPOBJ_ABSTRACT_DATE'
-        STRING = 'CMPOBJ_STRING'
-        SEQUENCE = 'CMPOBJ_SEQUENCE'
-        EMPTY_SEQ = 'CMPOBJ_EMPTY_SEQUENCE'
+        NUMBER = 1
+        ABSTRACT_DATE = 2
+        STRING = 3
+        SEQUENCE = 4
+        EMPTY_SEQ = 5
+        BOOL = 6
 
     class CmpObj(object):
 
@@ -359,6 +364,83 @@ class SearchExp(object):
             self.convertToLowerIfNecessary()
             self.convertToSetIfNecessary()
 
+    class CmpDate(object):
+        """
+        The internal relative date used for SearchExp comparisons.
+        Allows an incomplete date string to be turned into proper datetime object
+        Input is either a 
+        1. relative date - represented by a timedelta
+        2. absolute date - represented with datetime
+        """
+
+        class DateUnit(object):
+            """
+            These are the units available for relative dates.
+            h = hours
+            d = days
+            w = weeks
+            m = months
+            y = years
+            """
+
+            HOURS = 'h'
+            DAYS = 'd'
+            WEEKS = 'w'
+            MONTHS = 'm'
+            YEARS = 'y'
+
+            POSTFIX_SET = set('hdwmy')
+
+        def __init__(self, date_list:List[int], abstract_val:int, abstract_unit:DateUnit) -> None:
+            """
+            Build a date from input.
+            Date_List is a list of valid integers 
+            """
+            self.fixed_dt:datetime = None
+            self.relative_td:timedelta = None
+            if date_list:
+                self.fixed_dt = datetime(minute=date_list[0], 
+                                         hour=date_list[1],
+                                         day=date_list[2],
+                                         month=date_list[3],
+                                         year=date_list[4])
+            
+            elif abstract_val: 
+                match abstract_unit:
+                    case SearchExp.CmpDate.DateUnit.HOURS:
+                        self.relative_td = timedelta(hours=abstract_val)
+                    case SearchExp.CmpDate.DateUnit.DAYS:
+                        self.relative_td = timedelta(days=abstract_val)
+                    case SearchExp.CmpDate.DateUnit.MONTHS:
+                        self.relative_td = timedelta(monthd=abstract_val)
+                    case SearchExp.CmpDate.DateUnit.YEARS:
+                        self.relative_td = timedelta(years=abstract_val)
+
+        @staticmethod
+        def BuildAbs(minute=None, hour=None, day=None, month=None, year=None):
+            """
+            Build absolute date like datetime but autofills incomplete input based on current date
+            """
+            curr_dt = datetime.now()
+            # pivot_unit = None
+            
+            if minute == None:
+                minute = 0
+            if hour == None:
+                hour = 0 # Representing 12 midnight
+            # This time will never be in the future
+
+            if day == None:
+                day = curr_dt.day
+            if month == None:
+                month = curr_dt.month
+            if year == None:
+                year = curr_dt.year
+
+            a_dt_params = [minute, hour, day, month, year]
+            return SearchExp.CmpDate(date_list=a_dt_params)
+
+    
     @staticmethod
     def DetermineVariableType(compValue:Any) -> Type:
         "Helper function to find a type from arbitary compValue"
@@ -388,58 +470,73 @@ class SearchExp(object):
         #     SearchExp.classLogger.warning(f"Failed to parse YAML value {value}")
         #     return None
         
-    NUMERIC_CHAR = set('1234567890.')
-    DATESTR_CHAR = set('1234567890-') # 12-04-23
+    # DIGIT_CHAR = set('1234567890')
+    NUMERIC_CHAR = set('1234567890.-')
+    DATESTR_CHAR = set('1234567890') # 12/04/23
+    DATESTR_CONTROL = set('/:')
+    R_DATESTR_TYPE = set('hdwmy')
     STR_NUM_MAPPING = {str(digit):digit for digit in range(0,10)}
 
     @staticmethod
-    def castSingleDigit(lt):
+    def castSingleDigit(lt:str):
         return SearchExp.STR_NUM_MAPPING[lt]
 
     @staticmethod
-    def parseUserValue(value:str) -> Any:
+    def parseUserValue(value_str:str) -> Any:
         """
-        NOTE: This parser is currently shelved
-        Since SE values gets evaluated once, its overkill
-
-        Parse user-input to either
-        Sequence of [str, int, float, a_dt]
+        Parse user-input to value (in order)
+        int, float => num
+        bool
+        a_date or r_date
         str
-        int, float,
-        a_date or r_date (actually delate this parser)
+        Sequence of [the above]
 
-        NOTE: "" can be expected, spaces should be trimmed
-        If differing types are found, values will be cast to str
+        dbl-quotes "" are only recognized at the start+end of string values.
+        commas & square-brackets are control chars
+
+        NOTE: I'm trying not to parse digits during the iteration but my brain 
+        really disagrees so I'm doing it
+
+        TODO: This requires more work than I want to do today.
         """
 
-        if value == None:
+        if value_str == None:
             return None
-        elif value == '':
+        elif value_str == '':
             return ''
         
-        DBL_QUOTE_flag:bool = False
-        SEQ_flag:bool = False
+        DBL_QUOTE_flag:bool = False # State for string-only
         
-        numValue:int = None
-        isNumeric:bool = True
-        # isDateStr:bool = True
-        # period_loc:int = None
+        WITHIN_SEQ:bool = False     # State for sequences
+        IS_SEQ:bool = False         # sequence exists
+        
+        isValue:bool = False        # Non-empty value has been parsed
+        parseNumeric:bool = True    # Parse digits of number
+        isNumber:bool = True        # Parse int/float
+        isDateStr:bool = True       # Parse date-str
+        isBool:bool = True          # Parsing bool string*
+
+        trailingSpaces:int = 0 # Remove trailing spaces for value eval
+        
+        numValue:int = None # All integers are stored here during evaluation
         fraction_loc:int = None # TODO: Don't do division until the return value
 
-        retVal:List[str] = []
-        st_pt:int = 0
-        lt_pt:int = 0
+        dateValue:List[int] = None # date is stored here during evaluation
+
+        retVal:List[str] = []   # Return value
+        st_pt:int = 0   # Start pointer
+        lt_pt:int = 0   # End pointer
 
         # TODO: I can also return the types for CmpObj from evaluation
 
         # TODO: Incremental creation for a_date is necessary since the evaluation can be checked early
         
         def addEvalValue(st_pt, ls_pt):
-            nonlocal isNumeric, fraction_loc, numValue
-            currStr = value[st_pt:ls_pt]
+            nonlocal isNumber, fraction_loc, numValue
+            currStr = value_str[st_pt:ls_pt]
             if currStr == '': return
 
-            if isNumeric:
+            if isNumber:
                 if fraction_loc != None:
                     numValue /= (10 ** fraction_loc)
                 retVal.append(numValue)
@@ -451,68 +548,185 @@ class SearchExp(object):
                 retVal.append(currStr.strip(SearchExp.Term.DOUBLE_QUOTE))
 
             # Reset parser values
-            isNumeric = True
+            isNumber = True
             numValue = None
             fraction_loc = None
         
-        while (lt_pt < len(value)):
-            curr_lt = value[lt_pt]
+        def iterInt(int_char:str, currNum:int=0):
+            """
+            Parse int/float from string. Exits if invalid
+            """
+            numValue = 0
+            # for lt in int_char:
+            if int_char not in SearchExp.NUMERIC_CHAR:
+                return None
+            numValue = numValue * 10 + SearchExp.castSingleDigit(int_char)
+            return numValue
+        
+        def parseDate(date_str) -> SearchExp.CmpDate:
+            """
+            Parse Date (relative or absolute) from string
+            """
+            class date_state(Enum):
+                DEFAULT = 0
+                DAY_MONTH = 1 # Unknown if num is a hour or month
+                MIN = 2
+                HOUR = 3
+                DAY = 4
+                MONTH = 5
+                YEAR = 6
+
+            curr_state:date_state = date_state.DEFAULT
+            hold_num:int = 0
+            retVal:List[int] = [0,0,None, None, None]
+            parse_flow:Dict[date_state,date_state] = {
+                date_state.MIN: date_state.HOUR,
+                date_state.HOUR: date_state.DAY,
+                date_state.DAY: date_state.MONTH,
+                date_state.MONTH: date_state.YEAR,
+            }
+            save_loc:Dict[date_state,int] = {
+                date_state.MIN: 0,
+                date_state.HOUR: 1,
+                date_state.DAY: 2,
+                date_state.MONTH: 3,
+                date_state.YEAR: 4,
+            }
+
+            curr_dt = datetime.now()
+
+            for lt in date_str:
+                if lt in STRING_DIGITS:
+                    hold_num = iterInt(lt, hold_num)
+                
+                # State change is occurring
+                if curr_state is date_state.DEFAULT:
+                    if lt in [':', '/', ' ']:
+                        if lt == ':':
+                            curr_state = date_state.MIN
+                        elif lt == ' ':
+                            curr_state = date_state.HOUR
+                        elif lt == '/':
+                            curr_state = date_state.DAY_MONTH if hold_num <= 12 else date_state.DAY
+                            retVal[save_loc[date_state.DAY]] = hold_num
+                            continue
+                    else:
+                        return None # Failed parsing
+                
+                if curr_state is date_state.DAY_MONTH:
+                    # Unclear if this is a day or month representation
+                    if (hold_num <= 12):    # Assume its dd/mm by default
+                        retVal[save_loc[date_state.MONTH]] = hold_num
+                        return retVal
+                    else: # its mm/yy or mm/yyyy
+                        retVal[save_loc[date_state.MONTH]] = retVal[save_loc[date_state.DAY]]
+                        retVal[save_loc[date_state.DAY]] = 1
+                        if hold_num < 999:
+                            year_off = curr_dt.year % 1000 * 1000
+                            if (year_off + hold_num > curr_dt.year):
+                                year_off -= 1000
+                            retVal[save_loc[date_state.YEAR]] = hold_num + year_off
+                        else:
+                            retVal[save_loc[date_state.YEAR]] = hold_num
+                else:
+                    if lt in [':', '/', ' ']:
+                        retVal[save_loc[curr_state]] = hold_num
+                        hold_num = 0 # reset
+                        curr_state = parse_flow[curr_state]
+                    else:
+                        return None
+                    
+            # Wait a sec- how did I get wrapped up in writing a date parser
+            # Am I a fool?
+            # Im letting datetime tell me when things are out of scope- cause 
+            # I don't know why I'd code validating each min:hour day/month
+            # TODO: Just say that date (full) is invalid and don't care why
+
+
+        # -----
+        # Full value parser
+        # -----
+        while (lt_pt < len(value_str)):
+            curr_lt = value_str[lt_pt]
+            
+            # Control characters
+            # ---
             if curr_lt == SearchExp.Term.DOUBLE_QUOTE:
-                DBL_QUOTE_flag = not DBL_QUOTE_flag
-                isNumeric = False
-                # TODO: Need to think about this
+                if not DBL_QUOTE_flag:
+                    isNumber = False
+                    isBool = False
+                    isDateStr = False
+                DBL_QUOTE_flag = not DBL_QUOTE_flag # flip flag
 
             elif DBL_QUOTE_flag:
-                pass # ignore all processing 
+                isValue = True # every char is a value in quotes
+                pass # ignore all processing, count as string
 
             elif curr_lt == SearchExp.Term.SPACE and st_pt == lt_pt:
-                st_pt += 1  # skip leading spaces
+                st_pt += 1          # skip leading spaces
+            elif curr_lt == SearchExp.Term.SPACE and st_pt != lt_pt:
+                trailingSpaces += 1 # hold on trailing spaces
 
             elif curr_lt == SearchExp.Term.OPEN_SQ_BRACKET:
-                SEQ_flag = True
+                WITHIN_SEQ = True
+                IS_SEQ = True
                 st_pt = lt_pt+1
 
-            elif SEQ_flag and curr_lt == SearchExp.Term.CLOSE_SQ_BRACKET:
+            elif WITHIN_SEQ and curr_lt in [SearchExp.Term.CLOSE_SQ_BRACKET, SearchExp.Term.COMMA]:
                 # SEQ_flag = False # TODO: Should be end of string
                 addEvalValue(st_pt, lt_pt)
-                st_pt = lt_pt+1 # skip ]
+                st_pt = lt_pt+1 # skip ] & ,
 
-            elif SEQ_flag and curr_lt == SearchExp.Term.COMMA:
-                addEvalValue(st_pt, lt_pt)
-                st_pt = lt_pt+1 # skip ,
+            # elif WITHIN_SEQ and curr_lt == SearchExp.Term.COMMA:
+            #     addEvalValue(st_pt, lt_pt)
+            #     st_pt = lt_pt+1 # skip ,
 
-            # TODO: If numValue & trailing spaces, skip numeric process & set flag
-            #       then if flag hit in numeric, quit and set numeric = False
-            else: # Numeric Process
-                isNumeric &= curr_lt in SearchExp.NUMERIC_CHAR
+            else: # Value Processing
 
-                if (curr_lt == SearchExp.Term.PERIOD):
-                    if fraction_loc != None:
-                        isNumeric = False
-                    fraction_loc = 0
-                
-                if isNumeric and curr_lt != SearchExp.Term.PERIOD:
+                # If its a bool, turn off number processing
+                # If a number/date, allow number processing
+                isValue = True
+                noBetweenSpace = not (trailingSpaces > 0)
+                ltIsDigit = curr_lt in STRING_DIGITS
+
+                # if numeric, add to numValue
+                if ltIsDigit and (isNumber or isDateStr):
                     numValue = 0 if numValue == None else numValue
                     numValue = numValue * 10 + SearchExp.castSingleDigit(curr_lt)
                     if fraction_loc != None:
                         fraction_loc += 1
+
+                # Numeric Evaluation for decimal
+                isNumber &= noBetweenSpace and curr_lt in SearchExp.NUMERIC_CHAR
+                if (curr_lt == SearchExp.Term.PERIOD):
+                    if fraction_loc != None:
+                        isNumber = False
+                    fraction_loc = 0
+                
+                # if isNumber and curr_lt != SearchExp.Term.PERIOD:
+                #     numValue = 0 if numValue == None else numValue
+                #     numValue = numValue * 10 + SearchExp.castSingleDigit(curr_lt)
+                #     if fraction_loc != None:
+                #         fraction_loc += 1
+
+                # Date Evaluation
+                # NOTE: 
+                isDateStr &= noBetweenSpace and curr_lt in SearchExp.DATESTR_CONTROL
+                if (curr_lt == SearchExp.Term.SLASH):
+                    # TODO: consume number, check for validality
+                    pass
+
 
             lt_pt += 1
         
         addEvalValue(st_pt, lt_pt) # Add final value
         
         # Check if a sequence was found
-        if len(retVal) == 1 and not SEQ_flag:
-            return retVal[0]
+        if len(retVal) == 1 and not WITHIN_SEQ:
+            return retVal[0] # Incomplete
         else:
             return retVal
 
-        # while seqWhileCheck(value[lt_pt]) and dblQuoteWhileCheck(value[lt_pt]):
-        #     curr_lt = value[lt_pt]
-        #     if curr_lt == SearchExp.Term.OPEN_SQ_BRACKET:
-                # recurse
-                
-            # Check if the letter is valid type
 
     # =======================================
     # Eval methods
@@ -874,7 +1088,8 @@ class SearchExp(object):
 
     @staticmethod
     def SeqCompareValue(leftSeq:Any, rightVal:Any, compOp:Term.Operator=Term.Operator.Equals) -> bool:
-        "Check through sequence and determine if rightVal is within sequence"
+        """Deprecated: Improved by SequenceComparisonHandler
+        Check through sequence and determine if rightVal is within sequence"""
 
         # NOTE: Only equals/not equals/approx comparisons
         for leftVal in leftSeq:
@@ -884,7 +1099,11 @@ class SearchExp(object):
     
     @staticmethod
     def SeqSetContains(leftSeq:Any, rightSeq:Any):
-        "Check if rightSeq is a subset of leftSeq"
+        """
+        Deprecated: CompareVal object can natively compare any types within a set or sequence
+        
+        Check if rightSeq is a subset of leftSeq
+        """
 
         def addToSet(S_set:Set, S_seq:Sequence):
             for val in S_seq:
@@ -900,7 +1119,10 @@ class SearchExp(object):
         
     @staticmethod
     def CompareValue(searchCompOp:"SearchExp.Term.Operator", leftVal:Any, rightVal:Any) -> bool:
-        """Compare 2 values using an operator. 
+        """
+        Deprecated: Splitting comparison by Operator is much better than a large function
+        
+        Compare 2 values using an operator. 
         Assumptions is values are type-checked and operating well
         """
 

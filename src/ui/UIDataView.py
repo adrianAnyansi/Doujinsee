@@ -743,7 +743,7 @@ class VolumeComicListEditor(CollapsableWidget):
         self.comicSearchText.updOptOBJList([comic.details.title for comic in DB_Manager.comicObjList])
 
         # NOTE: Can optimize item re-use
-        for comic in volume.comicList:
+        for comic in volume.chapterList:
             self.addComicToListWidget(comic)
 
     def addComicToListWidget(self, comic:Comic):
@@ -819,7 +819,7 @@ class VolumeComicListEditor(CollapsableWidget):
         """
 
         if self.existingComic:
-            if self.existingComic in self.volume.comicList:
+            if self.existingComic in self.volume.chapterList:
                 self.logger.debug(f"Cannot add the same Comic {self.existingComic} twice")
                 # NOTE: Show error to user*
             else:
@@ -841,7 +841,7 @@ class VolumeComicListEditor(CollapsableWidget):
         "When rows get switched, this triggered"
 
         # self.logger.info(f"Row changed")
-        if len(self.intn_comicDict) != len(self.volume.comicList):
+        if len(self.intn_comicDict) != len(self.volume.chapterList):
             self.isValueDiffSgl.emit(self, True)
             self.dirtyFlag.setText('DIRTY')
             return
@@ -850,7 +850,7 @@ class VolumeComicListEditor(CollapsableWidget):
         for item_idx in range(self.comicListWidget.count()):
             item = self.comicListWidget.item(item_idx)
             itn_id:int = item.data(Qt.ItemDataRole.UserRole)
-            if self.intn_comicDict[itn_id] != self.volume.comicList[item_idx]:
+            if self.intn_comicDict[itn_id] != self.volume.chapterList[item_idx]:
                 self.isValueDiffSgl.emit(self, True)
                 self.dirtyFlag.setText('DIRTY')
                 return

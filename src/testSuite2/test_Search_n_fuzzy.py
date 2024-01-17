@@ -168,7 +168,7 @@ class SearchNFuzzyTest(unittest.TestCase):
         self.assertTrue(SearchExp.TestValueCompare('madness', 'mad', '#'))
         self.assertTrue(SearchExp.TestValueCompare('madness', '4', '>'))
 
-    @unittest.skip("No longer working on this")
+    # @unittest.skip("Not currently working on this")
     def test_06_userValueParser(self):
         """
         Testing user value evaluation
@@ -188,6 +188,8 @@ class SearchNFuzzyTest(unittest.TestCase):
         self.assertEqual(SearchExp.parseUserValue('["blah","fun","danger"]'), ["blah","fun","danger"])
 
         self.assertEqual(SearchExp.parseUserValue('"[blah]"'), "[blah]")
+        self.assertEqual(SearchExp.parseUserValue('"[blah"'), "[blah")
+        self.assertEqual(SearchExp.parseUserValue('["[blah]"]'), ["[blah]"])
         self.assertEqual(SearchExp.parseUserValue('"[["blah"]]"'), "[[blah]]")
         
 

@@ -1,14 +1,9 @@
 # Implementation/Schema Notes
 
-Putting assumptions/schema here so TODO/Features/Readme is not cluttered.
-Contains code stuff and class explanations and implmentation details, might remove some as I clean/reorder stuff
+Putting implementations/schema here so TODO/Features/Readme is not cluttered.
+Contains code stuff, class explanations and implmentation details, might remove some as I clean/reorder stuff
 
 I really need to break up this file, its actually huge.
-
-I've moved a lot of stuff to TODO which reduces the rambling. This is more a documenation file which will get broken up.
-I'm also going to stop putting ideas in here (those will go in TODO), unless its implemented or solid in my head.
-
-If I want this to be documentation, I'll have to rewrite way too much of it. Leaving for later.
 
 --------------
 
@@ -18,19 +13,20 @@ Explaining some Terms that I'm going to use a lot
 ## Comic Reading
 | | |
 | - | - |
-| Page: | Single image/gif. (Pamphlet? page is a bad name) 
-|Readable:| Comprising of comic/volume, a collection of readable objects. <sup>Usually has a details object with user defined info<sup>
+| Page: | Single image/gif. (Pamphlet?) 
+|Readable:| Comprising of comic/volume, a collection of readable pages. <sup> Usually has a details object with user defined info like title, tags, etc <sup>
 |ComicFile:| File on disk where pages are stored
-|Comic:| list of pictures that make up a single comic  
+|Comic:| Readable; list of pages that make up a single comic  
 |Volume:| list of comics that make up a volume  (collection?)
-|Reader| Class that displays images
+|Virtual Comic: | Readable; the same as a Comic but stored only within a Volume. Cannot be indexed or accessed outside of the Volume
+|Reader| Class that displays images to be read
 
 ## Organization
 | | |
 | - | - |
-|Library:|  List of comics in the whole database
-|Shelf:|    List of comics defined either by the user or a search function.
-|ComicPanel:|    Viewable Tile with comic/volume details within a shelf/library
+|Library:|  A list of comics in the whole database
+|Shelf:|    Filtered list of comics defined either by the user or a search function.
+|ComicPanel:|    Viewable Tile with comic/volume thumbnail and/or details within a shelf/library
 |DetailsPane| Responsible for creating/editing Readables
 
 ## Databasing
@@ -173,7 +169,25 @@ When comparing the searchExp value (str) to a Readable python data type, here's 
 There are 5 base types:
 **int/float => num** - i.e 12 or 12.34, negative nums ignored
 **a_date** - i.e 12-03-23
-**r_date** - 6d/6w/6yrs this is cast into an a_date at runtime
+  NOTE: I'm permitting a reverse ISO date like: 12:15 12/03/23. There doesn't appear to be a standard for this...
+  Users will prefer to write 04/2023 or 4/23 or 5/13 (may 13th)
+  The time use-case will be < 12:00 (show all comics added today)
+
+  Valid input:
+  mm/yy or m/yy -> if yy is greater than 20yy, it becomes 19yy
+  dd/mm and etc -> applies to current year
+  dd/mm/yy and etc -> just date
+  hh OR mm:hh   -> this applies to the current day. No use-case for mm
+  hh dd         -> applies to current month or previous month if possible
+
+  NOTE: I'm trying to figure out how best to cast these dates.
+  if I type 18:00 but its 12:00, depending on how I'm searching changes how it works.
+  read_history only contains past dates- actually I don't know which properties will be future dates-
+  read_history > 12:00 & read_history < 23:00, dates both refer to today but read_history > 23:00 could refer to yesterday- maybe just be consistent and always fill with current date
+
+**r_date** - 6d/6w/6y this is cast into an a_date at runtime. Can be negative or a decimal.
+            h = hour; d = day; w = week; m = month; y = year
+
 **str** - any str like sdafasdf. "" forces str
 **seq[] + above types** - [ any val ]
 **empty seq[]** - [] special conditions for certain comp
@@ -314,13 +328,20 @@ something like ~/23 or ~/5% to control the bounds instead of hardcoding it
 
 # Fuzzy Match
 
-The biggie.
-So another big thing is being able to approximately search strings, and rank & score them based on how good the match is.
+The other search biggie.
+So another big thing to make adding tags quick is being able to approximately search strings, and rank & score them based on how good the match is.
 Current fuzzy match attempts to find the best match per query word without overlapping. Inspired by forrestthewoods implementation but entirely reworked at this point.
 
 FuzzyMatch currently just returns an object with a score and the highlighted indexes based on input. Eventually it will be moved to C as performance at 1K is already having issues when there's a very long input string, and its one of the most important & optimized thing in the program.
 
 View notes in TODO.md, its a lot and not necessary to understand how app works
+
+## Scoring
+
+Scoring is fine tuned, but currently it's a mixed-weight of 
+1. Matching first letter
+2. Preserving letter order
+3. Matching consecutive letters and words
 
 -------
 

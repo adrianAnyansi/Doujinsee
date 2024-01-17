@@ -4,13 +4,36 @@ Disclaimer
 
 # Work for today-ish
 
-  Volume stuff
-  - Take a 2nd look at page Editor UX and implement page hiding
-  - Implement page cover and put UI to properly save
-  - write pageHide to DB
+Volume
+ Review the Volume design and validate
+  - Virtual comic storage
+  - tag reference to internal comics
+  - page references & mapping
+  - chapters and etc
 
-  - Implement database functions of Volume
-  - Start to sketch out DetailPane and etc
+ Implementation
+  - build separate thumbnail generation
+  - Validate database function and mutations
+  - Validate the virtual comic/chapters
+  - Sketch out detailPane for Volume
+    - Similarily finish the pageMapping stuff and UI
+
+# Active thoughts
+
+  Fuzzy & SearchExp are in decent spots that might need polish later.
+  I'm leaving the userValueParser (date) and the error handling for the full refactor another time.
+  There also needs to be better testing for this stuff. While fuzzymatch is too abstract to be tested properly; SearchExp is like 80% tested; but still not fully complete; along with brackets & NOT.
+  
+  Going to elaborate in #Long_thoughts
+
+  Also temporarily shelving Quick Tag as well. I think its not big- but its not a full solution for the problem. That leaves Volume.
+
+  So lets go through the things I want for 0.2.0, or personal stable.
+
+  I want Volume so I can label and sort the remaining comics I have. 
+  I want QuickTag since I know Detail is unwieldy for read & write. I'm struggling to think of anything else right now.
+
+  ---
 
 # Goals
 
@@ -24,24 +47,7 @@ Disclaimer
 
   1.0.0 is something I'd release publicly and ask for money for with updated UI & GUI, fully tested program and all major features including Scripting & all other features.
 
-# Active thoughts
 
-  Ok both are fairly secure but there needs to be more complete testing. While fuzzymatch is too abstract to be tested properly; SearchExp is like 80% tested; but still not fully complete; along with brackets & NOT.
-  Going to elaborate in #Long_thoughts 
-
-  Also temporarily shelving Quick Tag as well. I think its not big- but its not a full solution for the problem. That leaves Volume.
-
-  So lets go through the things I want for 0.2.0, or personal stable.
-
-  I want Volume so I can label and sort the remaining comics I have. I want QuickTag since I know Detail is unwieldy for read & write. I'm struggling to think of anything else right now.
-
-  ---
-
-  Quick Tag sounds really good right now
-    auto focus
-    text + Enter = add tag
-    -text + Enter = remove tag
-    group tags by type based on user settings
 
 
 # BIG BAD BUG LIST
@@ -168,26 +174,6 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 # Long Thoughts
 --------------
 
-## Upgrading the SearchExp parser.
-So SearchChain is pretty successful, it's one of those situations where Linked-Lists actually are useful? Fun.
-
-Why am I not doing Partial if its so simple? So the thing is it would be better wrapped up with other improvements. What SearchExp requires 
-  1. NOT/Brackets/Quotes
-  2. User feedback based on the evaluation of the string
-  3. Type Hint improvements to SearchChain
-Both of those require the parser to be upgraded; first to evaluate all the new features but also because the best time to parse for errors. Another thing is that I want to wrap the typeHint into SearchChain (?) so its not an array output.
-For that same reason, evaluating partial should be written after the user feedback is performed since its where the First Possible Error is found. The valid parser will change when I add more operators so I'd be wasting time.
-Eval is 90% done & wayyy better, testing 70% done, it doesn't need work right now.
-
-- SearchChain should have a partial complete so user-input/shelf can use it independently.
-- Upgrade typeHint
-    Type:
-      Don't do value color until 2nd pass
-      Color . , [] () independently
-      Color errors in red
-      If an object is invalid, red error
-      If a searchExp or op is invalid, gray (ignored)
-
 ## General - Library Management Backlog for 1.0.0
   - Database control for volume is probably un-tested, I should go back to that.
   - Index Editor is sort-of hard-coded in, and it's really not as necessary as I thought. I like the [untagged] definition but it needs Scripting.
@@ -212,9 +198,16 @@ Eval is 90% done & wayyy better, testing 70% done, it doesn't need work right no
   So no plans on working on this right now
 
 
+## Recalculating ComicFiles
+
+TODO: Need to properly handle when comics are updated, or when Comics are switched to an updated/moved ComicFile
+Because there's no interface to change a ComicFile link from the DetailPane, this needs to be looked at
+
+
+
 ## Volume is (not) done*
 
-  Saying volume is nearly done doesn't really explain what is left. Yes, Volume technically works. But its like saying "Well, the tower is standing on its end and hasn't fallen yet!" The foundation isnt set and that's why this huge paragraph exists.
+  Saying volume is nearly done doesn't really explain what is left. Yes, Volume technically works. But its like saying "Well, the pencil is standing on its end and hasn't fallen yet!" The foundation isnt set and that's why this section exists.
 
   The good thing about my database is that not only can I manually edit it easily, the program will crash or ignore information on startup (I hope.) So I plan to test and battle-test Volume until I'm comfortable with it; the same way Delete was tested and still had bugs when I tried to use it in person.
 
@@ -228,7 +221,7 @@ Eval is 90% done & wayyy better, testing 70% done, it doesn't need work right no
   Going from File -> Comic is simple. Keep track of pages, build things around that. Volume should just be N+1, but it isnt cause Volume needs to inherit from Comic's attributes; but also be its own Readable. How does a Volume use a Comic when it's part of a file, and how does a Volume use a single file multiple times? More importantly, if I want a Comic to be part of a Volume but not BE a comic within the database; how do I do that?
 
 
-### Virtual Comics
+### Virtual Comics [and why its the only solution]
   This is where Virtual Comic comes in which is a simple idea but copy-your-homework fit. Instead of trying to build an object that abstracts a Comic or a ComicFile (and no you can't nest Volumes), just make ComicFiles into a Comic with a special flag removing them from the database. Then they retain the same properties without need of special treatment.
   That also solved the use-case of Comics which **needed** to be independent but also part of a Volume, and allow for quick swapping of each.
 
@@ -238,51 +231,67 @@ Eval is 90% done & wayyy better, testing 70% done, it doesn't need work right no
 ### Other Volumes Concern
   Ok so if Volume was just N+1, it would just be Comic. What other issues do I dislike about Volumes that I'm trying to solve?
   An issue with a certain site is that all tags, artists & details are mashed together making it irritating to read. With Virtual Comics, it quickly solves this problem by having everything hooked to "chapters" then builds the Volume around it. 
-  I thought that I would want to set "Volume global tags", but with the copy & paste tag function; I can simply ctrl+c+v quickly. 
-
-  Honestly I can't think of much more that's not handled by the flags of just knowing it's a volume. I might still want to add extra details but I can concern myself with that later.
+  
+  Volume having it's own unique or global tags seems redundant, but lets define the situations where this might make sense.
+    - Tags: There might be volume specific tags that should not be applied to a individual Chapter*; i.e Short-Story Collection, Best-Seller-Connection, etc. So Tags are recommended for Volumes
+    - Artists: Artists are defined in a readable, so they can be inherited from it's chapters. Unless we want to define some other definitions of author where are the author compiled or edited the Volume in a way; which doesn't have a current use-case.
+    Optional
+    - Groups: This is also a similar issue to Artists. Optional
+    - Title: Obviously it needs it's own title
+    - Most computed properties: These get calculated on the fly and the functions can be changed to fit Volume's requirements
+    - Page_mapping & Page retrieval: This is it's own subject in edge-cases
 
 ### What's needed for Volume?
   1. Page Editor : This needs to be useable for Comics & Volume. Page Editor is almost done for Comics and can be expanded. I just need to hook things together.
   2. Database source. I gotta make sure Volume actually works like it should, you'd be surprised the amount of database manipulation occurs whenever changes are made in the backend.
   3. All the edge ca-
 
-### All the edge cases
+### All the edge cases (differing Comics & Volumes)
 
-  Well, I was going to make a feature lisst but its better to just list the problem + solution.
+  Well, I was going to make a feature list but its better to just list the problem + solution.
 
 - How does page remapping work with Volume?
-    Volume inherits the pageMapping from each Comic (V or C) and can re-order the comics.
+    Volume inherits the pageMapping from each Comic (V or C) and can re-order the comics/chapters.
+    It can also hide or un-hide pages from Comic pageMappings.
+    It cannot modify/override a Comic's pageMapping order.
 
+    The reason Volume cannot the **order** of pageMapping's is that there's no reason to change a Comic's pages solely for a Volume.
+    Say there's a specific page that applies only to a Volume or vice versa, it makes sense to hide that page for the Volume/Comic.
+    But where is the use-case of an order of pages that applies only to a Volume/Comic?
+      1. There's the case where maybe a Comic has Volume specific pages that's not relevant spacially to the Comic (i.e funny pages that could be subject to the end in a compliation.) In this case, might make sense to separate the pageMapping without allowing for re-ordering.
+      2. Any case where a Comic has a specific page that might be ignored (say a Volume credits/index of contents page), this can either be handled with Comic hidden pages via pageMapping, or by Volume splitting these pages into Chapters so they can be 1. ignored by Comic pageMapping 2. Skipped via Chapter select.
+
+    ---
     In order to have Volume-wide pageMapping be useful, Volume needs to be able to unhide pages which requires an implementation of the HiddenPages variable to be reflected in Comic.
     While page labelling is helpful, pageMapping is more fundamental.
 
-    The only main reason for this is to have certain Volume-only pages enabled, which is a bit of overkill for that specific issue. I might leave implementation for later when I see the use-case.
+    This implementation is for later when I see the use-case.
 
       Comic pageMapping is just an array of ints [int]
         Hidden pages needs to be [(int, idx)]
         and then pageEditor is built from combining these two
-        build a function from Readable that combines both for PageEditor & breaks for writing
+        build a function from Readable that combines both for PageEditor & writes both when pageEditor is done
 
       Volume pageMapping inherits from Comic pageMapping including hidden.
         I will reference the comic with the pageMapping so Comics can be removed & switched.
-        Wait if Comics are interlaced + volume pageMapping; what does switching ComicList do? The interlace will have to transfer over right; which requires an remove+insert on the pageMapping... I feel like just remove the comic and insert like new instead.
+        Wait if Comics are interlaced + volume pageMapping; what does switching ChapterList do? The interlace will have to transfer over right; which requires an remove+insert on the pageMapping... I feel like just remove the comic and insert like new instead.
 
 - Deletion
     I already did some of this, but unlike Comics which have 1 link to ComicFile; Volume has several. Because Virtual Comics are contained in the Volume, they are deleted along the object. But for Comics, I need to do a back & forth to link the Comic **to** the Volume. Which is why VolumeLink exists, so I know what links to what. As long as that is airtight, Volume deletion is fine & Comics can handle the others.
     
     For Comic removal, that volumeLink is needed to remove the reference from the Volume. Unlike Comic which has 1 single reference and can simply be disabled without it's disk data; Volume would need it removed and need to resolve the pageMapping, count & access by itself.
+    I will need an option to have Volume insert a "missing Chapter" or erase the Chapter completely.
 
 
 ### Volume/Comic Creation
   Using a dropdown bypasses a lot of stuff boring stuff (yay). And I programmed DetailPane to handle the Create case so I can have a virtual Volume/Comic and do anything I'd like with it. *Chef's kiss*
   DetailPane needs proper resizing & layout support though.
   
-  In the Volume Detail option, you can already add Comics to the ComicList.
+  In the Volume Detail option, you can already add Comics to the ChapterList.
   However Im adding a [Add From ComicFile] button
     1. Select a ComicFile; Virtual Comic gets built in the background
     2. Display a Page Editor (Splitter) based that Virtual Comic for adding breakpoints, declaring chapters & page reorder.
-    3. Returns Virtual Comic(s) built from the Page Editor to be added to the ComicList.
+    3. Returns Virtual Comic(s) built from the Page Editor to be added to the ChapterList.
 
     This Splitter version needs to handle
       - Chapter declare
@@ -296,20 +305,28 @@ Eval is 90% done & wayyy better, testing 70% done, it doesn't need work right no
   2. If groups of pages > 5 have different prefixes,
     Prefix = virtual comic name
 
-  Should be a dialog box and I've already ingested Volumes as Comics so its very far down the list.
+  Should be a dialog box / checkbox and I've already ingested Volumes as Comics so its very far down the list.
   Also virtual comics need a virtual flag, although I'd have that flag in the Volume Details plane anyways.
   Also see nested folder notes
 
+
+
 ### Page Editor
   I've wrote some of this; QRubberband didnt work. (I think it's not the best solution since I can't click & drag cleanly)
-
   Drag & Drop works, reorder works, Im just tired to go back to it.
+  
+  I need to look at an example of what a video-editor does in terms of timeline stuff and work on that.
+  Zooming, select range (should display start+stop), being able to see insert point
+  All this requires an custom widget. I guess I have to do that; specially to handle all these custom actions & displays.
 
   Needed
   - Thumbnails image otherwise it's useless without exit enter
   - Right-click hides a page (removes it from pageMapping, but should keep its order)
   - Reset button
   - Star above cover page
+
+
+------
 
 ## QuickTag
 
@@ -327,6 +344,21 @@ Eval is 90% done & wayyy better, testing 70% done, it doesn't need work right no
 All of these address point 1, but only kind of. The friction of some extra mouse/key input to get to tags doesn't come up that often; and for new comics I need to update the name as well like 20% of the time.
 
 The issue is point 2 is not reallly addressed by QuickTag. The grouping might remind me to not forget about things like artstyle- but specifics are not helped by this issue. So until I can solve that problem, QuickTag is shelved.
+
+### Alternate easier solution - Mini-QuickTag
+  So the solution for quick tag was theorized via solving 2 issues-
+  1. Tagging sucks and removing tags sucks. 
+    The current solution of auto-focus, +tag/-tag with an modified dropdown solves this issue perfectly; I'm not going to modify that solution.
+
+  2. Remembering what needs to be tagged and verifying tags exist is difficult.
+    This is not entirely solved by QuickTag & catergories. 
+    
+      Category: 
+    In my experience, a lot of the issue with tagging is that I cannot remember certain necessary factors based on current actions in the comic. Like I can read a comic that has X artstyle or Y character and forget to add the tag in the first place. This can't be solved with a category flag saying "Add this character" without some AI knowing what to add in the first place. Having a category named "Character" might remind me to add the character, but it's only a suggestion. It's also much harder to add certain vague tags based on less important actions within a story without having the action name right in front of you.
+    I.E `Fight-scene` is a typical big action point that can be easily remembered once you see it. But something like `villian introduction` could be glossed over. `Love interest` could be a tag, it could not be a tag, it might be tagged under `Relationship` or it could not count for the specific rule. There isn't a way to best prompt the right tag without having knowledge of action -> tag; instead of tag -> action.
+      (This gives a good reasoning for Index Editor, but category can provide a better lookup but doesn't fix the knowledge issue)
+
+    Therefore it makes sense to separate the QuickTag from the Category view implementation, and this way I can have that advantage away from category implementation. QuickTag will add some lookup ability when checking already added tags, but category requires something else.
 
 
 ## UI Improvements
@@ -355,7 +387,7 @@ The issue is point 2 is not reallly addressed by QuickTag. The grouping might re
   TabPanel for tab options
   - Library
     - Sort Options (toggle) (random button can be here) artist/
-    - Open random
+    - Open random 
     - Change View
 
 
@@ -371,7 +403,7 @@ Current impl
 - Delete Comic
     Delete Comic from DB, and remove their indexes from the DB. 
     Haven't done the Volume resolution yet, damnit
-      Should delete the volumeLink and remove it from the comicList
+      Should delete the volumeLink and remove it from the ChapterList
       Then prob make a pageMappingSgl and send that out so ComicReader can get it
 - Delete Volume
     Delete Volume from DB and remove indexes
@@ -442,7 +474,7 @@ Then it combines the possible word matches and picks the highest score that has 
 Currently on my machine it takes around 0.030s for ~20 titles with 4 queries. Dunno if its better than the recursive JS one but its great so far.
 
 
-Optimizations thoughts
+### Optimizations thoughts
 ---- 
 - Binary representation: Treating the matchStrs as binary should speed up a lot. Recursive updates become int-copy+addition instead of list duplication, overlap becomes a single bitwise-and, I expect maybe 30-40% increase. But need to write a class to handle all that.
 
@@ -457,7 +489,7 @@ Optimizations thoughts
 
 - Might change the limit ranges to not include center
 
-Optimization Notes
+### Optimization Notes
 ----
 
 #### 02/10/22
@@ -537,6 +569,96 @@ I've added a class called Overlap that abstracts the letter matching completely,
 
 The sorting code is fairly simple and has no cost to the time complexity. It simply penalizes the score if the previous matched letter isn't adjacent to the current one. This fixes my issue with mispellings ranking higher than proper spelling.
 Also added percent score officially, so word length can be ignored.
+
+
+## SearchExp
+
+So SearchExp is mostly done; I don't think it will be much faster nor does it need to be much faster.
+
+A big improvement will be searching via DB_Database indexes & titles instead of doing that from the Shelf list. But it's not necessary at the speed that search currently runs.
+
+SearchExp however needs syntax improvements and parsing improvements so a rewrite of the Parser (and UserValue Parser) will happen.
+I was writing user value parser (cause I was dumb and thought I could add date parsing in a day or two) but that's not going to happen; so shelved
+
+### Parser
+I rewrote the parser to use the superior data-type of linked list which was good, but I haven't added the improvements of quotes, brackets and NOT.
+
+The parser also has some oversights based on the intpretation of property/object locations, comparison/logical length and etc. It's fine 90% of time but it will make mistakes in the future. The logic of the parser also has issues where it's somewhat hard to understand/modify the flow of the state machine and fall-backs/assumptions are not indicated well OR not explained at all.
+This might not need a major rewrite until NOT/Brackets are looked at; but the rewrite is needed eventually.
+
+#### FEEDBACK / Error Handling
+I want to upgrade the capabilities of the parser for syntax highlighting and to show errors in the type-hinting.
+Again this requires a parser rewrite but I think the data-structure for that will be similar to SearchChain which means I gotta rewrite that function to use that data structure instead. 
+So Parse needs to return SearchChain, TypeHint & Error Message. 
+Upgraded TypeHint needs to change colour based on input and index, so it can no longer be linked to the SearchChain directly. (Also I want to cache it but since the whole thing has to be reparsed, doesn't matter)
+Error Message needs a user-friendly msg on where the error is, and how to fix it. Never done that before.
+
+#### NOT
+  I said NOT isn't necessary but I thought of a use-case
+  Say I say
+    "Give me all comics that are greater than <NUM> pages AND from artist <NAME>." That query looks like pageCount > <NUM> & artist # <NAME> .
+  But if I do the opposite
+    "Give me everything but <same thing as above>", the query is !(pageCount > <NUM> & artist # <NAME>) 
+    which actually is (pageCount <= <NUM> | artist !# <NAME>). No typical user will remember that. 
+  I might implement a special case of !() just for compound states and that can work with the bracket system to simply negate the answer to the query.
+
+#### BRACKET
+  This is pretty simple- the SearchChain has a flag noting open/close bracket.
+  During the evaluation stage of SearchExp, it nests the answer and returns the final boolean there.
+  I wanted to implement it during the Chain rewrite but I think the complete state-machine update should be done at once; I don't like that code.
+
+#### Partial
+  I'm not quite sure if partial should be based on a 
+  1. well intentioned Eval of a SearchExp; or 
+  2. I should return evaluate as much as I can until it breaks. 
+  Problem 2. only works without brackets & NOT when I have only 2 piece operators, so it's a bad option.
+  I haven't even gone through all the options of malformed text so maybe shelve that
+
+  Previous note: For that same reason, evaluating partial should be written after the user feedback is performed since its where the First Possible Error is found. The valid parser will change when I add more operators so I'd be wasting time.
+
+### Type Hint
+  This needs partial to be defined for all the edge-cases now
+    Can't do type hint until second pass- there's some logic requiring lookback/partial
+    Color . , with a soften colour
+    Color [] () independently 
+    Color errors in red
+    If an object/prop is invalid, red error
+    If a searchExp or op is ignored, gray (ignored)
+
+### User-Input Parser
+
+I shelved this cause the performance is unimportant when I cache the YAML parser.
+Also there's huge issues with parsing array's and numbers (doesn't ignore whitespace) at the moment.
+However I need it for date/time comparisons, so it will happen.
+
+#### Actual implementation notes for future self
+No, don't try and mash the date / number parsers together.
+It's difficult and it makes hard to work to cover any edge-case in parsing (like the day/month issue) and like the regular parser, would be a pain to extend.
+The plan should be
+  1. NUMBER - Evaluate as number as long as possible
+    2. DATE If hit date char (/ or :), pop off the number and eval (also I'm allowing . & - for fractional+negative values)
+    3. Otherwise consider a number at a char terminating string
+      4. But if there's a NON-WHITESPACE char before the end of value, its a STRING
+  5. Any disqualification (Number contains multiple periods, date is not valid) becomes a STRING
+  
+Put these in separate functions; basically let the number parser run; the date (with bool return); then r_date (with bool return), etc.
+
+#### Type-Inference
+There's really only 2 states now that a_date & r_date have been defined properly.
+It's either the top level value; or its a STRING. So I do the best eval:
+NUM
+A_DATE/R_DATE
+STRING
+
+Maybe I should add a format for INDEX? The comparing property will never not be index though- see below
+
+#### Index Types
+I overhauled the type system when it comes to SearchExp comparisons but it should be able to convert index types from the IndexValidator and compare those quicker. That might have to be within the update for Shelf comparisons rather than within this system since user-input might not always match.
+
+Basically if the property is an INDEX, try and search within the Database or do a Validation test (method that checks if it's in the Index already?)
+
+#### Abstract Date
+This of course hasn't been done yet- no dates have been exposed. It also requires a big update to the ParseUserValue which is why it's been left out.
 
 
 # The Big List
@@ -696,8 +818,8 @@ This is where all the features go to. None get removed so I can see progress
 - [ ] Add page editor/viewer
   - [ ] Drag and drop for page title
 - [ ] Add volume links
-- [x] Volume comicList Editor
-  - [ ] Extra panels for comicList
+- [x] Volume ChapterList Editor
+  - [ ] Extra panels for ChapterList
 - [x] Swap between textfields with shortcut (PgUp/PgDown)
 
 ### DatabaseView
@@ -783,7 +905,7 @@ This is where all the features go to. None get removed so I can see progress
   - [x] generate/save cover thumbnail
   - [x] JSON serialization
 - [x] Volume
-  - [x] comicList set/get
+  - [x] ChapterList set/get
   - [x] comicReader helper funcs
   - [x] JSON serialization
 

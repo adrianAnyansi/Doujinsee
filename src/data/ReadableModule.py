@@ -19,15 +19,15 @@ from threading import Lock
 class Readable(object):
     "Superclass for Comic / Volume"
 
-    class PageRange(object):
-        "Small class to represent page ranges for Comics"
+    # class PageRange(object):
+    #     "Small class to represent page ranges for Comics"
 
-        def __init__(self, range, start_idx=0):
-            self.startIdx = start_idx
-            self.range = range
+    #     def __init__(self, range, start_idx=0):
+    #         self.startIdx = start_idx
+    #         self.range = range
 
-        def toJSON(self):
-            return [self.range, self.startIdx]
+    #     def toJSON(self):
+    #         return [self.range, self.startIdx]
 
     class Details(object):
         """
@@ -109,7 +109,7 @@ class Readable(object):
             
             return comicDetails
 
-    class ID_Type(object):
+    class ID_Type(object):  # TODO: Using a string is not too efficient; I could concat a 64-bit int with the last digit representing the type
         VOLUME = 'v_'
         COMIC = 'c_'
         VIRTUAL_COMIC = 'x_'
@@ -175,6 +175,7 @@ class Readable(object):
     @property
     def isNotInDB(self):
         "Not in DB therefore has a no number"
+        # IMPORTANT: This does not check the DB and should be clarified
         return self.id.endswith("_")
 
     def getIdNum(self) -> int:
@@ -289,8 +290,11 @@ class Readable(object):
     def getPropValue(self, attrName:str) -> Any:
         """
         Return propValue from this readable if attribute exists
+        This is primarily used by Search to transform user-strings into values from the Readable object
         NOTE: Case-insensitive
         """
+
+        # TODO: Change this into an object that contains the type within the value
 
         # Translate shortcut names to attributes
         if attrName in Readable.SHORTHAND_PROPS:
@@ -324,7 +328,7 @@ class Readable(object):
         return None
 
     def matchSearchChain(self, searchChain:SearchExp.Chain) -> bool:
-        "Compare a detail/property of a Readable to a SearchExp"
+        "Helper: Compare a detail/property of a Readable to a SearchExp"
 
         propValues:List[Any] = []
         oneNonNone:bool = False
@@ -668,7 +672,7 @@ class Volume(Comic):
         self.volume_id:str = volume_id # unique volume id
 
         # Ordered list of comics
-        self.comicList:List[Comic] = comicList
+        self.chapterList:List[Comic] = comicList
         # self.genPageVariables(genPageVars=genPageVars)
 
         self.createDate = datetime.now() # Creation of Volume
@@ -688,15 +692,15 @@ class Volume(Comic):
     @property
     def pageCount(self) -> int:
         "Calculate automatically from the Comics (not ComicFiles)"
-        return sum([comic.pageCount for comic in self.comicList])
+        return sum([comic.pageCount for comic in self.chapterList])
 
     def __repr__(self) -> str:
         "Not intended to recreate the Volume object, only print for debug"
-        return f"Volume({self.volume_id}:{self.details.title};{len(self.comicList)})"
+        return f"Volume({self.volume_id}:{self.details.title};{len(self.chapterList)})"
 
     def getAllComicFiles(self) -> Tuple[ComicFile]:
         "Return the list of Comics for this Volume"
-        return tuple([comic.comicFile for comic in self.comicList])
+        return tuple([comic.comicFile for comic in self.chapterList])
 
     # def mapToPageComicFileIdx(self, page_idx: int) -> int:
     #     "Map page_idx of overall Volume to internal Comic"
@@ -708,7 +712,7 @@ class Volume(Comic):
         "Get Comic based on page_idx & comicList"
         if page_idx >= self.pageCount: raise IndexError("Page out of bounds.")
         page_st:int = 0
-        for comic in self.comicList:
+        for comic in self.chapterList:
             if page_idx < comic.pageCount+page_st:
                 return (comic, page_idx-page_st)
             page_st += comic.pageCount
@@ -733,8 +737,8 @@ class Volume(Comic):
     @property
     def orphaned(self):
         "Helper func to know if all page data* exists"
-        if self.comicList:
-            for comic in self.comicList: # TODO: use firstTrue
+        if self.chapterList:
+            for comic in self.chapterList: # TODO: use firstTrue
                 if comic.orphaned:
                     return True
             return False
@@ -782,7 +786,7 @@ class Volume(Comic):
         del superJson[Comic.JSONName.COMIC_FILE]
 
         json_obj = {
-            Volume.JSONName.COMIC_LIST: [comic.toVolumeJSON() for comic in self.comicList],
+            Volume.JSONName.COMIC_LIST: [comic.toVolumeJSON() for comic in self.chapterList],
             Volume.JSONName.CREATE_DATE: self.createDate,
         }
 
@@ -793,14 +797,14 @@ class Volume(Comic):
     def setComicList(self, comicList:List[Comic]):
         "Set the internal comicList, and update their links"
 
-        if self.comicList:
-            for comic in self.comicList:
+        if self.chapterList:
+            for comic in self.chapterList:
                 try:
                     comic.volumeLink.remove(self)
                 except KeyError as e:
                     self.logger.warning(f'Attempted to remove a VolumeLink from non-linked Comic {comic}')
         
-        self.comicList = comicList
+        self.chapterList = comicList
         
         for comic in comicList:
             comic.volumeLink.add(self)
@@ -812,20 +816,20 @@ class Volume(Comic):
     def enteredNewChapter(self, pageIdx:int, prevPageIdx:int) -> Tuple[bool, Comic]:
         "Helper function to check if a chapter boundary was crossed"
 
-        if len(self.comicList) <= 1:
-            return (False, self.comicList[0])
+        if len(self.chapterList) <= 1:
+            return (False, self.chapterList[0])
         else:
             comic1:Comic = self.mapToChapter(prevPageIdx)
             comic2:Comic = self.mapToChapter(pageIdx)
 
             return (comic1 != comic2, comic2)
 
-    def chapterList(self) -> List[Tuple[Comic, int]]:
+    def getChapterList(self) -> List[Tuple[Comic, int]]:
         "Loop through Comics and get Chapter Comic + start position"
 
         retVal:List[Tuple[Comic, int]] = []
         pg_st:int = 0
-        for comic in self.comicList:
+        for comic in self.chapterList:
             retVal.append(tuple(comic, pg_st))
             pg_st += comic.pageCount
         
@@ -834,7 +838,7 @@ class Volume(Comic):
     def getCurrentChapter(self, page_idx:int) -> Tuple[Comic, int]:
         "Get the current Chapter and what index"
         pg_st:int = 0
-        for c_idx, comic in enumerate(self.comicList):
+        for c_idx, comic in enumerate(self.chapterList):
             if page_idx < comic.pageCount+pg_st:
                 return (comic, c_idx)
             pg_st += comic.pageCount
