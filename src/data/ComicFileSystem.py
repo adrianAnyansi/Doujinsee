@@ -3,6 +3,7 @@ import logging
 # from os.path import join as path_join
 # from os import stat as os_stat
 # from os import rmdir, chmod
+from enum import Enum
 import stat
 from typing import Tuple, List, Dict, Any
 from pathlib import Path
@@ -381,6 +382,9 @@ class ComicFile(object):
     
     @staticmethod
     def getQImg(qImgLike, useFrameNum:int=0) -> QImage:
+        if isinstance(qImgLike, QImgLike):
+            qImgLike = qImgLike.imgLike
+        
         if isinstance(qImgLike, QImage):
             return qImgLike
         elif isinstance(qImgLike, GIF_Reference):
@@ -395,9 +399,11 @@ class ComicFile(object):
             qimg:QImage = qImgLike.currentImage()
             return qimg
 
-
 class GIF_Reference(object):
-    "Class containing GIF ref/data so to load a QMovie in MainThread"
+    """
+    Class containing GIF ref/data so to load a QMovie in MainThread
+    QMovie's essentially exist as raw_data until the main thread needs it
+    """
 
     def __init__(self, trueFilename:str, absfilename:str=None, file_bytes:bytes=None) -> None:
         
@@ -428,7 +434,29 @@ class GIF_Reference(object):
         if self.gif_data:
             del self.gif_data
         
-    
+class QImgLike(object):
+    "An interface that represents a image; static, GIF or movie"
+
+    class Type(Enum):
+        QIMAGE = QImage
+        GIF_REF = GIF_Reference
+
+    def __init__(self, qImgLike:object, type:Type) -> None:
+        self.type:QImgLike.Type = type
+        self.imgLike:object = qImgLike
+
+    def getQImg(self) -> QImage:
+        "Return QImg from this object"
+        return ComicFile.getQImg(self.imgLike)
+
+class QImageNotFoundError(Exception):
+    """
+    Attempted to retrieve a QImage but QImage does not exist or was unable to be created.
+    This will only be returned when function CAN handle not recieving a valid QImage.
+    NOTE: an invalid QImage is a 1x1 black pixel which is not good for my use-case
+    """
+    def __init__(self, *args: object) -> None:
+        super().__init__(*args)
 
 class ComicZipFile(ComicFile):
     """
@@ -548,7 +576,6 @@ class ComicZipFile(ComicFile):
         self.filepath.chmod(stat.S_IWRITE) # On Windows, remove read-only flag
         send2trash(self.filepath)
         # self.filepath.unlink()
-
 
 class ComicFolderFile(ComicFile):
     """

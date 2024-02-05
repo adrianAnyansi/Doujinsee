@@ -70,6 +70,7 @@ class SearchExp(object):
             # NOTE: Not implemented until Parser rewrite
             NotBracket = '!('
             
+            
             # All comparisons
             LOGICAL = set([And, Or])
             
@@ -96,7 +97,7 @@ class SearchExp(object):
         COMMA = ','
         OPEN_SQ_BRACKET = '['
         CLOSE_SQ_BRACKET = ']'
-    
+        BACK_SLASH = '/'
 
     def __init__(self, search_str:str=None) -> None:
         """
@@ -405,16 +406,16 @@ class SearchExp(object):
                                          month=date_list[3],
                                          year=date_list[4])
             
-            elif abstract_val: 
-                match abstract_unit:
-                    case SearchExp.CmpDate.DateUnit.HOURS:
-                        self.relative_td = timedelta(hours=abstract_val)
-                    case SearchExp.CmpDate.DateUnit.DAYS:
-                        self.relative_td = timedelta(days=abstract_val)
-                    case SearchExp.CmpDate.DateUnit.MONTHS:
-                        self.relative_td = timedelta(monthd=abstract_val)
-                    case SearchExp.CmpDate.DateUnit.YEARS:
-                        self.relative_td = timedelta(years=abstract_val)
+            # elif abstract_val: 
+            #     match abstract_unit:
+            #         case SearchExp.CmpDate.DateUnit.HOURS:
+            #             self.relative_td = timedelta(hours=abstract_val)
+            #         case SearchExp.CmpDate.DateUnit.DAYS:
+            #             self.relative_td = timedelta(days=abstract_val)
+            #         case SearchExp.CmpDate.DateUnit.MONTHS:
+            #             self.relative_td = timedelta(monthd=abstract_val)
+            #         case SearchExp.CmpDate.DateUnit.YEARS:
+            #             self.relative_td = timedelta(years=abstract_val)
 
         @staticmethod
         def BuildAbs(minute=None, hour=None, day=None, month=None, year=None):
@@ -712,7 +713,7 @@ class SearchExp(object):
                 # Date Evaluation
                 # NOTE: 
                 isDateStr &= noBetweenSpace and curr_lt in SearchExp.DATESTR_CONTROL
-                if (curr_lt == SearchExp.Term.SLASH):
+                if (curr_lt == SearchExp.Term.BACK_SLASH):
                     # TODO: consume number, check for validality
                     pass
 

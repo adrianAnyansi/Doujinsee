@@ -4,12 +4,24 @@ Disclaimer
 
 # Work for today-ish
 
+Some ComicFile cleanup
+  - Transition all ComicFiles to return QImgLike for proper cleanup
+
+Readable
+- Fix all Volume/Comic inheritance/functions
+- Read & Understand thumbnail funcs
+
+- Ensure tags cannot be edited via DetailPane and/or destroyed at ALL
+
+
 Volume
  Review the Volume design and validate
   - Virtual comic storage
   - tag reference to internal comics
   - page references & mapping
   - chapters and etc
+  - Fix BUILD ingest & write ingest
+  - ON Deletion of Comic, need to change to Virtual if in a Volume
 
  Implementation
   - build separate thumbnail generation
@@ -20,18 +32,36 @@ Volume
 
 # Active thoughts
 
-  Fuzzy & SearchExp are in decent spots that might need polish later.
-  I'm leaving the userValueParser (date) and the error handling for the full refactor another time.
-  There also needs to be better testing for this stuff. While fuzzymatch is too abstract to be tested properly; SearchExp is like 80% tested; but still not fully complete; along with brackets & NOT.
-  
-  Going to elaborate in #Long_thoughts
+  0.2.0 or personal stable wants
+    - Volume
+    - QuickTag
 
-  Also temporarily shelving Quick Tag as well. I think its not big- but its not a full solution for the problem. That leaves Volume.
+  Volume is priority- working on pre-reqs
 
-  So lets go through the things I want for 0.2.0, or personal stable.
+  ## Thumbnail thoughts
+    So there's 1 use-case for thumbnails- DetailPane.
+    I want the thumbnail to be created async on creation- this means
+      1. Thumbnail will always eventually* be ready once asked for
+      2. Thumbnail will always exist
+      3. Database ingest is not clogged by thumbnail creation.
+    This requires genThumbnail which returns the coverImg after creation.
 
-  I want Volume so I can label and sort the remaining comics I have. 
-  I want QuickTag since I know Detail is unwieldy for read & write. I'm struggling to think of anything else right now.
+    However creation of the thumbnail (defaults to first page) can be Readable specific so choosing the 
+    default thumbnail/image shouldn't be impl by Readable.
+
+    There are some requirements for creation as well:
+      1. Any page_file_idx (file_idx) so that any page (hidden or not) can be used from PageEditor
+      2. An img_filename (so the user can define their own image)
+      3. QImage (incase user can edit images and set them as static)
+      4. Default page_mapping (not user defined?)
+    All these are covered by current code
+
+    STORAGE
+    The filename acts as the actual storage. This is the location of the file in and out of DB. 
+    The coverImg is not saved in the Readable; this is because the QImage is only used by the DetailPane and not reused. I also don't see why the coverImage can't be reloaded due to the async nature.
+
+    If the image exists on file- we STILL need the page_file_idx so pageEditor can keep track of the used idx.
+    Thats it.
 
   ---
 
@@ -233,13 +263,14 @@ Because there's no interface to change a ComicFile link from the DetailPane, thi
   An issue with a certain site is that all tags, artists & details are mashed together making it irritating to read. With Virtual Comics, it quickly solves this problem by having everything hooked to "chapters" then builds the Volume around it. 
   
   Volume having it's own unique or global tags seems redundant, but lets define the situations where this might make sense.
+    [Required]
     - Tags: There might be volume specific tags that should not be applied to a individual Chapter*; i.e Short-Story Collection, Best-Seller-Connection, etc. So Tags are recommended for Volumes
-    - Artists: Artists are defined in a readable, so they can be inherited from it's chapters. Unless we want to define some other definitions of author where are the author compiled or edited the Volume in a way; which doesn't have a current use-case.
-    Optional
-    - Groups: This is also a similar issue to Artists. Optional
     - Title: Obviously it needs it's own title
     - Most computed properties: These get calculated on the fly and the functions can be changed to fit Volume's requirements
     - Page_mapping & Page retrieval: This is it's own subject in edge-cases
+    [Optional]
+    - Artists: Artists are defined in a readable, so they can be inherited from it's chapters. Unless we want to define some other definitions of author where are the author compiled or edited the Volume in a way; which doesn't have a current use-case.
+    - Groups: This is also a similar issue to Artists. Optional
 
 ### What's needed for Volume?
   1. Page Editor : This needs to be useable for Comics & Volume. Page Editor is almost done for Comics and can be expanded. I just need to hook things together.
@@ -255,9 +286,9 @@ Because there's no interface to change a ComicFile link from the DetailPane, thi
     It can also hide or un-hide pages from Comic pageMappings.
     It cannot modify/override a Comic's pageMapping order.
 
-    The reason Volume cannot the **order** of pageMapping's is that there's no reason to change a Comic's pages solely for a Volume.
+    The reason Volume cannot change the **order** of pageMapping's is that there's no use-case to change a Comic's pages solely for a Volume.
     Say there's a specific page that applies only to a Volume or vice versa, it makes sense to hide that page for the Volume/Comic.
-    But where is the use-case of an order of pages that applies only to a Volume/Comic?
+    So what's a use-case of an order of pages that applies only to a Volume/Comic?
       1. There's the case where maybe a Comic has Volume specific pages that's not relevant spacially to the Comic (i.e funny pages that could be subject to the end in a compliation.) In this case, might make sense to separate the pageMapping without allowing for re-ordering.
       2. Any case where a Comic has a specific page that might be ignored (say a Volume credits/index of contents page), this can either be handled with Comic hidden pages via pageMapping, or by Volume splitting these pages into Chapters so they can be 1. ignored by Comic pageMapping 2. Skipped via Chapter select.
 
@@ -281,6 +312,16 @@ Because there's no interface to change a ComicFile link from the DetailPane, thi
     
     For Comic removal, that volumeLink is needed to remove the reference from the Volume. Unlike Comic which has 1 single reference and can simply be disabled without it's disk data; Volume would need it removed and need to resolve the pageMapping, count & access by itself.
     I will need an option to have Volume insert a "missing Chapter" or erase the Chapter completely.
+
+### Nice to Haves
+  I talked a lot about the bad, but should talk about the good.
+  Chapter select is something that goes natively into ComicReader; 0 already takes you to the beginning and there should be shortcuts for moving between chapters. The code already allows for arbitary page movement.
+
+  Flag of Volume is already nice to differ Readables, and Virtual comics will always be available for use.
+    I'm thinking of putting v_comics in their own DB; this is cause when moving data, it's harder to matchup virtual comics shared between Volumes (also you can't share them period).
+    Sharing v_comics isn't a use-case though- and if that doesn't happen, then v_comics are always valid.
+
+  Gotta fix the page number as well; that requires a bit of math I think.
 
 
 ### Volume/Comic Creation

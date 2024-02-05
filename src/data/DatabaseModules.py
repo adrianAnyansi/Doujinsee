@@ -35,8 +35,8 @@ class ComicJSONEncoder(json.JSONEncoder):
             return obj.true_str
         elif isinstance(obj, set):
             return list(obj)
-        elif isinstance(obj, Readable.PageRange):
-            return [obj.startIdx, obj.range]
+        # elif isinstance(obj, Readable.PageRange):
+        #     return [obj.startIdx, obj.range]
         elif isinstance(obj, Path):
             return str(obj)
         elif isinstance(obj, QImage):
@@ -315,6 +315,7 @@ class DB_Manager(object):
         DB_Manager.removeComicFromIndexes(comic)
         # No need to delete volume links
         # NOTE: If anything other than volumeLink is calc'ed from comicList, use a helper function
+        # TODO: Use Volume link instead
         for volume in volumeList:
             if comic in volume.chapterList:
                 volume.chapterList.remove(comic)
@@ -340,6 +341,7 @@ class DB_Manager(object):
             else: # Error, make into virtual comic
                 DB_Manager.cls_logger.warning("Failed to retrieving Comic from DB, creating virtual comic.")
                 # TODO: If a volume has a comic but comic isnt in DB, should I put comic in DB?
+                # FIXME: Virtual comics are not built here...
         
         return DB_Manager.createComicWithDB(comic_json)
                 
@@ -393,7 +395,7 @@ class DB_Manager(object):
         if not volume:
             return
         DB_Manager.volumeObjList.append(volume) # Add to total library
-        DB_Manager.addReadableIndexes(volume)
+        DB_Manager.addReadableIndexes(volume) # TODO: Review
         DB_Manager.DB_ANTENNA.volumeAddedSgl.emit(volume)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Volume")
 
@@ -422,7 +424,7 @@ class DB_Manager(object):
 
     def createVolumeWithDB(v_json) -> Volume:
         "Build Volume using Comics or VirtualComics in current DB"
-        comicList:List[Comic] = [DB_Manager.retrieveComic(comic_json) for comic_json in v_json[Volume.JSONName.COMIC_LIST]]
+        comicList:List[Comic] = [DB_Manager.retrieveComic(comic_json) for comic_json in v_json[Volume.JSONName.CHAPTER_LIST]]
         return Volume.Build(v_json[Readable.JSONName.ID], comicList, v_json)
 
     def addNewReadableToDB(readable:Readable):
@@ -489,8 +491,9 @@ class DB_Manager(object):
             DB_Manager.updateReadableGenericDetail(readable, propName, add_prop)
         elif propName in DB_Manager.PropEdit.L_INDEXES:
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
-        elif propName == Volume.JSONName.COMIC_LIST:
-            readable.setComicList(add_prop) # NOTE: Because order is important, diff is ignored
+        elif propName == Volume.JSONName.CHAPTER_LIST:
+            readable:Volume = readable
+            readable.setChapterList(add_prop) # NOTE: Because order is important, diff is ignored
         
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Readable Prop Changed")
         
@@ -629,7 +632,7 @@ class DB_Manager(object):
                     except Exception as e:
                         logger.warning(f"Failed to load Comic {c_json} exception: {str(e)}")
                     
-                logger.info(f"Built {len(DB_Manager.comicObjList)} readables from Root DB")
+                logger.info(f"Built {len(DB_Manager.comicObjList)} comics from Root DB")
 
                 # ---------- Volume readin
                 for v_json in json_obj[AppSettings.VOLUME_INT_DB]:
@@ -646,11 +649,13 @@ class DB_Manager(object):
                     except Exception as e:
                         logger.warning(f"Failed to load Volume {v_json} exception: {str(e)}")
 
-                logger.info(f"Built {len(DB_Manager.volumeObjList)} readables from Root DB")
+                logger.info(f"Built {len(DB_Manager.volumeObjList)} volumes from Root DB")
 
                 # Clean-up DB stuff
                 loadedDB['load'] = True
+                AppSettings.QUICK_LOAD = False  # Set quick load to false after
                 DB_Manager.comic_seed = highestComicId+1
+                DB_Manager.volume_seed = highestVolumeId+1
 
         except FileNotFoundError as fne:
             logger.warning(f"Root database. File not found {fne}")
@@ -709,7 +714,6 @@ class DB_Manager(object):
 
         logger.debug(f"Finished the root db to {db_save_filename}")
         return True
-        
 
     # ==========================================================================================
     # Auto Save code

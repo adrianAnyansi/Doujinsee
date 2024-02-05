@@ -827,7 +827,7 @@ class VolumeComicListEditor(CollapsableWidget):
         else:
             genInt:int = randint(1, 9999)
             comic_title:str = self.comicSearchText.toPlainText()
-            n_comic:Comic = Comic(f'{Volume.ID_Type.VIRTUAL_COMIC}{genInt}', None, None, 
+            n_comic:Comic = Comic(f'{Volume.ID_Type.VIRTUAL_COMIC}{genInt}', None,
                 {'title':comic_title}) # TODO: Dunno if this id should be unique
             
             self.addComicToListWidget(n_comic)

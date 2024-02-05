@@ -185,19 +185,24 @@ class IndexSet(object):
         if indexList and strList:
             raise ValueError("Both indexList and strList cannot be declared")
         
-        self.indexFlag = indexFlag
-        self.strList = strList
-        
-        self.int_indexSet = None # NOTE: If unvalidated, iter/add/remove will throw an error
-        if indexList:
+        self.indexFlag:IndexTerm.Flag = indexFlag
+        self.int_indexSet:Set[IndexTerm] = None # NOTE: If unvalidated, iter/add/remove will throw an error
+        self.strList:List[str] = None
+        if strList != None:
+            self.strList:List[str] = strList
+            self.validateIndexes()
+        elif indexList != None:
             self.int_indexSet = set(indexList)
+            self.updateStrList()
+        else:
+            raise Exception(f'Cannot create an IndexSet without defining either indexList {indexList} OR strList {strList}')
 
     def validateIndexes(self, force=False):
         "In-place validate the indexes of the IndexSet"
         if force or self.int_indexSet:
             return
         else:
-            indexList = IndexValidator.retrieveIndexes(self.strList, self.indexFlag)
+            indexList:List[IndexTerm] = IndexValidator.retrieveIndexes(self.strList, self.indexFlag)
             self.int_indexSet = set(indexList)
 
     def __str__(self):
@@ -210,24 +215,38 @@ class IndexSet(object):
     def __len__(self):
         return len(self.int_indexSet)
 
-    def remove(self, indexTerm):
+    def remove(self, indexTerm:IndexTerm):
         "Remove index from set & strList"
         self.int_indexSet.remove(indexTerm)
         self.updateStrList()
 
-    def add(self, indexTerm):
+    def add(self, indexTerm:IndexTerm):
         "Add (validated) index to set "
         self.int_indexSet.add(indexTerm)
         self.updateStrList()
 
     def updateStrList(self):
-        "Update str list"
+        "Update str list after edits to indexSet"
+        # TODO: Update in-place
         self.strList = [it.true_str for it in self.int_indexSet]
 
     def toJSON(self):
         return self.int_indexSet
 
+    @staticmethod
+    def concat(indexSets:List["IndexSet"], 
+            flag:IndexTerm.Flag=IndexTerm.Flag.GENERIC) -> "IndexSet":
+        "Combine multiple IndexSets into 1 indexSet"
+        if len(indexSets) == 0:
+            return IndexSet(flag, [])
 
+        comb_IndexSet = IndexSet(flag, [])
+        for indexList in indexSets:
+            for indexT in indexList:
+                comb_IndexSet.int_indexSet.add(indexT)
+        
+        comb_IndexSet.validateIndexes()
+        return comb_IndexSet
 
 class IndexValidator(object):
     """

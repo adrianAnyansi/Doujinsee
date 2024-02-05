@@ -168,7 +168,7 @@ When parsing the SearchExp, recurse whenever an () is hit.
 When comparing the searchExp value (str) to a Readable python data type, here's how that works.
 There are 5 base types:
 **int/float => num** - i.e 12 or 12.34, negative nums ignored
-**a_date** - i.e 12-03-23
+**a_date** - i.e 12/03/23
   NOTE: I'm permitting a reverse ISO date like: 12:15 12/03/23. There doesn't appear to be a standard for this...
   Users will prefer to write 04/2023 or 4/23 or 5/13 (may 13th)
   The time use-case will be < 12:00 (show all comics added today)
@@ -177,15 +177,17 @@ There are 5 base types:
   mm/yy or m/yy -> if yy is greater than 20yy, it becomes 19yy
   dd/mm and etc -> applies to current year
   dd/mm/yy and etc -> just date
-  hh OR mm:hh   -> this applies to the current day. No use-case for mm
-  hh dd         -> applies to current month or previous month if possible
+  hhT OR mm:hh  -> this applies to the current day. No use-case for mm
+  hhTdd         -> applies to current month or previous month if possible
 
-  NOTE: I'm trying to figure out how best to cast these dates.
-  if I type 18:00 but its 12:00, depending on how I'm searching changes how it works.
-  read_history only contains past dates- actually I don't know which properties will be future dates-
-  read_history > 12:00 & read_history < 23:00, dates both refer to today but read_history > 23:00 could refer to yesterday- maybe just be consistent and always fill with current date
+  NOTE: Any incomplete date will CAST to that day, month, year.
+    If in searchWidget; in-place replacement will update the date to a full date. The issue is if a query changes after being written (which typically can only happen during searchWidget); the output of that query will change- however since search is evaluated during typing I feel like that is pointless?
+  Only a year flip affects dd/mm, Only a month flip affects hhTdd; only a day flip affects mm:hh.
+    A/B are incredibly rare and also are linked to day flips. And while yes, a day will change the cast, having TIME cast to the PAST or FUTURE instead will cause the same problem.
+    Actually it might make sense to ALWAYS cast to the PAST makes sense since dates (history, etc) are not in the future. But there might be use-case with future dates. I'm just going to leave that for future me.
+  Let the user handle search time issues, cast all times into the PAST if possible; that means if you want a future time; you have to explicitly say it (maybe add a tooltip). So dates can never change because... well time moves forward. 
 
-**r_date** - 6d/6w/6y this is cast into an a_date at runtime. Can be negative or a decimal.
+**r_date** - 6d or 6w or 6y this is cast into an a_date at runtime. Can be negative or a decimal.
             h = hour; d = day; w = week; m = month; y = year
 
 **str** - any str like sdafasdf. "" forces str
@@ -197,8 +199,7 @@ There are 5 base types:
 Value is converted into a python object using YAML which handles int, float, strings & sequences. Since string is the default of anything not matching the primitive data types, this shouldn't error.
 I might write a simple parser to make this faster, but currently it's not priority. String Values get cached so it's probably not an issue.
 
-a_datetime (abstract-datestr) is an arbitary type I'm going to build which is something like 10-02 (Feb 10th) going up to dd-mm-yyyy hh:mm:ss.
-This cast will only occur when prop.val is a a_datetime
+a_datetime (abstract-datestr) is an datetime type that looks like mm:hh dd/mm/yy.
 
 ### Value comparisons
 
@@ -488,7 +489,7 @@ And of course there will be manual overrides for the above per page.
 So thoughts about horizontal after implementing some versions. Its hard to test this since the examples are sparse but:
 Essentially it's so rare AND not reliable (for Western comics) to find spreads. Most horizontals I found* are banners or just a wide photo. Even if it IS a spread, sometimes resolution is changed so you can't compare the photos together. Sometimes the pages are separate, sometimes they're joined. As of now, I can't tie these in a nice math bow. I need more info and I'm going to use horizontal_max_width now while I gather information.
 
-i.e PaiFellaLady has 2-3 spreads but they are joined pages.
+i.e  has 2-3 spreads but they are joined pages.
 
 - Switch to a particular volume without losing position in the current reader
 - Support the mouse-wheel click
@@ -601,7 +602,7 @@ So comic_id was supposed to be a unique number but imports ruin that. So what do
 
 Solution: When the database is written, both the folder-local & main files are written, they're given a namespace flag. Comic_ids are therefore unnecessary except to keep stuff organized, and due to how importing works I should treat imported comics as new comics and give them new ids.
 
-Having said that, gonna write a main-file and leave import logic for later. I need to resolve the problem of Comic comparison (but you know it has no solution. Just use a ComicFile+approx(pagelist+Name) and let the user resolve it.
+Having said that, gonna write a main-file and leave import logic for later. I need to resolve the problem of Comic comparison (but you know it has no solution. Just use a ComicFile+approx(pagelist+Name) and let the user resolve it.)
 (There are so many edge cases please save me)
 
 Better explanation:

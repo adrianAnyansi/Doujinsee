@@ -30,7 +30,7 @@ from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
 from data.IndexModule import IndexTerm
 from data.ReadableModule import Readable, Volume
-from data.ComicFileSystem import GIF_Reference
+from data.ComicFileSystem import GIF_Reference, ComicFile, QImageNotFoundError
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
@@ -39,7 +39,6 @@ from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
     genRandomStr, getFirstTrue, is_release, GLOBAL_REF_OBJECT, PerfTimer, bytesToUnits, \
         ternaryIfIfElse, getDataFile, NEWLINE, getFileExtension
 from util.SearchExpModule import SearchExp
-from data.ComicFileSystem import ComicFile
 from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
 
 
@@ -298,7 +297,10 @@ class ComicPanel (QFrame):
 
         def run(self):
             # fuzz(3)
-            self.readable.genCoverThumbnail()
+            try:
+                cv = self.readable.genCoverThumbnail(signalOnCreateOnly=False)
+            except QImageNotFoundError:
+                ComicPanel.classLogger.error("CoverImage was not retrieved.")
             self.deleted = True
 
 
@@ -333,6 +335,7 @@ class ReadableLibrary(QScrollArea):
         
         # Adding multiple widgets seems to have a rate-limiting effect, these numbers arent important
         # Also tested on a mid-CPU with a HDD
+        # TODO: change properly when setting is flipped
         if AppSettings.QUICK_LOAD:  # Quick load library
             ReadableLibrary.QUEUE_COVER_TIME = 0 # load everything in one run
         else:
@@ -349,7 +352,7 @@ class ReadableLibrary(QScrollArea):
         DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.queueComic)
         DB_Manager.DB_ANTENNA.volumeAddedSgl.connect(self.queueComic)
         DB_Manager.DB_ANTENNA.comicDeletedSgl.connect(self.removeComic)
-        DB_Manager.DB_ANTENNA.volumeAddedSgl.connect(self.removeComic)
+        DB_Manager.DB_ANTENNA.volumeDeletedSgl.connect(self.removeComic)
 
         # Queuing system
         self.comicLoadQueue:List[Readable] = [] # FIXME: USE QUEUE
@@ -539,6 +542,10 @@ class ReadableLibrary(QScrollArea):
                 self.comicLoadQueue.append(readable)
         else: # If no filter, add anyway
             self.comicLoadQueue.append(readable)
+        
+        # Manual add if queue is not running
+        if not self.comicLoadTimer.isActive():
+            self.evalComicQueue()
 
     def evalComicQueue(self):
         "Pops off queue to add to library"
@@ -577,9 +584,10 @@ class ReadableLibrary(QScrollArea):
         self.loadComicPanelsTimer = PerfTimer('loadComicPanels')
         self.pauseComicQueueBool = False
         # TODO: Remove the comicLoadTimer reference and directly send sgls to queued timer
-        self.comicLoadTimer.start()
+        if not self.comicLoadTimer.isActive():
+            self.comicLoadTimer.start()
 
-    def stopComicQueueTimer(self):
+    def stopComicQueueTimerWhenComplete(self):
         """
         No longer expecting more comics, end timer when queue empty
         """
@@ -899,7 +907,7 @@ class DetailsPane(QScrollArea):
         self.saveChgBtn = QPushButton("Save")
         self.exitBtn = QPushButton("Exit")
 
-        self.redoPageMapping = QPushButton("PgMap")
+        self.redoPageMapping = QPushButton("Redo pgs")
 
         self.dragBtn.setMaximumWidth(100)
         
@@ -913,7 +921,7 @@ class DetailsPane(QScrollArea):
         self.exitBtn.clicked.connect(lambda: self.detailsCloseSgl.emit())
 
         def refreshPageMapping():
-            self.readable.genPageMapping()
+            self.readable.setDefaultPageMapping()
             self.readable.setCoverThumbnail(0)
 
         self.redoPageMapping.clicked.connect(
@@ -1076,7 +1084,7 @@ class DetailsPane(QScrollArea):
         """
 
         if self.readable.isNotInDB:
-            self.saveChgBtn.setText('Save*')
+            self.saveChgBtn.setText('Create*')
 
         self.comicFileDetails.setText(','.join([cf.filename for cf in self.readable.getAllComicFiles() if cf]))
         self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in self.readable.getAllComicFiles() if cf]))
@@ -1177,7 +1185,7 @@ class DetailsPane(QScrollArea):
             elif settingProp == self.volumeEditor:
                 comicList:List[Readable] = settingProp.getValue()
 
-                DB_Manager.updateReadableProperty(self.readable, Volume.JSONName.COMIC_LIST, None, comicList)
+                DB_Manager.updateReadableProperty(self.readable, Volume.JSONName.CHAPTER_LIST, None, comicList)
                 pass
             # elif settingProp == self.pageEditor:
                 # pass
@@ -1335,6 +1343,14 @@ class ComicReader(QScrollArea):
         self.goToStartAction.setShortcuts([Qt.Key.Key_0])
         self.goToStartAction.triggered.connect(partial(self.goToPage, page_idx=0))
 
+        self.goToNextChapterAction = QAction(self)
+        self.goToNextChapterAction.setShortcut("CTRL+Right")
+        self.goToNextChapterAction.triggered.connect(partial(self.goToChapter, True))
+
+        self.goToPrevChapterAction = QAction(self)
+        self.goToPrevChapterAction.setShortcut('CTRL+Left')
+        self.goToPrevChapterAction.triggered.connect( partial(self.goToChapter, False))
+
         self.toggleDebugAction = QAction("Debug", self)
         self.toggleDebugAction.setShortcut(Qt.Key.Key_D)
         self.toggleDebugAction.triggered.connect(partial(self.toggleDebugMenu, None))
@@ -1354,7 +1370,7 @@ class ComicReader(QScrollArea):
 
         self.addActions([self.nextPageAction, self.prevPageAction, 
             self.toggleDebugAction, self.detailAction, self.detail2Action,
-            self.goToStartAction])
+            self.goToStartAction, self.goToNextChapterAction, self.goToPrevChapterAction])
 
     # ----- Debug Controls -------------
 
@@ -1399,7 +1415,7 @@ class ComicReader(QScrollArea):
             cf, pg_map_idx = self.readable.mapToComicFileAndFileIdx(self.currPageIdx)
             # TODO: Show the volume/chapter name??
             volumeText = '' 
-            if isinstance(self.readable, Volume): 
+            if isinstance(self.readable, Volume):
                 c, i = self.readable.getCurrentChapter(self.currPageIdx)
                 volumeText = f" - {c.details.title}[{i+1}/{len(self.readable.chapterList)}]"
             self.readableTitle.setText(f"{cf.directoryList[pg_map_idx]}{volumeText}")
@@ -1710,12 +1726,12 @@ class ComicReader(QScrollArea):
         stackedPageWidget:QStackedWidget = qlabel.parentWidget() # self.stackPagesWidget is parentWidget
         self.logger.log(logging.NOTSET, f"ComicReader Page resize: {img_ratio}, container:{stackedPageWidget.size()}, SA size:{scrollAreaSize}")
         
-        if True or img_ratio < Image_Framing.SQUARE:
-            width = scrollAreaSize.width() # Remove scrollbar width
-            width:int = min(ComicReader.PAGE_V_MAX_WIDTH, width) # Max width but doesn't center
+        if True or img_ratio < Image_Framing.SQUARE: # FIXME: Support double pages later
+            width:int = scrollAreaSize.width() # Remove scrollbar width
+            width = min(ComicReader.PAGE_V_MAX_WIDTH, width) # Max width but doesn't center
             qlabel.setStyleSheet("background:yellow")
             # qlabel.setFixedWidth(width)
-            height = int(width / img_ratio)
+            height:int = int(width / img_ratio)
             # qlabel.setFixedHeight(height)
             qlabel.setFixedSize(width, height)
             
@@ -1766,6 +1782,18 @@ class ComicReader(QScrollArea):
         self.verticalScrollBar().setValue(0) # reset to top of page
         self.styleMovie(startFromBegin=True) # Start playing GIF
         QApplication.processEvents() # display page before continuing
+
+    def resizeStackedWidget(self, height:bool=True, width:bool=False):
+        "Only resize stackedWidget to the current displayed image. Helper function"
+
+        currQLabel:QLabel = self.currPageWidgetNode.val
+        if height: # Vertical pages will resize height
+            self.stackPagesWidget.setFixedHeight(currQLabel.height())
+        if width:  # Horizontal pages will resize width
+            self.stackPagesWidget.setFixedWidth(currQLabel.width())
+
+    # ================ Page Transition =============================
+
 
     def changePage(self, forwards:bool=True):
         """
@@ -1858,14 +1886,19 @@ class ComicReader(QScrollArea):
             self.debugPageRange = list(pageRange)
             self.updateDebugMenu()
 
-    def resizeStackedWidget(self, height:bool=True, width:bool=False):
-        "Only resize stackedWidget to the current displayed image. Helper function"
-
-        currQLabel:QLabel = self.currPageWidgetNode.val
-        if height: # Vertical pages will resize height
-            self.stackPagesWidget.setFixedHeight(currQLabel.height())
-        if width:  # Horizontal pages will resize width
-            self.stackPagesWidget.setFixedWidth(currQLabel.width())
+    def goToChapter(self, forwards:bool=True):
+        if isinstance(self.readable, Volume):
+            move_dir:int = 1 if forwards else 0
+            currChapter, chp_idx = self.readable.getCurrentChapter(self.currPageIdx)
+            chp_list = self.readable.getChapterList()
+            # If on the start page of the chapter, go backwards 1
+            if move_dir == 0 and chp_list[chp_idx][1] == self.currPageIdx:
+                move_dir = -1
+            
+            moveToChp:int = max(0, chp_idx + move_dir)
+            finalPage:int = chp_list[moveToChp][1] if moveToChp < len(chp_list) \
+                else self.readable.pageCount-1
+            self.goToPage(finalPage)
 
     def getPageRange(self, currPageIdx:int=None) -> Iterator:
         """
@@ -1879,6 +1912,8 @@ class ComicReader(QScrollArea):
             return range(self.pageCount - self.prefetchPageCount, self.pageCount) # FIXME: wrong, first one is unbounded
         else:
             return range(currPageIdx-self.prefetchPageCount//2, currPageIdx + self.prefetchPageCount//2+1)
+
+    # ============== Tooltip ===================
 
     def setTabToolTip(self, tabBarTab:QTabBar, index:int):
         "Set location for tabbar to update the tooltip"
