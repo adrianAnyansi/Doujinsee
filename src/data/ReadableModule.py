@@ -235,8 +235,9 @@ class Readable(object):
 
     def loadPageToCache(self, page_idx:int) -> None:
         "Load QImage/QMoive based on pageMapping without returning value"
-        cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
-        return cf.getPage(n_page_idx, noPrefetch=True)
+        # cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
+        # return cf.getPage(n_page_idx, noPrefetch=True)
+        self.getPage(page_idx, cacheOnly=True)
         # raise NotImplementedError("Abstract ComicReadable doesn't implement pages")
 
     def hasPage(self, page_idx:int) -> bool:
@@ -346,7 +347,7 @@ class Readable(object):
     # Thumbnail code
     # ==========================================================================================
 
-    def saveThumbnailToDisk(self, coverImg:QImage, imgFileName:Path=None) -> (QImage, str):
+    def saveThumbnailToDisk(self, coverImg:QImage, imgFileName:Path=None) -> Tuple[QImage, str]:
         """Saves an image to a random filename in the thumbnail directory.
         Returns the scaledImg, filename
         """
@@ -590,7 +591,7 @@ class Comic(Readable):
         # new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
         # new_comic.hiddenPages = comicJSON.get('hiddenPages')
         
-        new_comic.volumeLink = set(comicJSON.get(Comic.JSONName.VOLUME_LINK, []))
+        # new_comic.volumeLink = set(comicJSON.get(Comic.JSONName.VOLUME_LINK, []))
         # NOTE: VolumeLinks should be generated on READ, ignore directory/relative dbs for now
 
         # Details
@@ -707,7 +708,7 @@ class Comic(Readable):
             Comic.JSONName.HIDDEN_PAGES: self.hiddenPages,
             Comic.JSONName.READ_HISTORY: self.readHistory,
             Comic.JSONName.DOWNLOAD_DATE: self.downloadDate,
-            Comic.JSONName.VOLUME_LINK: self.volumeLink, # FIXME: Review volumeLink
+            # Comic.JSONName.VOLUME_LINK: self.volumeLink, # FIXME: Review volumeLink
         }
 
         return superJson | json_obj 

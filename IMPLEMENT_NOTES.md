@@ -171,14 +171,14 @@ There are 5 base types:
 **a_date** - i.e 12/03/23
   NOTE: I'm permitting a reverse ISO date like: 12:15 12/03/23. There doesn't appear to be a standard for this...
   Users will prefer to write 04/2023 or 4/23 or 5/13 (may 13th)
-  The time use-case will be < 12:00 (show all comics added today)
+  The time use-case will be > 12:00 (show all comics added after 12 today)
 
   Valid input:
-  mm/yy or m/yy -> if yy is greater than 20yy, it becomes 19yy
+  mm/yy or m/yyyy -> if yy is greater than 20yy, it becomes 19yy
   dd/mm and etc -> applies to current year
   dd/mm/yy and etc -> just date
-  hhT OR mm:hh  -> this applies to the current day. No use-case for mm
-  hhTdd         -> applies to current month or previous month if possible
+  hh:mm  -> this applies to the current day. No use-case for mm
+  hh(am/pm) -> cause US
 
   NOTE: Any incomplete date will CAST to that day, month, year.
     If in searchWidget; in-place replacement will update the date to a full date. The issue is if a query changes after being written (which typically can only happen during searchWidget); the output of that query will change- however since search is evaluated during typing I feel like that is pointless?

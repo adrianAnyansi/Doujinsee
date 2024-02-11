@@ -83,7 +83,7 @@ class ComicFile(object):
         raise Exception(f"File_ext was {file_ext} but nothing was returned")
 
     @staticmethod
-    def Build(comicFileJSON:Dict, skipDirList=True):
+    def Build(comicFileJSON:Dict, skipDirList=True) -> "ComicFile":
         "Build a comicFile from a JSON* object"
         # NOTE: Only what's used here should be
         cf:ComicFile = ComicFile.Create(comicFileJSON[ComicFile.JSONName.FILEPATH], skipDirectoryList=skipDirList)
@@ -107,7 +107,7 @@ class ComicFile(object):
         self.missing:bool = not filepath.exists() # file reference exists
         # self.animated:bool = False # comicFile contains an animated image
         
-        self.byteSize:int = None
+        self.byteSize:int = None # Size of the entire container
         self.directoryList:List[str] = None # list of page filenames*
         self.pageCount:int = None   # Num of pages total (valid)
         
@@ -186,7 +186,7 @@ class ComicFile(object):
         """
         Return page from cache or load first.
         If prefetch > 1, get other pages ahead of it 
-        noPrefetch flag prevents look-ahead
+        noPrefetch is DEPRECATED
         cacheOnly prevents load from file
         """
         
@@ -435,7 +435,7 @@ class GIF_Reference(object):
             del self.gif_data
         
 class QImgLike(object):
-    "An interface that represents a image; static, GIF or movie"
+    "An interface that represents a visual image(s); static, GIF or movie"
 
     class Type(Enum):
         QIMAGE = QImage

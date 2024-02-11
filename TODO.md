@@ -4,80 +4,55 @@ Disclaimer
 
 # Work for today-ish
 
-Some ComicFile cleanup
-  - Transition all ComicFiles to return QImgLike for proper cleanup
+Volume (as Readable)
+  ok Comic does
+  - Indexing (add, edit & remove)
+    - DO NOT ALLOW TAG REMOVAL
+  - Reading (get/show pages, manage page order)
+  - Serializing (add/remove from DB)
+    
+    - ON Deletion of Comic, need to change to Virtual if in a Volume
+  - DetailPaning (adding tags/removing)
 
-Readable
-- Fix all Volume/Comic inheritance/functions
-- Read & Understand thumbnail funcs
-
-- Ensure tags cannot be edited via DetailPane and/or destroyed at ALL
-
-
-Volume
- Review the Volume design and validate
-  - Virtual comic storage
-  - tag reference to internal comics
-  - page references & mapping
-  - chapters and etc
-  - Fix BUILD ingest & write ingest
-  - ON Deletion of Comic, need to change to Virtual if in a Volume
-
- Implementation
-  - build separate thumbnail generation
-  - Validate database function and mutations
-  - Validate the virtual comic/chapters
-  - Sketch out detailPane for Volume
-    - Similarily finish the pageMapping stuff and UI
+Virtual comics is shelved until DetailPane & PageEditor & ComicFileEditor get reworked
+Review serialize ingest- mapping version to version will be useful
 
 # Active thoughts
 
-  0.2.0 or personal stable wants
-    - Volume
-    - QuickTag
-
   Volume is priority- working on pre-reqs
+  Here's the deal- I could get Volume technically working and it'd be useable for my usecase. But I'm quickly realizing even if I did the groundwork- Detail Pane needs to be redone.
+  PageEditor needs to be redone.
+  
+  So I think looking into QT Designer is basically required now.
 
-  ## Thumbnail thoughts
-    So there's 1 use-case for thumbnails- DetailPane.
-    I want the thumbnail to be created async on creation- this means
-      1. Thumbnail will always eventually* be ready once asked for
-      2. Thumbnail will always exist
-      3. Database ingest is not clogged by thumbnail creation.
-    This requires genThumbnail which returns the coverImg after creation.
+  PageEditor btw; is going to take a square format + staging area (like Comicrack or Windows thumbnails) instead of what it currently has. This is using a timeline format doesn't make much sense and you want to see the image being moved (and those around it).
+  
+  So what's needed
+  Detail Pane
+  - ComicFile Editor (Virtual Comic req)
+  - Volume tabs
+  - Volume only tags
+  - Frozen versions of tag editors for Volume
 
-    However creation of the thumbnail (defaults to first page) can be Readable specific so choosing the 
-    default thumbnail/image shouldn't be impl by Readable.
+  PageEditor rework
+  (all prev mentioned features for it)
 
-    There are some requirements for creation as well:
-      1. Any page_file_idx (file_idx) so that any page (hidden or not) can be used from PageEditor
-      2. An img_filename (so the user can define their own image)
-      3. QImage (incase user can edit images and set them as static)
-      4. Default page_mapping (not user defined?)
-    All these are covered by current code
-
-    STORAGE
-    The filename acts as the actual storage. This is the location of the file in and out of DB. 
-    The coverImg is not saved in the Readable; this is because the QImage is only used by the DetailPane and not reused. I also don't see why the coverImage can't be reloaded due to the async nature.
-
-    If the image exists on file- we STILL need the page_file_idx so pageEditor can keep track of the used idx.
-    Thats it.
+  So this all is on hold til I finish QT Designer testing.
 
   ---
 
 # Goals
-
-  I'm trying to define some goals since Doujinsee has been fairly stable and I have other projects to work on. I've got a lot of stuff outside Doujinsee to consider- so this is merely some future planning for when I'm ready to fully commit to new features.
-
-  I'm considering 0.2.0 as personally stable, reliable for my use but missing some UI and stability that I would really like.
-
-  0.3.0 is just 0.2.0 but extremely stable. 
   
-  0.5.0 is Alpha, program is stable, reliable, tested and contains GUI/logs/warnings for a new user. I would release and gain feedback for new features, while promising current non-necessary features.
+  0.2.0 or personal stable wants
+    - Volume
+    - QuickTag
 
-  1.0.0 is something I'd release publicly and ask for money for with updated UI & GUI, fully tested program and all major features including Scripting & all other features.
-
-
+  So the work Doujinsee currently needs depends on how much I use it; which isnt much as Im getting used to CA and pretty busy outside work. 
+  I removed the milestones I had here cause they don't mean anything without specific features.
+  
+  Things to focus on:
+  - Scripting: Not super useful to me specifically but it's a core part of what Doujinsee is
+  - 
 
 
 # BIG BAD BUG LIST
@@ -88,11 +63,6 @@ Volume
   - 01.jpg should be before 1.5.jpg (why do people do dumb naming schemes aaaa)
   - re-running pageMap does not update the pageCount until reload
     - Also make sure pagemapping does all the proper rewrites when changing pagemapping
-
-- Thumbnail
-  - If a thumbnail is being generated, the comicFile is not checked
-  - PNG & thumbnail settings are not used from the config
-    (NOTE: using png as default, seems QT might not support others)
 
 - If renaming a page within a ComicFile, a crash occurs possibly due to the fileDirectoryList not being updated with proper info?
 (note: zip file info might be saved & not updated)
@@ -119,13 +89,11 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 
 - Sometimes on slow page loading, the page load fails and is not picked up by the callback?? (hard to define)
 - On blur, the cursor does not disappear (Qt cursor not mine)
-- Bug when you resize ComicReader and switch pages, the curr page is not resized
+  - This probably needs to be rewritten- its a lot
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
 - TODO: Bug where the detailPane in ComicReader cannot be opened with the Ctrl+D shortcut. Not sure what causes this
   - FIXED? I made a new action to cover this, hasn't reoccurred
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
-
-- Quick Load blinks when adding new comics (due to quickLoad not being disabled)
 
 # SMALL(ish) FEATURES
 
@@ -233,7 +201,18 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 TODO: Need to properly handle when comics are updated, or when Comics are switched to an updated/moved ComicFile
 Because there's no interface to change a ComicFile link from the DetailPane, this needs to be looked at
 
+## QImgLike Refactor
 
+So I was dumb and deleted my thoughts on this
+So here's a short recap
+
+Currently, everything that cares about wrong types from getPage already handles it.
+This is mostly to prevent tech debt.
+Looked into the list impl for CPython and its a dynamic array? O(1) index but slow insert
+So I'm sucking up the QImgLike size cause its prob a pointer and QImage aren't the same size anyway.
+So I need to update the code to check type, and return the right image. GIF_Ref will be hidden from ComicReader.
+Animated pages needs to be found calcDirectoryPages and stored by key in ComicFile; propg up to Readable whenever the pageMapping is changed.
+Last note was: "Lot of work for small detail".
 
 ## Volume is (not) done*
 
