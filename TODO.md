@@ -94,6 +94,7 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - TODO: Bug where the detailPane in ComicReader cannot be opened with the Ctrl+D shortcut. Not sure what causes this
   - FIXED? I made a new action to cover this, hasn't reoccurred
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
+- There's a certain zip file that crashes when opened, gotta figure out why that was a crash
 
 # SMALL(ish) FEATURES
 
@@ -349,6 +350,7 @@ Last note was: "Lot of work for small detail".
 ------
 
 ## QuickTag
+  NOTE: Need to compress these notes
 
   So quick notes because I need to work on something else today.
   QuickTag tries to solve 2 issues;
@@ -366,6 +368,7 @@ All of these address point 1, but only kind of. The friction of some extra mouse
 The issue is point 2 is not reallly addressed by QuickTag. The grouping might remind me to not forget about things like artstyle- but specifics are not helped by this issue. So until I can solve that problem, QuickTag is shelved.
 
 ### Alternate easier solution - Mini-QuickTag
+
   So the solution for quick tag was theorized via solving 2 issues-
   1. Tagging sucks and removing tags sucks. 
     The current solution of auto-focus, +tag/-tag with an modified dropdown solves this issue perfectly; I'm not going to modify that solution.
@@ -373,6 +376,8 @@ The issue is point 2 is not reallly addressed by QuickTag. The grouping might re
   2. Remembering what needs to be tagged and verifying tags exist is difficult.
     This is not entirely solved by QuickTag & catergories. 
     
+  
+  NOTE: Difference is that mini-quicktag doesn't show categories 
       Category: 
     In my experience, a lot of the issue with tagging is that I cannot remember certain necessary factors based on current actions in the comic. Like I can read a comic that has X artstyle or Y character and forget to add the tag in the first place. This can't be solved with a category flag saying "Add this character" without some AI knowing what to add in the first place. Having a category named "Character" might remind me to add the character, but it's only a suggestion. It's also much harder to add certain vague tags based on less important actions within a story without having the action name right in front of you.
     I.E `Fight-scene` is a typical big action point that can be easily remembered once you see it. But something like `villian introduction` could be glossed over. `Love interest` could be a tag, it could not be a tag, it might be tagged under `Relationship` or it could not count for the specific rule. There isn't a way to best prompt the right tag without having knowledge of action -> tag; instead of tag -> action.
@@ -681,7 +686,41 @@ Basically if the property is an INDEX, try and search within the Database or do 
 This of course hasn't been done yet- no dates have been exposed. It also requires a big update to the ParseUserValue which is why it's been left out.
 
 
+## Technology Updates
+These are some notes for QML investigation; probably not going to work on this for a very long time since it's a vanity thing and is a huge refactor for menial benefit
+### PySide6 (or more)
+Basically most tutorials are for PyQt which made me choose that first; however 
+  PyQt has a GPL license which requires the source code to be public (excluding the commerical license)
+  PySide has a LGPL license which only requires dynamic linking, which is preferred.
+
+However I don't know the specific differences between implementation; so its very dicey to transition to it. Here are a few things that are required.
+- Image Alloc needs to be updated to allow viewing of very big images, I do a manual override of environment variables currently.
+- All ImageReaders are need to be updated & tested to ensure the work correctly.
+- All the threading & timers need to be tested as well
+
+Bascially its going the GUI and ensuring that everything works the same-
+
+### QML
+QML is basically "Hardware accelerate your GUI" which seems important
+
+Basically it needs a rewrite of all my widgets & custom UI, that will take a while.
+I'm currently learning QML / Qt Design Studio so I'm simply writing notes-
+
+Important things:
+  - Flow Layout: QML has it's own, but I still want to write my implementation. Keeping the dynamic fill is important.
+  - All custom widgets as already noted
+  - TextInput and Tagging 
+
+### Python 11
+Currently I'm technically on 3.9 & 3.10, 3.10 has this nasty "improvement" where C++ bindings that previously got cast to integers... no longer did- SO it broke a LOT of things since I was never casting anything.
+There are some performance improvements as well and fortunately I don't have much changes that rely on Python versions (maybe some code that I removed a bit ago)
+
+However since versions keep coming out, so this might be a floating target.
+Again, it's just formally required to support this since I've been developing on 3.10 and haven't updated my pip requirements too much.
+
+
 # The Big List
+---
 This is where all the features go to. None get removed so I can see progress
 
 ## Startup
