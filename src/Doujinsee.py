@@ -27,7 +27,7 @@ from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, \
         getDataFile, msToHUnits, VERSION
 from ui.UIModules import OptionsTab, MainSideBar
 from ui.ShelfModule import ComicPanel, ComicReader, ReadableLibrary, DetailsPane, PageEditor
-from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit
+from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit, ComicTabBar
 from ui.UIDataView import DatabaseView, CollapsableWidget
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
@@ -86,6 +86,7 @@ class MainWindow(QMainWindow):
 
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
+        self.centerTabWidget.setTabBar(ComicTabBar())
         self.leftSideBar:MainSideBar = MainSideBar()
 
         # Finalize the layout
@@ -225,12 +226,20 @@ class MainWindow(QMainWindow):
             """)
         
         self.centerTabWidget.tabBar().setMovable(True)
-        self.centerTabWidget.tabBar().setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectPreviousTab)
+        self.centerTabWidget.tabBar().setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectRightTab)
         self.tabDropDownBtn = QPushButton('v')
         self.tabDropDownBtn.setFixedWidth(30)
         self.tabDropDownBtn.setStyleSheet("color:white; font-weight: bold;")
         self.centerTabWidget.setCornerWidget(self.tabDropDownBtn)
         self.centerTabWidget.currentChanged.connect(self.currentTabChanged)
+        # TODO: Update wheel event for tab widget to scroll tab bar?
+
+        self.centerTabWidget.tabBar().tabCloseRequested.connect(
+            lambda tab_idx: self.closeTabHandler(tab_idx)
+        )
+        # self.centerTabWidget.tabBar().setMouseTracking(True)
+        # self.centerTabWidget.mouseReleaseEvent = self.overrideTabWidgetMouseEvent
+        # self.centerTabWidget.tabBar().mouseReleaseEvent = self.overrideTabWidgetMouseEvent
         # self.centerTabWidget.setUsesScrollButtons(False)
 
 
@@ -258,8 +267,8 @@ class MainWindow(QMainWindow):
 
         self.cycleFwdAction = QAction("Go Next Tab")
         self.cycleBackAction = QAction("Go Prev Tab")
-        self.cycleFwdAction.setShortcuts([QKeySequence('Ctrl+1'), QKeySequence('Alt+1')])
-        self.cycleBackAction.setShortcuts([QKeySequence('Ctrl+2'), QKeySequence('Alt+2')])
+        self.cycleFwdAction.setShortcuts([QKeySequence('Ctrl+1'), QKeySequence('Alt+1'), QKeySequence('Forward')])
+        self.cycleBackAction.setShortcuts([QKeySequence('Ctrl+2'), QKeySequence('Alt+2'), QKeySequence('Back')])
         self.cycleFwdAction.triggered.connect(self.cycleTabs)
         self.cycleBackAction.triggered.connect(partial(self.cycleTabs, True))
 
@@ -570,12 +579,14 @@ class MainWindow(QMainWindow):
         # self.timing.startWatch(f"comic_tab_tooltip {comicReadable.id}") 
         if AppSettings.ENABLE_TAB_PREVIEW:
             newComicTabComicReader.setTabToolTip(self.centerTabWidget.tabBar(), self.centerTabWidget.count()-1)
-        
 
-    def closeTabHandler(self):
+    def closeTabHandler(self, tab_idx:int=None):
         "Close tab shortcut was called"
-        self.logger.debug("Close tab triggered")
-        tabWidget = self.centerTabWidget.currentWidget()
+        self.logger.info(f"Close tab triggered {tab_idx}")
+        if (tab_idx == None):
+            tabWidget = self.centerTabWidget.currentWidget()
+        else:
+            tabWidget = self.centerTabWidget.widget(tab_idx)
 
         if not tabWidget:
             return
@@ -591,8 +602,9 @@ class MainWindow(QMainWindow):
                 comicReadable.unloadAllPages()
                 self.readableHistory.append(comicReadable)
         
-        t_idx:int = self.centerTabWidget.currentIndex()
-        self.centerTabWidget.removeTab(t_idx)
+        if tab_idx == None:
+            tab_idx = self.centerTabWidget.currentIndex()
+        self.centerTabWidget.removeTab(tab_idx)
         tabWidget.destroy() # destroys all aspects of the widget
         #TODO: Do details cleanup via overriding
 

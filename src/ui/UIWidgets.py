@@ -26,7 +26,6 @@ class TransparentScrollBar(QScrollBar):
     DEFAULT_BG = "transparent"
     DEFAULT_FG = "pink"
 
-    # TODO: Use escaped {{}}
     # add/sub-line is the arrow keys in the scrollbar
     # handle is the part you hold and scroll
     # vertical/horizontal is the overall scrollbar at least
@@ -43,12 +42,22 @@ class TransparentScrollBar(QScrollBar):
     QScrollBar::handle {{
         background: {fg_color};
     }}
-    QScrollBar:vertical, QScrollBar:horizontal
-    {{
+    QScrollBar::handle:vertical {{
+        min-height: 10px;
+    }}
+    QScrollBar::handle:horizontal {{
+        min-width: 10px;
+    }}
+    QScrollBar:vertical {{
         background: {bg_color};
         border: none;
         margin: 0px;
+    }}
+    QScrollBar:vertical {{
         width: {width}px;
+    }}
+    QScrollBar:horizontal {{
+        height: {width}px;
     }}
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
         background: none;
@@ -1526,3 +1535,26 @@ class SettingsProperty(QWidget):
         self.isValueDiffSgl.emit(self, isValueDiff)
 
 
+class ComicTabBar(QTabBar):
+
+    # Set some defaults
+
+    def __init__(self, parent=None):
+        super(ComicTabBar, self).__init__(parent=parent)
+
+        self.logger = logging.getLogger("ComicTabBar")
+
+        # stylesheet prob
+        # TODO: Enter events for each tab to show hover
+
+    def mousePressEvent(self, event:QMouseEvent) -> None:
+        self.logger.debug("tab_bar mouse press event")
+        if event.button() == Qt.MouseButton.MiddleButton:
+            tabIdx = self.tabAt(event.pos())
+            if (tabIdx != -1):
+                self.tabCloseRequested.emit(tabIdx)
+                self.logger.debug(f"closing {tabIdx} pls")
+        
+        # TODO: Context menu for right-click maybe?
+        else:
+            super().mousePressEvent(event)

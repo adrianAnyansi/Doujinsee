@@ -48,6 +48,7 @@ class ComicFile(object):
         Error thrown when a file-like is accessed without being opened*
         Or a property that requires opening is being accessed
         """
+        # TODO: Fix OR use this
 
     # Static helper function
     @staticmethod

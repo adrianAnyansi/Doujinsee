@@ -383,18 +383,6 @@ class ReadableLibrary(QScrollArea):
         self.fLayout.layoutResized.connect(lambda totalHeight: self.containerWidget.setFixedHeight(totalHeight))
         # self.containerWidget.setFixedHeight(10000)
 
-        # TODO: Setup other views
-
-        # self.tableView = QListView()
-        # self.tableView.setStyleSheet('background: transparent')
-        # self.tableView.resize(800, 500 )
-        # self.listViewModel = QStandardItemModel(1000, 5)
-        # self.tableView.setModel(self.listViewModel)
-        # self.tableView.setViewMode(QListView.ViewMode.IconMode)
-        # self.tableView.resizeEvent = self.containerLibWidgetResizeHandler
-        # self.listViewIdx = 0
-        # self.setWidget(self.tableView)
-
         self.setWidget(self.containerWidget)
         
         # NOTE: Combine & palette
@@ -655,7 +643,7 @@ class ReadableLibrary(QScrollArea):
 
         self.comicTotalLabel = QLabel(self.displayedFilterStatusTxt)
         def delLabelRef ():
-            self.logger.info("Deleting ref to total label")
+            self.logger.info("Sidebar: Deleting ref to total label")
             self.comicTotalLabel = None
         self.comicTotalLabel.destroyed.connect(delLabelRef)
 
@@ -1206,6 +1194,7 @@ class ComicReader(QScrollArea):
 
     PAGE_V_MAX_WIDTH = 1400
     MOUSE_CONTROL_PCT = 0.4 # Must be a value below 0.5 otherwise overlap
+    SCROLLBAR_WIDTH = 16
 
     def __init__(self, readable:Readable, inputSize:QSize=None, initialPageIdx:int=0, prefetchAmount:int=3, backgroundLoad:bool=False, parent=None):
         super(ComicReader, self).__init__(parent=parent)
@@ -1239,7 +1228,9 @@ class ComicReader(QScrollArea):
         self.hiddenVSB = self.verticalScrollBar()
 
         self.VscrollBar = TransparentScrollBar(autoHide=True, parent=self, 
-            scrollBarLink=self.hiddenVSB, widthPx=16)
+            scrollBarLink=self.hiddenVSB, widthPx=ComicReader.SCROLLBAR_WIDTH)
+        # TODO: The scrollbar is unusable because the mouse-controls override them
+        # Would be inconsistent to override if over the handle, think about this
 
         def setScrollBarValue(value):
             self.VscrollBar.blockSignals(True)
