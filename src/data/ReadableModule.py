@@ -120,8 +120,6 @@ class Readable(object):
         self.pageMapping:List[int] = None # Mapping of page to comicFile index
         self.rating:int = -1
 
-        # self.coverImage:QImage = None
-        # TODO: Decide if keeping coverImage is a use-case
         self.coverImageCF_PgIdx:Tuple[ComicFile, int] = None # CF, Page_file_idx
         self.coverImageFileName:Path = None
 
@@ -474,6 +472,7 @@ class Comic(Readable):
 
         # id NOTE: (might remove or turn into digit)
         self.comic_id:str = comic_id # unique id 
+        self.virtualFlag:bool = False # Should comic be ignored by libraries
         
         # Reference to comicFile
         self.comicFile:ComicFile = comicFile
@@ -589,7 +588,8 @@ class Comic(Readable):
 
         new_comic.pageMapping = comicJSON[Comic.JSONName.PAGE_MAPPING]
         # new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
-        # new_comic.hiddenPages = comicJSON.get('hiddenPages')
+        new_comic.hiddenPages = comicJSON.get('hiddenPages', [])
+        new_comic.virtualFlag = comicJSON.get('virtual', False)
         
         # new_comic.volumeLink = set(comicJSON.get(Comic.JSONName.VOLUME_LINK, []))
         # NOTE: VolumeLinks should be generated on READ, ignore directory/relative dbs for now
@@ -677,6 +677,7 @@ class Comic(Readable):
 
     class JSONName(object):
         ID = 'id'
+        VIRTUAL_FLAG = 'virtualFlag'
         COMIC_FILE = 'comicFile'
         COMIC_ID = 'comic_id'
         UNSEARCHABLE = 'unsearchable'
@@ -708,6 +709,7 @@ class Comic(Readable):
             Comic.JSONName.HIDDEN_PAGES: self.hiddenPages,
             Comic.JSONName.READ_HISTORY: self.readHistory,
             Comic.JSONName.DOWNLOAD_DATE: self.downloadDate,
+            Comic.JSONName.VIRTUAL_FLAG: self.virtualFlag,
             # Comic.JSONName.VOLUME_LINK: self.volumeLink, # FIXME: Review volumeLink
         }
 
@@ -788,7 +790,7 @@ class Volume(Readable):
         
         @property
         def tags(self):
-            """Return computed tags from the chapterList + volumeTags"""
+            """Return computed tags from the contentList + volumeTags"""
             cpt_idxSetList = [cpt.details.tags for cpt in self._chapterList]
             return IndexSet.concat([self.volumeTags]+cpt_idxSetList, IndexTerm.Flag.TAG)#
         
@@ -802,11 +804,11 @@ class Volume(Readable):
         
     # Volume
 
-    def __init__(self, volume_id:str, chapterList:List[Comic], volume_details={}, captureHiddenPages=False):
+    def __init__(self, volume_id:str, contentList:List[Comic], volume_details={}, captureHiddenPages=False):
         """
         Create a Volume object with an id
-        This ingests the chapterList and sets Detail object
-        NOTE: chapterList should be created before the Volume is init.
+        This ingests the contentList and sets Detail object
+        NOTE: contentList should be created before the Volume is init.
               This removes the dependacy on DB_Manager for retrieving those links.
         """
 
@@ -819,7 +821,7 @@ class Volume(Readable):
         self.volume_id:str = volume_id # unique volume id
 
         # Ordered list of comics
-        self.chapterList:List[Comic] = chapterList
+        self.contentList:List[Comic] = contentList
 
         # TODO: Readable should represent Volume and Comic only- so I need to make sure that 
         # functions & vars are properly inherited
@@ -838,18 +840,18 @@ class Volume(Readable):
         self.createDate = datetime.now() # Creation of Volume
 
         # Create Volume-overridden Detail object
-        if chapterList and not volume_details:
+        if contentList and not volume_details:
             volume_details = {
-                "title": chapterList[0].details.title
+                "title": contentList[0].details.title
             }
-        self.details:Volume.VolumeDetails = Volume.VolumeDetails(**volume_details, chapterList=self.chapterList)
+        self.details:Volume.VolumeDetails = Volume.VolumeDetails(**volume_details, chapterList=self.contentList)
 
 
     # TODO: Cache this value? Signal tells me when this is changed - need to know when comics change as well
     @property
     def pageCount(self) -> int:
         "Calculate automatically from the Comics (not ComicFiles)"
-        return sum([comic.pageCount for comic in self.chapterList])
+        return sum([comic.pageCount for comic in self.contentList])
     
     def genPageMapping(self):
         """
@@ -864,22 +866,22 @@ class Volume(Readable):
         """
 
         self.chapterHiddenPages:List[Tuple[int, int]] = []
-        for chapter in self.chapterList:
+        for chapter in self.contentList:
             self.chapterHiddenPages.append(chapter.hiddenPages.copy()) # Shallow copy but tuple is immutable
 
     def __repr__(self) -> str:
         "Not intended to recreate the Volume object, only print for debug"
-        return f"Volume({self.volume_id}:{self.details.title};{len(self.chapterList)}cpts)"
+        return f"Volume({self.volume_id}:{self.details.title};{len(self.contentList)}cpts)"
 
     def getAllComicFiles(self) -> Tuple[ComicFile]:
         "Return the list of Comics for this Volume"
-        return tuple([comic.comicFile for comic in self.chapterList])
+        return tuple([comic.comicFile for comic in self.contentList])
 
     def mapToComic(self, page_idx:int) -> Tuple[Comic, int]:
         "Get Comic based on page_idx & comicList"
         if page_idx >= self.pageCount: raise IndexError("Page out of bounds.")
         page_st:int = 0
-        for comic in self.chapterList:
+        for comic in self.contentList:
             if page_idx < comic.pageCount+page_st:
                 return (comic, page_idx-page_st)
             page_st += comic.pageCount
@@ -904,8 +906,8 @@ class Volume(Readable):
     @property
     def orphaned(self):
         "Helper func to know if all page data* exists"
-        if self.chapterList:
-            for comic in self.chapterList: # TODO: use firstTrue
+        if self.contentList:
+            for comic in self.contentList: # TODO: use firstTrue
                 if comic.orphaned:
                     return True
             return False
@@ -921,7 +923,7 @@ class Volume(Readable):
         ComicList will be built in advance by DB_Manager
         """
 
-        new_vol:Volume = Volume(volume_id, chapterList=chapterList, 
+        new_vol:Volume = Volume(volume_id, contentList=chapterList, 
                                 volume_details=volumeJSON[Comic.JSONName.DETAILS], 
                                 captureHiddenPages=False)
 
@@ -953,7 +955,7 @@ class Volume(Readable):
 
         json_obj = {
             Volume.JSONName.VOLUME_ID: self.volume_id,
-            Volume.JSONName.CHAPTER_LIST: [comic.toVolumeJSON() for comic in self.chapterList],
+            Volume.JSONName.CHAPTER_LIST: [comic.toVolumeJSON() for comic in self.contentList],
             Comic.JSONName.DETAILS: self.details.toJSON(),
             Comic.JSONName.COVER_IMG_IDX: self.coverImageCF_PgIdx,
             Comic.JSONName.COVER_IMG_FILENAME: self.coverImageFileName,
@@ -968,14 +970,14 @@ class Volume(Readable):
     def setChapterList(self, chapterList:List[Comic]):
         "Set the internal chapterList, and update their links"
 
-        if self.chapterList:
-            for comic in self.chapterList:
+        if self.contentList:
+            for comic in self.contentList:
                 try:
                     comic.volumeLink.remove(self)
                 except KeyError as e:
                     self.logger.warning(f'Attempted to remove a VolumeLink from non-linked Comic {comic}')
         
-        self.chapterList = chapterList
+        self.contentList = chapterList
         
         for comic in chapterList:
             comic.volumeLink.add(self)
@@ -990,8 +992,8 @@ class Volume(Readable):
         Since readers can jump across pages, needs to be a lookback function
         """
 
-        if len(self.chapterList) <= 1:
-            return (False, self.chapterList[0])
+        if len(self.contentList) <= 1:
+            return (False, self.contentList[0])
         else:
             comic1:Comic = self.mapToChapter(prevPageIdx)
             comic2:Comic = self.mapToChapter(pageIdx)
@@ -1004,7 +1006,7 @@ class Volume(Readable):
 
         retVal:List[Tuple[Comic, int]] = []
         pg_st:int = 0
-        for comic in self.chapterList:
+        for comic in self.contentList:
             retVal.append((comic, pg_st))
             pg_st += comic.pageCount
         
@@ -1013,7 +1015,7 @@ class Volume(Readable):
     def getCurrentChapter(self, page_idx:int) -> Tuple[Comic, int]:
         "Get the current Chapter and what index"
         pg_st:int = 0
-        for c_idx, comic in enumerate(self.chapterList):
+        for c_idx, comic in enumerate(self.contentList):
             if page_idx < comic.pageCount+pg_st:
                 return (comic, c_idx)
             pg_st += comic.pageCount

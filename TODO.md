@@ -4,6 +4,14 @@ Disclaimer
 
 # Work for today-ish
 
+Comic pre-req
+  Add virtual flag, default & import.
+  Rewrite the code to work with this flag
+  I can write hiddenPages prop as well (using the index method)
+
+Volume
+
+
 Volume (as Readable)
   ok Comic does
   - Indexing (add, edit & remove)
@@ -20,7 +28,8 @@ Review serialize ingest- mapping version to version will be useful
 # Active thoughts
 
   Volume is priority- working on pre-reqs
-  Here's the deal- I could get Volume technically working and it'd be useable for my usecase. But I'm quickly realizing even if I did the groundwork- Detail Pane needs to be redone.
+  Here's the deal- I could get Volume technically working and it'd be useable for my usecase. But I'm quickly realizing even if I did the groundwork- 
+  Detail Pane needs to be redone.
   PageEditor needs to be redone.
   
   So I think looking into QT Designer is basically required now.
@@ -171,7 +180,8 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 
 
 # Long Thoughts
---------------
+
+---
 
 ## General - Library Management Backlog for 1.0.0
   - Database control for volume is probably un-tested, I should go back to that.
@@ -204,6 +214,8 @@ Because there's no interface to change a ComicFile link from the DetailPane, thi
 
 ## QImgLike Refactor
 
+NOTE: I'm fairly sure I did this when rewriting the thumbnails, everything should use QImageLike
+
 So I was dumb and deleted my thoughts on this
 So here's a short recap
 
@@ -215,175 +227,151 @@ So I need to update the code to check type, and return the right image. GIF_Ref 
 Animated pages needs to be found calcDirectoryPages and stored by key in ComicFile; propg up to Readable whenever the pageMapping is changed.
 Last note was: "Lot of work for small detail".
 
-## Volume is (not) done*
 
-  Saying volume is nearly done doesn't really explain what is left. Yes, Volume technically works. But its like saying "Well, the pencil is standing on its end and hasn't fallen yet!" The foundation isnt set and that's why this section exists.
+## Volume
+  Yeah I'm rewriting this AGAIN cause my old notes are long and too much.
 
-  The good thing about my database is that not only can I manually edit it easily, the program will crash or ignore information on startup (I hope.) So I plan to test and battle-test Volume until I'm comfortable with it; the same way Delete was tested and still had bugs when I tried to use it in person.
+  Volume has some scaffolding, but I want it DONE. Lets get down to business and machete anything blocking the way, 10% of my library is Volumes and I want to get to Shelves eventually.
 
-  So why isn't it done? I've taken some stabs at it but wasn't confident and abadoned it for Fuzzy&Search. I'm comfortable with the edge cases to properly scope this time and I've wanted to write this working-explanation for a while. Once that's done, I'll be writing out the Volume code and then the UI (which is not simple.) Finally I'd do the unit-tests and sleep nicely.
-
-  Virtual Comics is a good solution, but its an incomplete explanation for the entire problem; so here's the rest of it.
-
-### What is Volume and why is it complicated?
-  Volume's goal is simple; create a Readable that either combines multiple ComicFiles, splits 1 ComicFile or both. How to do that has been in contention for a while in my head- and I had a solution then changed it multiple times during implementation so I'm now I'm here for the last time *crosses fingers*
-
-  Going from File -> Comic is simple. Keep track of pages, build things around that. Volume should just be N+1, but it isnt cause Volume needs to inherit from Comic's attributes; but also be its own Readable. How does a Volume use a Comic when it's part of a file, and how does a Volume use a single file multiple times? More importantly, if I want a Comic to be part of a Volume but not BE a comic within the database; how do I do that?
+### Why Volume's important & its goal
+  The abstract from file on disk to Readable is great. The abstraction for multiple Comics is not.
 
 
-### Virtual Comics [and why its the only solution]
-  This is where Virtual Comic comes in which is a simple idea but copy-your-homework fit. Instead of trying to build an object that abstracts a Comic or a ComicFile (and no you can't nest Volumes), just make ComicFiles into a Comic with a special flag removing them from the database. Then they retain the same properties without need of special treatment.
-  That also solved the use-case of Comics which **needed** to be independent but also part of a Volume, and allow for quick swapping of each.
+  Why it's not current done is
+  1. Overthinking implementation and requirements instead of writing lists.
+  2. UI required, which I can definitely skip or hack at but haven't
+  3. Having half implemented it and not knowing the state of the codebase
+  4. Overplanning and trying to build everything around it first, when Volume isn't blocked by them.
 
-  Despite how cleanly virtual comic solves the database issue; I didn't think about using it for other solutions that I'll talk now.
-  Volume needs a Chapter dynamic, so you can quick flip between multiple sections of the Volume (Comics) and keep track of where you are. I thought I should save "space"/"data" by once again trying to force Chapters to be Readable objects when splitting ComicFiles into multiple Comics, but trying to implement it showed me how far off the road it is. Virtual Comics needs to be underlying structure of Volumes. And yes that means the 5 page intro to a Volume needs to be it's own Virtual Comic.
+  So next
 
-### Other Volumes Concern
-  Ok so if Volume was just N+1, it would just be Comic. What other issues do I dislike about Volumes that I'm trying to solve?
-  An issue with a certain site is that all tags, artists & details are mashed together making it irritating to read. With Virtual Comics, it quickly solves this problem by having everything hooked to "chapters" then builds the Volume around it. 
+Wait if I have independent Chapters, then tags cant link to them, so the tags could be inaccurate- but you would search tag -> Volume/v_comic so it wouldn't matter?
+
+### Requirements
+  #### Overall
+  - Volume needs to take multiple Readables and act like a single Readable to ComicReader and other system stuff.
+  - Volume details should be editable similar to Comics and inherit only what needed.
+  - Volume should follow CRUD when interacting with the DB.
+
+### Requirements
+  - **Tags:** Some tags will be volume specific (i.e short-stories, best-seller, etc) and be added to the volume. But expect tags to be computed from all children.
+  #### Unique props
+    - **Chapter List:** Unique names for any number of chapters (not linked to Comics)
+    - **Title:** Unique ofc
+    - **Page_mapping & hidden:** This is a long one sorry
+    - **tags, artists, etc:** All other attrs are computed sets from Comics Contents
+
+### TODO before:
+  - virutal_flag needs to be added (and grabbed from previous lib), and the index needs to be added from the comic file without losing that reference during serialization. 
+  - hidden_pages needs to be implemented, with page_mapping overriden in some way that returns a good output to ComicReader. Also affects pageNum.
+
+### What's absolutely needed?
+#### Database
+  Lots of database logic to put here. I did some of Create/Delete a while ago.
+- CREATE: Add Vol_id, with content list. Use pointers to serialize to ids in DB.
+- READ: Lots of cases I'm working on.
+  ComicReader wants current chapter, next/last chapter & entered new chapter signal.
+  Page_mapping needs to match Comic/Readable params
+- UPDATE:
+  Same as Readable, but underlying updates need to bubble up
+- DELETE:
+  On Volume Delete, Delete all virtual comics (assumption is virtual is for Volume use only, so if deref, delete)
+  Comics need to delete links to Volume
+
+#### Volume creation
+  I already did a dropdown that does a lot of work. Will redo that in a bit.
+  CreateVolume lets you add to ContentList and swap them.
+
+#### Volume Editor
+- Primarily just need to edit title and view ContentList. 
+PageEditor would need to wait.
+
+### Optional
+  PageEditor: Helps organization Comics & Volume pages, but would need a lot of work for this and handle the Comic changes.
+  Auto-Chapter: Detects nested folders or pages > 5 with similar prefixes, but ask for user confirmation.
+  Add From ComicFile: (eventually) should let you add from ComicFile directly to Volume, creating a virtual Comic in the process
+
+### TF with Page Mapping
+  Ok so if I want universal Volume page-mapping to work, lets think this out.
+  I need a group data structure for indexes with re-order with hidden.
+  Could be page_order + hidden_index = page_mapping, because hidden needs order.
+  Or page_mapping + hidden_w_index = page_order, only getting used for PageEditor
+
+  Disabling page_reorder until I find a use-case. Hidden/Visible for Volume will exist in Page Editor.
+  1. Comic/Volume specific pages are handled by visible/invisible
+  2. Volume specific order within a Comic I don't know
   
-  Volume having it's own unique or global tags seems redundant, but lets define the situations where this might make sense.
-    [Required]
-    - Tags: There might be volume specific tags that should not be applied to a individual Chapter*; i.e Short-Story Collection, Best-Seller-Connection, etc. So Tags are recommended for Volumes
-    - Title: Obviously it needs it's own title
-    - Most computed properties: These get calculated on the fly and the functions can be changed to fit Volume's requirements
-    - Page_mapping & Page retrieval: This is it's own subject in edge-cases
-    [Optional]
-    - Artists: Artists are defined in a readable, so they can be inherited from it's chapters. Unless we want to define some other definitions of author where are the author compiled or edited the Volume in a way; which doesn't have a current use-case.
-    - Groups: This is also a similar issue to Artists. Optional
+  NOTE: OMG I thought of a use-case. 
+  There are comics with no-dialogue versions, but the uploader was dumb and has pg1-pg1_clean-pg2-pg2_clean. I can split them properly this way.
 
-### What's needed for Volume?
-  1. Page Editor : This needs to be useable for Comics & Volume. Page Editor is almost done for Comics and can be expanded. I just need to hook things together.
-  2. Database source. I gotta make sure Volume actually works like it should, you'd be surprised the amount of database manipulation occurs whenever changes are made in the backend.
-  3. All the edge ca-
+  Ok so I've thought about the cases.
+  [page_num]
+  If page_num changes, unless I have a name -> index link (or image -> index since names can also change) tracking is impossible- so I have to ditch that info, and enable the new indexes.
+  [reorder]
+  I can track the reorder relative to the page_mapping
+  [visible]
+  If Comic hides a page that Volume is visible, do nothing (assume Volume specific)
+  If Comic shows a page that Volume hides, show (assume Comic specific)
 
-### All the edge cases (differing Comics & Volumes)
+  Will elaborate on Volume page editor in PageEditor, but its currently unnecessary.
+  But page mapping, visibility, cover & chapters will be editable there.
 
-  Well, I was going to make a feature list but its better to just list the problem + solution.
+### ContentList
 
-- How does page remapping work with Volume?
-    Volume inherits the pageMapping from each Comic (V or C) and can re-order the comics/chapters.
-    It can also hide or un-hide pages from Comic pageMappings.
-    It cannot modify/override a Comic's pageMapping order.
+So this is the new ChapterList - what Readables make up the pages of Volume.
+I renegged on the idea of forcing Virtual Comic -> Chapter, I'll have free-floating chapters in a 'title - page_idx' format.
+The point of comic tags is to hitch onto Comics when flag is swapped, so ignore all details; they are purely comestic.
 
-    The reason Volume cannot change the **order** of pageMapping's is that there's no use-case to change a Comic's pages solely for a Volume.
-    Say there's a specific page that applies only to a Volume or vice versa, it makes sense to hide that page for the Volume/Comic.
-    So what's a use-case of an order of pages that applies only to a Volume/Comic?
-      1. There's the case where maybe a Comic has Volume specific pages that's not relevant spacially to the Comic (i.e funny pages that could be subject to the end in a compliation.) In this case, might make sense to separate the pageMapping without allowing for re-ordering.
-      2. Any case where a Comic has a specific page that might be ignored (say a Volume credits/index of contents page), this can either be handled with Comic hidden pages via pageMapping, or by Volume splitting these pages into Chapters so they can be 1. ignored by Comic pageMapping 2. Skipped via Chapter select.
+Otherwise they work how you expect, pushing their page_mapping & tags upwards for Volume's use.
 
-    ---
-    In order to have Volume-wide pageMapping be useful, Volume needs to be able to unhide pages which requires an implementation of the HiddenPages variable to be reflected in Comic.
-    While page labelling is helpful, pageMapping is more fundamental.
-
-    This implementation is for later when I see the use-case.
-
-      Comic pageMapping is just an array of ints [int]
-        Hidden pages needs to be [(int, idx)]
-        and then pageEditor is built from combining these two
-        build a function from Readable that combines both for PageEditor & writes both when pageEditor is done
-
-      Volume pageMapping inherits from Comic pageMapping including hidden.
-        I will reference the comic with the pageMapping so Comics can be removed & switched.
-        Wait if Comics are interlaced + volume pageMapping; what does switching ChapterList do? The interlace will have to transfer over right; which requires an remove+insert on the pageMapping... I feel like just remove the comic and insert like new instead.
-
-- Deletion
-    I already did some of this, but unlike Comics which have 1 link to ComicFile; Volume has several. Because Virtual Comics are contained in the Volume, they are deleted along the object. But for Comics, I need to do a back & forth to link the Comic **to** the Volume. Which is why VolumeLink exists, so I know what links to what. As long as that is airtight, Volume deletion is fine & Comics can handle the others.
-    
-    For Comic removal, that volumeLink is needed to remove the reference from the Volume. Unlike Comic which has 1 single reference and can simply be disabled without it's disk data; Volume would need it removed and need to resolve the pageMapping, count & access by itself.
-    I will need an option to have Volume insert a "missing Chapter" or erase the Chapter completely.
-
-### Nice to Haves
-  I talked a lot about the bad, but should talk about the good.
-  Chapter select is something that goes natively into ComicReader; 0 already takes you to the beginning and there should be shortcuts for moving between chapters. The code already allows for arbitary page movement.
-
-  Flag of Volume is already nice to differ Readables, and Virtual comics will always be available for use.
-    I'm thinking of putting v_comics in their own DB; this is cause when moving data, it's harder to matchup virtual comics shared between Volumes (also you can't share them period).
-    Sharing v_comics isn't a use-case though- and if that doesn't happen, then v_comics are always valid.
-
-  Gotta fix the page number as well; that requires a bit of math I think.
-
-
-### Volume/Comic Creation
-  Using a dropdown bypasses a lot of stuff boring stuff (yay). And I programmed DetailPane to handle the Create case so I can have a virtual Volume/Comic and do anything I'd like with it. *Chef's kiss*
-  DetailPane needs proper resizing & layout support though.
+### ComicReader stuff
+  Chapter select & iteration is all I need for UI
+  I already have most of this so whatev
   
-  In the Volume Detail option, you can already add Comics to the ChapterList.
-  However Im adding a [Add From ComicFile] button
-    1. Select a ComicFile; Virtual Comic gets built in the background
-    2. Display a Page Editor (Splitter) based that Virtual Comic for adding breakpoints, declaring chapters & page reorder.
-    3. Returns Virtual Comic(s) built from the Page Editor to be added to the ChapterList.
+  Also page number but that will go into the volume pagemapping code
 
-    This Splitter version needs to handle
-      - Chapter declare
-      - Show/Hide page
-      - Cover image for volume
+## Page Editor (Comic)
+  The QRubberband stuff didn't work, I think that implementation is bad anyways unless I want a native file explorer since I want to move less pages at once.
 
-#### Auto-Chapter
-  This is pretty simple, though I really don't want to do it right now. 
-  1. If nested folders/archives exist, 
-    Make into virtual comics with folder name = parsed title
-  2. If groups of pages > 5 have different prefixes,
-    Prefix = virtual comic name
+  The new idea is a simple list, re-orderable and has buttons for page stuff
 
-  Should be a dialog box / checkbox and I've already ingested Volumes as Comics so its very far down the list.
-  Also virtual comics need a virtual flag, although I'd have that flag in the Volume Details plane anyways.
-  Also see nested folder notes
+  QPageDetail
+  - Current index in Comic
+  - Name of image file (truncated)
+  - Visible
+  - Cover
+  - Hover for thumbnail
+  [optional]
+  - Double spread
 
-
-
-### Page Editor
-  I've wrote some of this; QRubberband didnt work. (I think it's not the best solution since I can't click & drag cleanly)
-  Drag & Drop works, reorder works, Im just tired to go back to it.
-  
-  I need to look at an example of what a video-editor does in terms of timeline stuff and work on that.
-  Zooming, select range (should display start+stop), being able to see insert point
-  All this requires an custom widget. I guess I have to do that; specially to handle all these custom actions & displays.
-
-  Needed
-  - Thumbnails image otherwise it's useless without exit enter
-  - Right-click hides a page (removes it from pageMapping, but should keep its order)
-  - Reset button
-  - Star above cover page
-
+  PageEditor
+  - Reset to default
+  - Save button (or save on close?)
 
 ------
 
 ## QuickTag
-  NOTE: Need to compress these notes
+I'm rethinking this (again).
+Still fixing the same issues-
+  1. Tagging sucks, typing is great but the field doesn't focus and DetailPane covers part of the page.
+  2. Forgetting / Making corrections is annoying to cursor to and search.
 
-  So quick notes because I need to work on something else today.
-  QuickTag tries to solve 2 issues;
-  1. Tagging sucks, typing is great but the field doesn't focus and DetailPane covers part of the screen.
-  2. Forgetting / Making corrections is a huge issue. It's hard to remember what tags are available (specially custom ones) and its hard to cursor to remove a tag.
+QuickTag is simple custom UI.
+- Auto focuses to text box when opened always
+- Alphabetic tags (for now)
+  - Group tags based on user groups
+  - Highlight tags if typed in
+- Use -tag to remove tag
+- Auto save on every tag
 
-  QuickTag is just a custom UI that uses the T keyboard shortcut
-  - Auto focuses cursor/keyboard when opened
-  - Groups tags based on the user feedback for quick review
-  - Highlights tags if they've been used
-  - Quick-add/remove tags using +tag/-tag
+This reduces tag friction, but nothing will change the fact that I can't remember every tag & category
+I'll work on tag category separation later.
 
-All of these address point 1, but only kind of. The friction of some extra mouse/key input to get to tags doesn't come up that often; and for new comics I need to update the name as well like 20% of the time.
+## Shelves
+I want this [so I can track untagged without retyping]
 
-The issue is point 2 is not reallly addressed by QuickTag. The grouping might remind me to not forget about things like artstyle- but specifics are not helped by this issue. So until I can solve that problem, QuickTag is shelved.
-
-### Alternate easier solution - Mini-QuickTag
-
-  So the solution for quick tag was theorized via solving 2 issues-
-  1. Tagging sucks and removing tags sucks. 
-    The current solution of auto-focus, +tag/-tag with an modified dropdown solves this issue perfectly; I'm not going to modify that solution.
-
-  2. Remembering what needs to be tagged and verifying tags exist is difficult.
-    This is not entirely solved by QuickTag & catergories. 
-    
-  
-  NOTE: Difference is that mini-quicktag doesn't show categories 
-      Category: 
-    In my experience, a lot of the issue with tagging is that I cannot remember certain necessary factors based on current actions in the comic. Like I can read a comic that has X artstyle or Y character and forget to add the tag in the first place. This can't be solved with a category flag saying "Add this character" without some AI knowing what to add in the first place. Having a category named "Character" might remind me to add the character, but it's only a suggestion. It's also much harder to add certain vague tags based on less important actions within a story without having the action name right in front of you.
-    I.E `Fight-scene` is a typical big action point that can be easily remembered once you see it. But something like `villian introduction` could be glossed over. `Love interest` could be a tag, it could not be a tag, it might be tagged under `Relationship` or it could not count for the specific rule. There isn't a way to best prompt the right tag without having knowledge of action -> tag; instead of tag -> action.
-      (This gives a good reasoning for Index Editor, but category can provide a better lookup but doesn't fix the knowledge issue)
-
-    Therefore it makes sense to separate the QuickTag from the Category view implementation, and this way I can have that advantage away from category implementation. QuickTag will add some lookup ability when checking already added tags, but category requires something else.
+Basically its just library with a filter built-in, I already did the lay-up but I need to make it so library & DB can talk to each other-
+Or the Library can just listen to the detailsChanged and remove it if it fails filter.
 
 
 ## UI Improvements

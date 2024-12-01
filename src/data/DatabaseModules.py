@@ -59,7 +59,8 @@ class DB_Map(object):
             self.volumes:List[Volume] = []
 
     def __init__(self) -> None:
-        self.CF_Comic:Dict[ComicFile, List[Comic]] = {}
+        
+        self.CF_Comic:Dict[ComicFile, List[Comic]] = {} # Comic file to Comic
         self.comic_CF:Dict[Comic, ComicFile] = {}
         self.comic_Volume:Dict[Comic, List[Volume]] = {}
         self.volume_Comic:Dict[Volume, List[Comic]] = {}
@@ -251,6 +252,7 @@ class DB_Manager(object):
         return f"{Readable.ID_Type.COMIC}{comic_id}"
 
     def getVolumeId():
+        "Get a volume id to identify the volume"
         with DB_Manager.volume_seedLock:
             vol_id = DB_Manager.volume_seed
             DB_Manager.volume_seed += 1
@@ -317,8 +319,8 @@ class DB_Manager(object):
         # NOTE: If anything other than volumeLink is calc'ed from comicList, use a helper function
         # TODO: Use Volume link instead
         for volume in volumeList:
-            if comic in volume.chapterList:
-                volume.chapterList.remove(comic)
+            if comic in volume.contentList:
+                volume.contentList.remove(comic)
         
         DB_Manager.cls_logger.info(f"Comic {comic} deleted from the DB")
         DB_Manager.DB_ANTENNA.comicDeletedSgl.emit(comic)
@@ -405,7 +407,7 @@ class DB_Manager(object):
         """
         DB_Manager.volumeObjList.remove(volume) # ew list removal
         DB_Manager.removeComicFromIndexes(volume)
-        for comic in volume.chapterList:
+        for comic in volume.contentList:
             try:
                 comic.volumeLink.remove(volume)
             except KeyError as e:
@@ -653,8 +655,9 @@ class DB_Manager(object):
 
                 # Clean-up DB stuff
                 loadedDB['load'] = True
-                AppSettings.QUICK_LOAD = False  # Set quick load to false after
-                DB_Manager.comic_seed = highestComicId+1
+                # AppSettings.QUICK_LOAD = False  # Set quick load to false after
+                # This turns off quick_load, set a proper variable for when database ingest is complete
+                DB_Manager.comic_seed = highestComicId+1    
                 DB_Manager.volume_seed = highestVolumeId+1
 
         except FileNotFoundError as fne:
@@ -951,7 +954,7 @@ class DB_Manager(object):
 
         for volume in DB_Manager.volumeObjList:
             DB_MAP.volume_Comic[volume] = []
-            for comic in volume.chapterList:
+            for comic in volume.contentList:
                 if comic.isComic: # Don't add virtual
                     DB_MAP.volume_Comic[volume].append(comic)
                     DB_MAP.comic_Volume[comic].append(volume)

@@ -355,7 +355,7 @@ class ReadableLibrary(QScrollArea):
         DB_Manager.DB_ANTENNA.volumeDeletedSgl.connect(self.removeComic)
 
         # Queuing system
-        self.comicLoadQueue:List[Readable] = [] # FIXME: USE QUEUE
+        self.comicLoadQueue:List[Readable] = [] # This is sequential, its fine
         self.comicLoadTimer:QTimer = QTimer()
         self.comicLoadTimer.setInterval(ReadableLibrary.QUEUE_CHECK_INTERVAL)
         self.comicLoadTimer.timeout.connect(self.evalComicQueue)
@@ -393,6 +393,9 @@ class ReadableLibrary(QScrollArea):
         parentWidgetSize:QSize = self.size()
         self.containerWidget.setMinimumWidth(int(parentWidgetSize.width()))
         self.containerWidget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        
+        if (AppSettings.QUICK_LOAD):
+            self.containerWidget.setVisible(False)
 
         # Detail pane
         self.detailPane:DetailsPane = DetailsPane(gblSuggestWidget=suggestWidget, parent=self)
@@ -510,7 +513,7 @@ class ReadableLibrary(QScrollArea):
         comicPanel.openAndReadComicSignal.connect(lambda readable: self.openAndReadComicSignal.emit(readable))
 
         # Make sure comicPanel reacts to search query on input
-        # NOTE: Does not work with searchExp
+        # TODO: Does not work with searchExp
         if self.lastSearchStr:
             # comicPanel.setDisabled(not ReadableLibrary.isSearchTxtInReadable(readable, self.lastSearchStr))
             FlowLayout.setHiddenFlag(comicPanel, not ReadableLibrary.isSearchTxtInReadable(readable, self.lastSearchStr))
@@ -541,8 +544,8 @@ class ReadableLibrary(QScrollArea):
         amount:int = ReadableLibrary.PANEL_TIME_PER_ITER
         
         # self.containerWidget.setUpdatesEnabled(False)
-        if (AppSettings.QUICK_LOAD):
-            self.containerWidget.setVisible(False)
+        # if (AppSettings.QUICK_LOAD):
+        #     self.containerWidget.setVisible(False)
         
         while amount > 0 and len(self.comicLoadQueue) > 0:
             readable:Readable = self.comicLoadQueue.pop(0)
@@ -554,13 +557,14 @@ class ReadableLibrary(QScrollArea):
 
             amount -= minusAmount
         # QApplication.processEvents()
-        if (AppSettings.QUICK_LOAD):
-            self.containerWidget.setVisible(True)
+        # if (AppSettings.QUICK_LOAD):
+        #     self.containerWidget.setVisible(True)
         # self.containerWidget.setUpdatesEnabled(True)
 
         if self.pauseComicQueueBool and not self.comicLoadQueue:
             self.comicLoadTimer.stop()
             self.logger.info(f"Finished library panels {self.loadComicPanelsTimer.readHStr()}")
+            self.containerWidget.setVisible(True)
             GLOBAL_REF_OBJECT.status1.setText(f"{self.loadComicPanelsTimer.readHStr()}")
         self.logger.log(logging.NOTSET, f"Comic queue was {len(self.comicLoadQueue)}")
     
@@ -643,7 +647,7 @@ class ReadableLibrary(QScrollArea):
 
         self.comicTotalLabel = QLabel(self.displayedFilterStatusTxt)
         def delLabelRef ():
-            self.logger.info("Sidebar: Deleting ref to total label")
+            self.logger.debug("Sidebar: Deleting ref to total label")
             self.comicTotalLabel = None
         self.comicTotalLabel.destroyed.connect(delLabelRef)
 
@@ -1074,7 +1078,7 @@ class DetailsPane(QScrollArea):
         if self.readable.isNotInDB:
             self.saveChgBtn.setText('Create*')
 
-        self.comicFileDetails.setText(','.join([cf.filename for cf in self.readable.getAllComicFiles() if cf]))
+        self.comicFileDetails.setText(','.join([cf.filepath.name for cf in self.readable.getAllComicFiles() if cf]))
         self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in self.readable.getAllComicFiles() if cf]))
 
         totalBytes:int = sum([cf.getByteSize() for cf in self.readable.getAllComicFiles() if cf])
@@ -1408,7 +1412,7 @@ class ComicReader(QScrollArea):
             volumeText = '' 
             if isinstance(self.readable, Volume):
                 c, i = self.readable.getCurrentChapter(self.currPageIdx)
-                volumeText = f" - {c.details.title}[{i+1}/{len(self.readable.chapterList)}]"
+                volumeText = f" - {c.details.title}[{i+1}/{len(self.readable.contentList)}]"
             self.readableTitle.setText(f"{cf.directoryList[pg_map_idx]}{volumeText}")
             self.readableTitle.adjustSize()
 

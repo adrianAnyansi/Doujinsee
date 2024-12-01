@@ -263,7 +263,7 @@ class MainWindow(QMainWindow):
         # Had the same issue with QThread
         self.closeTabAction = QAction("Close Tab")
         self.closeTabAction.setShortcuts([QKeySequence('Ctrl+W')])
-        self.closeTabAction.triggered.connect(self.closeTabHandler)
+        self.closeTabAction.triggered.connect(partial(self.closeTabHandler, tab_idx=None))
 
         self.cycleFwdAction = QAction("Go Next Tab")
         self.cycleBackAction = QAction("Go Prev Tab")
@@ -582,8 +582,8 @@ class MainWindow(QMainWindow):
 
     def closeTabHandler(self, tab_idx:int=None):
         "Close tab shortcut was called"
-        self.logger.info(f"Close tab triggered {tab_idx}")
-        if (tab_idx == None):
+        self.logger.debug(f"Close tab triggered {tab_idx}")
+        if (tab_idx == None or tab_idx == False):
             tabWidget = self.centerTabWidget.currentWidget()
         else:
             tabWidget = self.centerTabWidget.widget(tab_idx)
@@ -602,7 +602,7 @@ class MainWindow(QMainWindow):
                 comicReadable.unloadAllPages()
                 self.readableHistory.append(comicReadable)
         
-        if tab_idx == None:
+        if tab_idx == None or tab_idx == False:
             tab_idx = self.centerTabWidget.currentIndex()
         self.centerTabWidget.removeTab(tab_idx)
         tabWidget.destroy() # destroys all aspects of the widget
