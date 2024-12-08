@@ -3,27 +3,27 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-
 Comic pre-req
-  Add virtual flag, default & import.
-  Rewrite the code to work with this flag
-  I can write hiddenPages prop as well (using the index method)
+  hiddenPages doesn't matter until PageEditor
 
-Volume
+Now I'm changing contentlist name, making sure thats consistent
 
+I'm going to ignore chapter markers right now, its hard to do properly & test
+Hidden/Markers are page dependent and can be extended once UI is ready
+  Chapters can be inferred by contentList; then I can add markers on the new version import
 
-Volume (as Readable)
-  ok Comic does
-  - Indexing (add, edit & remove)
-    - DO NOT ALLOW TAG REMOVAL
-  - Reading (get/show pages, manage page order)
-  - Serializing (add/remove from DB)
-    
-    - ON Deletion of Comic, need to change to Virtual if in a Volume
-  - DetailPaning (adding tags/removing)
+Ok the db volume stuff is fine, I need to verify the pageMapping stuff.
+Volume right now is directly going from Page -> Comic.ComicFile instead of Page -> Page_Mapping -> ComicFile + pg_idx.
+It will need a [comic,pg_idx] reference, which means hidden is now [comic,idx,pg_idx] which is plain awful lol.
 
-Virtual comics is shelved until DetailPane & PageEditor & ComicFileEditor get reworked
-Review serialize ingest- mapping version to version will be useful
+checklist
+- indexing (ignore, need to change UI for this)
+  Volume Tags are the only thing different
+- Deletion check (and virtual comics check there)
+- volume is done except for pageMapping and Volume Editor, neither are required
+
+QuickTag
+Lets do quicktag here, I dunno what to do next
 
 # Active thoughts
 
@@ -123,6 +123,11 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 
 - Bug with inputting _ has already been (FIXED)
     Need to make it so certain crashes do not get propogated upwards to the main window
+
+- Remove the bad colorization with tags & etc
+
+- Add colors to config file so I can address them instead of putting numbers
+  Prob rewrite it so I can do color (header) -> list of tags
 
 
 # TODO List

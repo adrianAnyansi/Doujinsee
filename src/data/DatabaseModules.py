@@ -346,6 +346,16 @@ class DB_Manager(object):
                 # FIXME: Virtual comics are not built here...
         
         return DB_Manager.createComicWithDB(comic_json)
+    
+    def getComicById(comic_id:str):
+        """
+        Return comic based on id. Intended to be used by Volume on creation
+        """
+        comic:Comic = DB_Manager.comicById.get(comic_id)
+        if comic:
+            return comic
+        else:
+            DB_Manager.cls_logger.warning("Tried to retrieve a comic not in DB")
                 
     def createComicWithDB(c_json:Dict, keepId:bool=False):
         """
@@ -373,7 +383,7 @@ class DB_Manager(object):
                 indexRef = DB_Manager.indexBookByFlag[ind_index.flag].indexAppendix
                 indexRef.setdefault(ind_index, set()).add(readable) # add to index ref
         
-        # NOTE: Resolve duplicate titles
+        # TODO: Resolve duplicate titles
         DB_Manager.updateReadableTitle(readable, None, c_details.title) # Add to title index
 
     def removeComicFromIndexes(readable:Readable):
@@ -426,8 +436,9 @@ class DB_Manager(object):
 
     def createVolumeWithDB(v_json) -> Volume:
         "Build Volume using Comics or VirtualComics in current DB"
-        comicList:List[Comic] = [DB_Manager.retrieveComic(comic_json) for comic_json in v_json[Volume.JSONName.CHAPTER_LIST]]
-        return Volume.Build(v_json[Readable.JSONName.ID], comicList, v_json)
+        # comicList:List[Comic] = [DB_Manager.retrieveComic(comic_json) for comic_json in v_json[Volume.JSONName.CHAPTER_LIST]]
+        contentList:List[Comic] = [DB_Manager.getComicById(comic_id) for comic_id in v_json[Volume.JSONName.CONTENT_LIST]]
+        return Volume.Build(v_json[Readable.JSONName.ID], contentList, v_json)
 
     def addNewReadableToDB(readable:Readable):
         "If without id, add an id and add to DB"
@@ -485,6 +496,7 @@ class DB_Manager(object):
 
         if propName in [Readable.Details.Prop.TITLE, Readable.Details.Prop.JPN_TITLE]:
             stripped_title:str = add_prop.strip()
+            # TODO: Remove_prop should just be the previous title, dont rely on upstream
             if propName == Readable.Details.Prop.TITLE:
                 DB_Manager.updateReadableTitle(readable, remove_prop, stripped_title)
             else:
@@ -493,7 +505,7 @@ class DB_Manager(object):
             DB_Manager.updateReadableGenericDetail(readable, propName, add_prop)
         elif propName in DB_Manager.PropEdit.L_INDEXES:
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
-        elif propName == Volume.JSONName.CHAPTER_LIST:
+        elif propName == Volume.JSONName.CONTENT_LIST:
             readable:Volume = readable
             readable.setChapterList(add_prop) # NOTE: Because order is important, diff is ignored
         
@@ -516,7 +528,7 @@ class DB_Manager(object):
         "Update readable indexes & groups. NOTE: Either can be None"
 
         if not remove_indexSet and not add_indexSet:
-            DB_Manager.cls_logger.warn(f'For {readable} {remove_indexSet} & {add_indexSet} are empty')
+            DB_Manager.cls_logger.warning(f'For {readable} {remove_indexSet} & {add_indexSet} are empty')
             return
 
         check_indexTerm:IndexTerm = next(iter(remove_indexSet or add_indexSet)) # gen iterator for first value

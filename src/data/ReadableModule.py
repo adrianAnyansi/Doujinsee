@@ -144,8 +144,9 @@ class Readable(object):
 
     @property
     def isVirtual(self):
-        "True if this has a certain id and is not in the DB_Manager"
-        return self.id.startswith(Readable.ID_Type.VIRTUAL_COMIC)
+        "True if this Readable is only intended to be used by Volume"
+        raise NotImplementedError("Virtual is not implmented by class")
+        # return self.id.startswith(Readable.ID_Type.VIRTUAL_COMIC)
 
     @property
     def isComic(self):
@@ -509,7 +510,9 @@ class Comic(Readable):
             }
         self.details = Readable.Details(**comic_details)
 
-
+    @property
+    def isVirtual(self):
+        return self.virtualFlag
 
     def setDefaultPageMapping(self):
         """
@@ -550,16 +553,6 @@ class Comic(Readable):
         "Comic doesn't have Chapters, should throw a different error or not be called"
         return self
 
-    # def getPage(self, page_idx:int, cacheOnly=True) -> QImage:
-    #     "Return QImage/QMovie depending on Comic mapping to comicFile"
-    #     cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
-    #     return cf.getPage(n_page_idx, noPrefetch=True, cacheOnly=cacheOnly)
-
-    # def loadPageToCache(self, page_idx:int) -> None:
-    #     "Load QImage/QMoive without returning value"
-    #     cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
-    #     return cf.getPage(n_page_idx, noPrefetch=True)
-
     @property
     def orphaned(self):
         "Helper func to tell if the Comic is missing on-disk"
@@ -587,9 +580,8 @@ class Comic(Readable):
         new_comic.downloadDate = datetime.fromisoformat(comicJSON[Comic.JSONName.DOWNLOAD_DATE])
 
         new_comic.pageMapping = comicJSON[Comic.JSONName.PAGE_MAPPING]
-        # new_comic.pageCount = len(new_comic.pageMapping) # pageCount is not saved
-        new_comic.hiddenPages = comicJSON.get('hiddenPages', [])
-        new_comic.virtualFlag = comicJSON.get('virtual', False)
+        new_comic.hiddenPages = comicJSON.get(Comic.JSONName.HIDDEN_PAGES, [])
+        new_comic.virtualFlag = comicJSON.get(Comic.JSONName.VIRTUAL_FLAG, False)
         
         # new_comic.volumeLink = set(comicJSON.get(Comic.JSONName.VOLUME_LINK, []))
         # NOTE: VolumeLinks should be generated on READ, ignore directory/relative dbs for now
@@ -829,6 +821,7 @@ class Volume(Readable):
         self.pageMapping:List[int] = None # Just here so it breaks things that shouldn't run
         self.chapterHiddenPages:List[Tuple[int, int]] = None
         # NOTE: Don't run pageMapping, Volume doesn't control order
+        
         # generate hidden pages from chpaterList
         if captureHiddenPages:
             self.genHiddenPages()
@@ -842,7 +835,7 @@ class Volume(Readable):
         # Create Volume-overridden Detail object
         if contentList and not volume_details:
             volume_details = {
-                "title": contentList[0].details.title
+                "title": "Vol:"+contentList[0].details.title
             }
         self.details:Volume.VolumeDetails = Volume.VolumeDetails(**volume_details, chapterList=self.contentList)
 
@@ -917,13 +910,13 @@ class Volume(Readable):
     # NOTE: Should define how (forgot my thought)
 
     @staticmethod
-    def Build(volume_id:str, chapterList:List[Comic], volumeJSON:Dict) -> "Volume":
+    def Build(volume_id:str, contentList:List[Comic], volumeJSON:Dict) -> "Volume":
         """
         Build a Volume object from a database. 
         ComicList will be built in advance by DB_Manager
         """
 
-        new_vol:Volume = Volume(volume_id, contentList=chapterList, 
+        new_vol:Volume = Volume(volume_id, contentList=contentList, 
                                 volume_details=volumeJSON[Comic.JSONName.DETAILS], 
                                 captureHiddenPages=False)
 
@@ -937,6 +930,7 @@ class Volume(Readable):
 
         return new_vol
 
+    # NOTE: I don't know the use-case of this
     @staticmethod
     def isVirtualComicJSON(comicJSON:Dict) -> bool:
         "Return bool if this comicJSON is virtual and should be built by DB_Manager"
@@ -945,7 +939,8 @@ class Volume(Readable):
     class JSONName(object):
         VOLUME_ID = 'volume_id'
         CREATE_DATE = 'createDate'
-        CHAPTER_LIST = 'comicList'
+        # CHAPTER_LIST = 'comicList'
+        CONTENT_LIST = 'contentList'
         CHAPTER_HIDDEN_PAGES = 'chapterHiddenPages'
 
     def toJSON(self) -> object:
@@ -955,7 +950,7 @@ class Volume(Readable):
 
         json_obj = {
             Volume.JSONName.VOLUME_ID: self.volume_id,
-            Volume.JSONName.CHAPTER_LIST: [comic.toVolumeJSON() for comic in self.contentList],
+            Volume.JSONName.CONTENT_LIST: [comic.id for comic in self.contentList],
             Comic.JSONName.DETAILS: self.details.toJSON(),
             Comic.JSONName.COVER_IMG_IDX: self.coverImageCF_PgIdx,
             Comic.JSONName.COVER_IMG_FILENAME: self.coverImageFileName,
@@ -963,12 +958,12 @@ class Volume(Readable):
             Volume.JSONName.CHAPTER_HIDDEN_PAGES: self.chapterHiddenPages
         }
 
-        return json_obj | superJson
+        return superJson | json_obj
 
     # --------------------- Volume functions ---------------------------------
 
-    def setChapterList(self, chapterList:List[Comic]):
-        "Set the internal chapterList, and update their links"
+    def setChapterList(self, contentList:List[Comic]):
+        "Set the internal contentList, and update their links"
 
         if self.contentList:
             for comic in self.contentList:
@@ -977,9 +972,9 @@ class Volume(Readable):
                 except KeyError as e:
                     self.logger.warning(f'Attempted to remove a VolumeLink from non-linked Comic {comic}')
         
-        self.contentList = chapterList
+        self.contentList = contentList
         
-        for comic in chapterList:
+        for comic in contentList:
             comic.volumeLink.add(self)
             # NOTE: Emitting change just in case
             comic._antenna.detailChangedSgl.emit()

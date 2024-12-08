@@ -1,0 +1,233 @@
+
+import logging
+from PyQt6.QtWidgets import *
+from PyQt6.QtGui import *
+from PyQt6.QtCore import *
+
+from data.ReadableModule import Readable
+from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
+     TransparentScrollBar, SettingsProperty, QCustomTextEdit, TagWidget
+
+from data.DatabaseModules import DB_Manager
+from data.IndexModule import IndexSet, IndexTerm, IndexValidator
+
+class QuickTagPanel(QFrame):
+    """
+    Panel showing all tags of a Readable 
+    Designed to be a faster way of adding & removing tags
+
+    Auto focuses to textedit when opened
+    """
+
+    MAX_HEIGHT = 800
+
+    panelCloseSgl = pyqtSignal()
+
+    def __init__(self, gblSuggestWidget, readable:Readable, parent:QWidget = None) -> None:
+        "Create Quick Tag, add Readable later"
+        super(QuickTagPanel, self).__init__(parent=parent)
+    
+        self.readable:Readable = readable
+        self.logger:logging.Logger = logging.getLogger("QuickTagPanel")
+        self.gblSuggestWdg:SuggestionWidget = gblSuggestWidget
+        self.rdbTagList:IndexSet = readable.details.tags
+        # self.allTagsList =  # all tags
+        self.currTagList = list(DB_Manager.tagMasterIndexSet) # grab ref to all tags
+
+        self.setMinimumSize(400, 450)
+        centerLayout = QVBoxLayout()
+        self.setLayout(centerLayout)
+
+        self.titleFrame = QFrame()
+        self.titleFrame.setLayout(QHBoxLayout())
+        title = QLabel("QuickTag")
+        title.setFont(QFont("Candara", 18, QFont.Weight.Bold))
+        self.titleFrame.layout().addWidget(title)
+        
+        comicDetail = QLabel(readable.details.title)
+        comicDetail.setFont(QFont("Candara", 8))
+        self.titleFrame.layout().addWidget(comicDetail)
+        centerLayout.addWidget(self.titleFrame)
+
+        # Now there's a scrollarea for all tags that fills the middle
+        self.tagScrollArea = QScrollArea()
+        self.tagFrame = QFrame()
+        # self.tagFrame.setFixedWidth(800)
+        # self.tagFrame.setFixedSize(800, 800)
+        # self.tagFrame.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Minimum)
+        self.tagLayout = QVBoxLayout()
+        self.tagFrame.setLayout(self.tagLayout)
+        # NOTE: If I add multiple widgets, it shrinks horizontally for some reason on 2-3 letter tags
+        # Need to insert a stretch at the bottom and manage it
+        # self.tagFrame.layout().setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        # self.tagFrame.layout().setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        # self.tagFrame.layout().setSpacing(2)
+        self.tagLayout.insertStretch(-1, 0)
+        self.spacer = self.tagLayout.itemAt(0)
+        self.tagScrollArea.setWidget(self.tagFrame)
+        self.tagScrollArea.setWidgetResizable(True)
+
+        centerLayout.addWidget(self.tagScrollArea)
+        # Update tag list
+        self.refreshReadableTagList()
+
+        self.removeCheckbox = QCheckBox("Remove")
+        self.removeCheckbox.setCheckable(True)
+        # TODO: When updated to Qt 6.7, use checkStateChanged
+        self.removeCheckbox.stateChanged.connect(self.handleRemoveChanged)
+        centerLayout.addWidget(self.removeCheckbox)
+
+        self.tagsTextBox = QCustomTextEdit(singleLine=True)
+        self.tagsTextBox.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.tagsTextBox.setStyleSheet("""
+                background-color: #9458e3; 
+                border: none
+            """)
+        baseFont = QFont('Segoe UI', pointSize=10, weight=600)
+        baseFont.setWordSpacing(2)
+        self.tagsTextBox.setFont(baseFont)
+        self.tagsTextBox.document().setDefaultFont(baseFont)
+        if gblSuggestWidget:
+            self.tagsTextBox.setSuggestWidget(gblSuggestWidget)
+            self.tagsTextBox.textChanged.connect(self.manageTextChangeEvent)
+            self.tagsTextBox.updOptOBJList(self.currTagList)
+        
+        self.tagsTextBox.keyPressAfterEvent = self.handleKeyAfterEvent
+
+        centerLayout.addWidget(self.tagsTextBox)
+
+
+    # ===============================================================
+
+    # def handleTagChange(self, setWidget, bool_value):
+
+    #     self.logger.info("Updated value")
+    #     # update tags on readable & update tags on 
+
+    def handleRemoveChanged(self, new_state:int):
+        "Update the suggest widget based on adding/removing tag state"
+        # self.logger.info("changed remove state")
+        # TODO: When updating to PyQt6.7, dont need to check integer
+        
+        if new_state == Qt.CheckState.Checked.value:
+            self.currTagList = list(self.rdbTagList)
+        else:
+            self.currTagList = list(DB_Manager.tagMasterIndexSet)
+
+        self.tagsTextBox.updOptOBJList(self.currTagList, forceUpdate=True)
+        
+    def manageTextChangeEvent(self):
+        """
+        Handle textChanged event from textEdit
+        Show suggestWidget based on text
+        """
+
+        edit_text_str:str = self.tagsTextBox.getEditablePlainText().strip()
+
+        if self.tagsTextBox.suggestWidget != None:
+            if edit_text_str == "" or not self.currTagList:
+                # Hide suggestWidget
+                self.tagsTextBox.suggestWidget.hide()
+            else:
+                # show suggest widget with updated filter options
+                self.tagsTextBox.connectSuggestWidget(self.selectFromSuggest)
+                self.tagsTextBox.suggestWidget.filterOptionList(edit_text_str)
+                self.tagsTextBox.suggestWidget.repaintSuggestWidget()
+                self.tagsTextBox.showSuggestBelowCursor()
+
+    def selectFromSuggest(self, suggest_text:str, item_idx:int=None):
+        """
+        Add index from Suggest Widget
+        """
+        
+        new_index_text = str(self.currTagList[item_idx])
+        self.updateReadableTagList(new_index_text)
+
+        if self.tagsTextBox.suggestWidget:
+            self.tagsTextBox.suggestWidget.hide()
+
+    def handleKeyAfterEvent(self, keyEvent:QKeyEvent):
+        """
+        Add index to IndexList if Enter is pressed.
+        Als toggle the remove checkbox if -, + or = is pressed in empty string
+        """
+
+        if keyEvent.key() in [Qt.Key.Key_Minus, Qt.Key.Key_Plus, Qt.Key.Key_Equal] and \
+            self.tagsTextBox.getEditablePlainText().strip() == "":
+            # Textbox is empty and - key is pressed, toggle remove checkbox
+            minus_key = keyEvent.key() == Qt.Key.Key_Minus
+            self.removeCheckbox.setChecked(minus_key)
+            # keyEvent is handled, do not put in textbox
+            keyEvent.accept()
+            return True
+
+        if keyEvent.key() in [Qt.Key.Key_Return]:
+            # Add the current text as a new index
+            edit_str = self.tagsTextBox.getEditablePlainText().strip()
+            if edit_str == "": # ignore empty string
+                return False
+            
+            self.updateReadableTagList(edit_str)
+            keyEvent.accept()
+
+            if self.tagsTextBox.suggestWidget:
+                self.tagsTextBox.suggestWidget.hide()
+            return True
+        
+    def updateReadableTagList(self, modified_tag:str):
+        """
+        Update the indexList in the readable
+        """
+
+        removeTag = self.removeCheckbox.isChecked()
+        
+        if (removeTag and modified_tag in self.rdbTagList.strList):
+            # check if in indexList, and remove if so
+            self.logger.info(f"Removing tag {modified_tag}")
+            removeIndexSet = set([IndexTerm(modified_tag, IndexTerm.Flag.TAG)])
+            DB_Manager.updateReadableProperty(self.readable,
+                    DB_Manager.tagIndexBook.indexPropName, remove_prop=removeIndexSet)
+        elif not removeTag:
+            # Add tag to readable
+            self.logger.info(f"Adding tag {modified_tag}")
+            addIndexSet = set([IndexTerm(modified_tag, IndexTerm.Flag.TAG)])
+            DB_Manager.updateReadableProperty(self.readable,
+                    DB_Manager.tagIndexBook.indexPropName, add_prop=addIndexSet)
+        
+        # Clear the text box
+        self.tagsTextBox.blockSignals(True)
+        self.tagsTextBox.clear()
+        self.tagsTextBox.blockSignals(False)
+
+        self.refreshReadableTagList()
+        # NOTE: Calling this to update the tags
+        self.handleRemoveChanged(self.removeCheckbox.checkState().value)
+            
+    def refreshReadableTagList(self):
+        "Show tags in scrollbar"
+
+        # Get tag frame, sort tags
+
+        sortedTagList = self.rdbTagList.strList.copy()
+        sortedTagList.sort()
+        tagLayout = self.tagFrame.layout()
+
+        # Have to remove the spacer
+        tagLayout.removeItem(self.spacer)
+
+        while tagLayout.count() < len(sortedTagList):
+            new_tag = TagWidget()
+            tagLayout.addWidget(new_tag)
+            # tagLayout.setAlignment(new_tag, Qt.AlignmentFlag.AlignTop)
+
+        for idx in range(tagLayout.count()):
+            item = tagLayout.itemAt(idx)
+            tagWgt:TagWidget = item.widget()
+            if idx < len(sortedTagList):
+                tagWgt.setTag(str(sortedTagList[idx])+f'[{idx}]')
+                # set background and stuff
+                tagWgt.setHidden(False)
+            else:
+                tagWgt.setHidden(True)
+
+        tagLayout.addItem(self.spacer)

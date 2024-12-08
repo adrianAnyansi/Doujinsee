@@ -1,0 +1,92 @@
+from PyQt6.QtWidgets import *
+from PyQt6.QtCore import *
+
+import logging
+import sys
+
+from ui.ShelfModule import *
+from ui.ReadableEditModule import *
+from ui.UIWidgets import *
+
+from pathlib import Path
+from random import choice
+
+class WidgetBidgetWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+
+        self.logger = logging.getLogger('WidgetBidget')
+        self.logger.info("Starting Widget Bidget")
+
+        self.setWindowTitle(f"WidgetBidget")
+        self.setMinimumSize(1280, 800)
+
+        self.centerWidget = QWidget()
+        self.setCentralWidget(self.centerWidget)
+        self.setContentsMargins(0,0,0,0)
+
+        testPath = Path("./test/widgetbidget_settings/doujinsee.dds")
+        # Override updateStatusText func as we don't have the status
+        DB_Manager.updateStatusText = lambda len, msg: None
+        loadDBRet = DB_Manager.loadRootDatabase(testPath)
+        # print(f"Load DB result {loadDBRet}")
+
+        self.addQuickTag()
+
+    def addTestUI(self):
+        """
+        Whatever widget I'm testing gets added here
+        """
+
+        # Add bidget
+        self.tag1 = TagWidget(parent=self.centerWidget, text="textHere")
+        self.tag1.move(200, 200)
+
+        self.tag2 = TagWidget(parent=self.centerWidget, text="Really long tag omg why is this so long", background_color="blue")
+        self.tag2.move(000, 100)
+        self.tag2.closeTagSgl.connect(lambda: self.tag2.deleteLater())
+
+        self.tag1 = TagWidget(parent=self.centerWidget, text="Texty text", closeBtn=False)
+        self.tag1.move(100, 400)
+
+    def addQuickTag(self):
+
+        optionList=['tag1', 'tag2', 'tag3', 'tag4']
+
+        self.gblSuggest = SuggestionWidget(parent=self, optionList=optionList)
+        self.gblSuggest.hide()
+        
+        # randomReadable = choice(DB_Manager.comicObjList)
+        randomReadable = DB_Manager.bookByTitle["Shaman King"]
+
+        self.quickTag = QuickTagPanel(gblSuggestWidget=self.gblSuggest, readable=randomReadable,
+                                      parent=self.centerWidget)
+        
+        # self.detail = DetailsPane(gblSuggestWidget=self.gblSuggest, parent=self.centerWidget)
+        # self.detail.setReadable(randomReadable)
+
+
+        
+window = None
+app = None
+
+if __name__ == "__main__":
+# =============================================
+# Build window and show
+    
+    app = QApplication(sys.argv)
+    window = WidgetBidgetWindow()
+
+    window.show()
+
+    consoleHandler = logging.StreamHandler(sys.stderr) # Std error by default
+    consoleHandler.setLevel(logging.INFO)
+
+    rootLogger = logging.getLogger()
+    rootLogger.setLevel(logging.DEBUG)
+    rootLogger.addHandler(consoleHandler)
+
+    window.logger.info("Widget Bidget open")
+
+
+    sys.exit(app.exec())

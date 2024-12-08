@@ -221,8 +221,11 @@ class ComicPanel (QFrame):
         elif self.readable.isVolume:
             fillTopCorner(QColor("#5D3FD3"))
 
-        elif self.readable.hasAnimated: # TODO: Needs to be looked at
+        elif self.readable.isVirtual:
             fillTopCorner(QColorConstants.Cyan)
+
+        elif self.readable.hasAnimated: # TODO: Needs to be looked at
+            fillTopCorner(QColorConstants.Yellow)
 
         elif self.readable.getAllComicFiles()[0].type == ComicFile.FOLDER:
             pass    # this is sort of pointless, folder is not meaningful
@@ -862,6 +865,12 @@ class DetailsPane(QScrollArea):
         # self.verticalScrollBar()
         # TODO: Size should be editable via style sheet
         # TODO: Disable horizontal, should never be larger than main window
+        self.setObjectName("DetailPane")
+        self.setStyleSheet(f"""
+        QFrame[objectName*="DetailPane"] {{
+            border: 1px solid #bd1090;
+        }}
+        """)
 
         self.resizeEvent = self.resizeHandler # override resize
         # self.containerWidget.resize(450, DetailsPane.MAX_HEIGHT)
@@ -1108,7 +1117,7 @@ class DetailsPane(QScrollArea):
 
         if self.readable:
             self.readable.genPageMapping()
-            self.setCoverThumbnail()
+            self.readable.setCoverThumbnail()
 
     def resizeHandler(self, resizeEvent:QResizeEvent):
         " Resize container widget"
@@ -1177,7 +1186,7 @@ class DetailsPane(QScrollArea):
             elif settingProp == self.volumeEditor:
                 comicList:List[Readable] = settingProp.getValue()
 
-                DB_Manager.updateReadableProperty(self.readable, Volume.JSONName.CHAPTER_LIST, None, comicList)
+                DB_Manager.updateReadableProperty(self.readable, Volume.JSONName.CONTENT_LIST, None, comicList)
                 pass
             # elif settingProp == self.pageEditor:
                 # pass

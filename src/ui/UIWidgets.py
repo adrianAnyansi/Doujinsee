@@ -420,7 +420,11 @@ class SuggestionWidget(QListWidget):
         self.scrollToItem(self.item(currentItemIdx))
 
     def acquireSuggestWidget(self, parentWidget:QWidget, connFunc:Callable):
-        "Using the internal lock, acquire lock and connect function"
+        """
+        Using the internal lock, acquire lock and connect function
+        The connFunc will be called once an object is selected, returning the params
+        Func (item_raw_text, item_idx)
+        """
 
         if self.connectedWidget:
             if self.connectedWidget == parentWidget: 
@@ -1158,9 +1162,11 @@ class QCustomTextEdit(QTextEdit):
     def connectSuggestWidget(self, func):
         "Helper function, connects if not connected"
         
+        if self.suggestWidget and not self.suggestWidget.hasSuggestWidget(self):
+            self.suggestWidget.acquireSuggestWidget(self, func)
         # TODO: Circular dependancy here
-        if not GLOBAL_REF_OBJECT.ISW_WIDGET.hasSuggestWidget(self):
-            GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, func)
+        # if not GLOBAL_REF_OBJECT.ISW_WIDGET.hasSuggestWidget(self):
+        #     GLOBAL_REF_OBJECT.ISW_WIDGET.acquireSuggestWidget(self, func)
 
 
     def focusTextEdit(self, focusEvent:QFocusEvent):
@@ -1192,7 +1198,8 @@ class QCustomTextEdit(QTextEdit):
             self.logger.debug(f"Custom suggestWidget Blur")
             self.suggestWidget.hide()
             if self.suggestWidget.hasSuggestWidget(self):
-                GLOBAL_REF_OBJECT.ISW_WIDGET.releaseSuggestWidget(self)
+                self.suggestWidget.releaseSuggestWidget(self)
+                # GLOBAL_REF_OBJECT.ISW_WIDGET.releaseSuggestWidget(self)
         
         self.repaint()
 
@@ -1558,3 +1565,80 @@ class ComicTabBar(QTabBar):
         # TODO: Context menu for right-click maybe?
         else:
             super().mousePressEvent(event)
+
+class TagWidget(QFrame):
+    """
+    Create a tagWidget that can be interacted with the mouse
+    """
+
+    closeTagSgl = pyqtSignal()
+
+    def __init__(self, parent=None, closeBtn=True, text="<empty-tag>", background_color="red"):
+        super(TagWidget, self).__init__(parent=parent)
+
+
+        self.tagLayout = QHBoxLayout()
+        self.tagLayout.setContentsMargins(10, 0, 0, 0)
+        self.setLayout(self.tagLayout)
+        # self.layout().setContentsMargins(0,0,0,0)
+
+        self.setStyleSheet(
+            """
+            QFrame {
+                background-color: %(bg)s;
+                color: snow;
+                border-radius: 5px;
+            }
+            """ % {
+                "bg": background_color
+            }
+        )
+
+        self.textWidget = QLabel(text)
+        self.tagLayout.addWidget(self.textWidget)
+        
+        if closeBtn:
+            self.closeBtn = QPushButton('X')
+            self.closeBtn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.closeBtn.setFixedWidth(30)
+            self.closeBtn.setStyleSheet(
+                """
+                QPushButton {
+                    color: snow;
+                }
+                QPushButton:pressed {
+                    background-color: gray;
+                    border-top-right-radius: 5px; 
+                    border-bottom-right-radius: 5px;
+                }
+                """
+            )
+            self.closeBtn.setFlat(True)
+            self.tagLayout.addWidget(self.closeBtn)
+            self.closeBtn.clicked.connect(lambda: self.closeTagSgl.emit())
+        else:
+            self.setContentsMargins(10, 0, 10, 0)
+        
+        self.setFixedHeight(24)
+        self.setMinimumSize(50, 18)
+        # self.setFixedWidth(280)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Minimum)
+
+    def setTag(self, text="", bg_color="red", color="snow"):
+        """
+        Set tag text and color
+        """
+
+        self.textWidget.setText(text)
+        
+        self.setStyleSheet(
+            """
+            QFrame {
+                background-color: %(bg)s;
+                color: snow;
+                border-radius: 5px;
+            }
+            """ % {
+                "bg": bg_color
+            }
+        )

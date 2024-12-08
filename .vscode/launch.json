@@ -3,7 +3,7 @@
     "configurations": [
         {
             "name": "Run Debug App [NW]",
-            "type": "python",
+            "type": "debugpy",
             "request": "launch",
             "program": "./src/Doujinsee.py",
             "args": [
@@ -11,11 +11,11 @@
                 "./test/settings"
             ],
             "console": "integratedTerminal",
-            "justMyCode": true
+            "justMyCode": true,
         },
         {
             "name": "Run Test App [W]",
-            "type": "python",
+            "type": "debugpy",
             "request": "launch",
             "program": "./src/Doujinsee.py",
             "args": [
@@ -26,15 +26,23 @@
             "justMyCode": true
         },
         {
+            "name": "Run WidgetBidget",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "./src/WidgetBidgetWindow.py",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+        },
+        {
             "name": "Run Test Suite",
-            "type": "python",
+            "type": "debugpy",
             "request": "launch",
             "program": "./src/testSuite.py",
             "justMyCode": true
         },
         {
             "name": "Run Search/Fuzzy Test",
-            "type": "python",
+            "type": "debugpy",
             "request": "launch",
             "program": "./src/testSuite2/test_Search_n_fuzzy.py",
             "justMyCode": true

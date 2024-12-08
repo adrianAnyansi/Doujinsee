@@ -825,6 +825,7 @@ class VolumeComicListEditor(CollapsableWidget):
             else:
                 self.addComicToListWidget(self.existingComic)
         else:
+            return # Virtual Comic doesn't exist, need to go through Comic creation for this
             genInt:int = randint(1, 9999)
             comic_title:str = self.comicSearchText.toPlainText()
             n_comic:Comic = Comic(f'{Volume.ID_Type.VIRTUAL_COMIC}{genInt}', None,

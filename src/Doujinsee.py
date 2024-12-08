@@ -9,6 +9,7 @@ from PyQt6.QtGui import *
 #         QThreadPool, QMessageLogger, qInstallMessageHandler, qInfo, QtMsgType, QMessageLogContext, \
 #             QTimer
 from PyQt6.QtCore import *
+from PyQt6 import uic
 
 import sys, time, logging, os
 import traceback
@@ -103,6 +104,7 @@ class MainWindow(QMainWindow):
         self.mainWindowWidget.setContentsMargins(0, 0, 0, 0)
         self.setCentralWidget(self.mainWindowWidget)
         self.setContentsMargins(0,0,0,0)
+
         
         # Left sidebar
         # self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
@@ -339,6 +341,34 @@ class MainWindow(QMainWindow):
 
 
         self.pageEditor = PageEditor(parent=self.widgetBidget)
+
+        
+        self.tagWidget:QFrame = uic.loadUi("designer_files/TagWidget.ui")
+        self.tagWidget.move(0, 500)
+        self.tagWidget.setStyleSheet(
+            """background-color: red; color: snow"""
+        )
+        self.tagWidget.tagName.setText("villian intro")
+        self.tagWidget.setParent(self.widgetBidget)
+
+        self.quickTag:QFrame = uic.loadUi("designer_files/quicktag.ui", None, "designer_files")
+        self.quickTag.move(700, 200)
+        # self.quickTag.inputFrame.layout().removeWidget(self.quickTag.inputFrame.input)
+        # QCustomTextEdit(self.quickTag.inputFrame, True)
+        self.quickTag.setParent(self.widgetBidget)
+        for tagText in [
+                        'tagA', 'tragB', 'asdfjklasd', 'fdgdfgklj', 'blah2', 'pool', 'kinetic',
+                        'momentum', 'flower', 'unknown', 'overlapping', 'platonic', 'negative', 'oh no this is a long tag why',
+                        'electric', 'interesting', 'lovely', 'context', 'kappa', 'common', 'balance',
+                        'gospel', 'annoying', 'critical', 'networked', 'shill', 'browser', 'mirror'
+        ]:
+            tag = uic.loadUi("designer_files/TagWidget.ui")
+            tag.tagName.setText(tagText)
+            self.quickTag.tagFrame.layout().addWidget(tag)
+        # self.quickTag.tagFrame.setMinimumWidth(300)
+        # print(self.quickTag.inputFrame.layout().children())
+        # self.quickTag.inputFrame.removeWidget(self.quickTag.inputFrame.input)
+        
         
 
 
