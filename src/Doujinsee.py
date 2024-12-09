@@ -94,82 +94,18 @@ class MainWindow(QMainWindow):
         self.mainLayout = QGridLayout() # NOTE: This should be vertical
         self.mainLayout.addWidget(self.leftSideBar, 0, 0)
         self.mainLayout.addWidget(self.centerTabWidget, 0, 1)
+        self.mainLayout.setContentsMargins(0,0,0,0)
         self.mainLayout.setColumnStretch(0,0)
         self.mainLayout.setColumnStretch(1,1)
 
         # Set the central widget of the Window.
         self.mainWindowWidget = QWidget()
         self.mainWindowWidget.setLayout(self.mainLayout)
-        self.mainWindowWidget.setStyleSheet('background-color: #240a2e')
+        self.mainWindowWidget.setStyleSheet(f'''background-color: {AppPalette.doujinsee_bg_color}''')
         self.mainWindowWidget.setContentsMargins(0, 0, 0, 0)
         self.setCentralWidget(self.mainWindowWidget)
         self.setContentsMargins(0,0,0,0)
-
-        
-        # Left sidebar
-        # self.leftSidebarLayout:QVBoxLayout = QVBoxLayout()
-        # self.leftSideBar.setStyleSheet("""
-        #     QWidget {
-        #     background-color: #441654; 
-        #     color: white;
-        #     }
-        #     QPushButton:disabled {
-        #         background-color: gray
-        #     }
-        #     QPushButton:hover {
-        #         background-color: purple;
-                
-        #     }
-        #     """)
-        
-        # self.leftSideBar.setFixedWidth(100)
-        # self.leftSideBar.setContentsMargins(0,0,0,0)
-        # self.leftSidebarLayout.setSpacing(5)
-        
-        # # TODO: Make a scrollarea for the upper side so shelving doesnt push stuff down
-
-        # # Left sidebar content
-        # libraryBtn = QPushButton("Library")
-        # libraryBtn.setIcon(QIcon(str(getDataFile("open-book.png", extra_path="icons").absolute())))
-        # libraryBtn.clicked.connect(self.openLibraryTab)
-
-        # shelfBtn = QPushButton("Shelves [X]")
-        # shelfBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
-        # # TODO: This should be a collapseable widget
-
-        # db_viewerBtn = QPushButton("DB Manager")
-        # db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
-        # db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
-
-        # optionsBtn = QPushButton("Options")
-        # optionsBtn.setIcon(QIcon(str(getDataFile("setting.png", extra_path="icons").absolute())))
-        # optionsBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
-
-        # newComicBtn = QPushButton("New...")
-
-        # self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
-
-
-
-        # for elem in [libraryBtn, shelfBtn, db_viewerBtn, optionsBtn, self.comicTotalLabel]:
-        #     self.leftSidebarLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
-
-        # # End of upper section
-
-        # # Add space between sections
-        # self.leftSidebarLayout.addStretch(1)
-        # # self.leftSidebarLayout.setSpacing(20)
-        
-        # # TabPanel section
-        # self.tabPanel = QFrame()
-        # self.tabPanel.setStyleSheet("""
-        #     background-color: #b247d6;
-        # """)
-        # self.tabPanel.setContentsMargins(0,0,0,0)
-        
-        # self.leftSidebarLayout.addWidget(self.tabPanel, 0)
-        # self.leftSideBar.setLayout(self.leftSidebarLayout)
-
+        # self.setmar
         
         # self.leftSideBar:MainSideBar = MainSideBar()
         self.leftSideBar.libraryBtn.clicked.connect(self.openLibraryTab)
@@ -209,23 +145,25 @@ class MainWindow(QMainWindow):
 
             QTabBar::tab {
                 border-left: 5px solid transparent;
-                border-bottom: 4px solid #4f1c75  ;
-                padding: 2px 5px;
-                background-color: #412045;
+                border-bottom: 4px solid %(tabbar_bg_selected)s;
+                padding: 5px 7px;
+                background-color: %(tabbar_bg_inactive)s;
                 color: gray;
                 font-weight: bold;
                 font-family: Candara;
-                font-size: 10px;
+                font-size: 11px;
             }
             QTabBar::tab:selected {
-                background-color: #4f1c75;
-                border-bottom: 4px solid #4f1c75;
-                font-size: 11px;
-                color: snow;
+                background-color: %(tabbar_bg_selected)s;
+                border-bottom: 4px solid %(tabbar_bg_selected)s;
+                font-size: 13px;
+                color: %(font_color)s;
             }
-                                           
-
-            """)
+            """ % {
+                "font_color": AppPalette.font_color,
+                "tabbar_bg_selected": AppPalette.tabbar_bg_selected_color,
+                "tabbar_bg_inactive": AppPalette.tabbar_bg_inactive_color
+            })
         
         self.centerTabWidget.tabBar().setMovable(True)
         self.centerTabWidget.tabBar().setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectRightTab)
@@ -293,7 +231,22 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.autoSaveLabel, 0)
         self.statusBar().addPermanentWidget(QWidget(), 1) # Take up middle space NOTE: Cant use spacer
         self.statusBar().addPermanentWidget(self.statusBarLabel2nd, 0)
-        self.statusBar().setStyleSheet("QStatusBar { background: #16114f; color: white; } QLabel { color: white; font-weight: bold }")
+        # TODO: Change 
+        self.statusBar().setStyleSheet("""
+            QStatusBar { 
+                background: %(bg_color)s;
+                color: %(font_color)s; 
+                border-top: 1px solid %(border_color)s;
+            } 
+            QLabel { 
+                color: %(font_color)s;
+                font-weight: bold;
+            }
+        """ % {
+            "bg_color": AppPalette.widgetBG_dark_color,
+            "font_color": AppPalette.font_disabled_color,
+            "border_color": AppPalette.widgetBG_disabled_color
+        })
 
         GLOBAL_REF_OBJECT.status1 = self.statusBarLabel
         GLOBAL_REF_OBJECT.status2 = self.statusBarLabel2nd
@@ -683,7 +636,8 @@ class MainWindow(QMainWindow):
     def openLibraryTab(self):
         "Open library tab if not open."
         if self.libraryWidget.parentWidget() != self.centerTabWidget:
-            self.centerTabWidget.insertTab(0, self.libraryWidget, "Library")
+            self.centerTabWidget.insertTab(0, self.libraryWidget, "◆Library")
+            # TODO: Set tab icon, right now just have unicode char
         self.centerTabWidget.setCurrentIndex(0)
 
     def addTabToMain(self, tabClass, tabName):

@@ -38,8 +38,8 @@ class QuickTagPanel(QFrame):
         self.setStyleSheet(
             f"""
             QWidget {{
-                background: {AppPalette.comic_BG};
-                color: {AppPalette.defaultFont_color};
+                background: {AppPalette.popup_bg_color};
+                color: {AppPalette.font_color};
             }}
             """
         )
@@ -81,18 +81,28 @@ class QuickTagPanel(QFrame):
         # Update tag list
         self.refreshReadableTagList()
 
-        self.removeCheckbox = QCheckBox("Remove")
-        self.removeCheckbox.setCheckable(True)
-        # TODO: When updated to Qt 6.7, use checkStateChanged
-        self.removeCheckbox.stateChanged.connect(self.handleRemoveChanged)
-        centerLayout.addWidget(self.removeCheckbox)
+        lowerbox = QFrame()
+        lowerbox.setLayout(QHBoxLayout())
+        lowerbox.layout().setContentsMargins(0,0,0,0)
+
+        self.removeToggleBtn = QToolButton()
+        # TODO: Use icons instead of text
+        self.removeToggleBtn.setCheckable(True)
+        # self.removeToggleBtn.setflat(True)
+        self.removeToggleBtn.toggled.connect(self.handleRemoveChanged)
+        # NOTE: The checked button has some gradient/dithering on it
+        self.removeToggleBtn.setStyleSheet("""
+            QToolButton::checked { background-color: red}
+            QToolButton {background-color: green; border: 0px}
+                                           """)
+        # centerLayout.addWidget(self.removeCheckbox)
 
         self.tagsTextBox = QCustomTextEdit(singleLine=True)
         self.tagsTextBox.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.tagsTextBox.setStyleSheet("""
-                background-color: #9458e3; 
+                background-color: %s; 
                 border: none
-            """)
+            """ % AppPalette.popup_editable)
         baseFont = QFont('Segoe UI', pointSize=10, weight=600)
         # baseFont.setWordSpacing(2)
         self.tagsTextBox.setFont(baseFont)
@@ -104,7 +114,13 @@ class QuickTagPanel(QFrame):
         
         self.tagsTextBox.keyPressAfterEvent = self.handleKeyAfterEvent
 
-        centerLayout.addWidget(self.tagsTextBox)
+        lowerbox.layout().addWidget(self.removeToggleBtn)
+        lowerbox.layout().addWidget(self.tagsTextBox)
+        centerLayout.addWidget(lowerbox)
+
+        # Setting the toggle alone doesnt trigger this, so manually calling once
+        self.removeToggleBtn.setChecked(False)
+        self.handleRemoveChanged(self.removeToggleBtn.isChecked())
 
 
     # ===============================================================
@@ -114,15 +130,18 @@ class QuickTagPanel(QFrame):
     #     self.logger.info("Updated value")
     #     # update tags on readable & update tags on 
 
-    def handleRemoveChanged(self, new_state:int):
+    def handleRemoveChanged(self, isChecked:bool):
         "Update the suggest widget based on adding/removing tag state"
         # self.logger.info("changed remove state")
         # TODO: When updating to PyQt6.7, dont need to check integer
         
-        if new_state == Qt.CheckState.Checked.value:
+        
+        if isChecked: # switch to removed
             self.currTagList = list(self.rdbTagList)
+            self.removeToggleBtn.setText('-')
         else:
             self.currTagList = list(DB_Manager.tagMasterIndexSet)
+            self.removeToggleBtn.setText('+')
 
         self.tagsTextBox.updOptOBJList(self.currTagList, forceUpdate=True)
         
@@ -166,7 +185,7 @@ class QuickTagPanel(QFrame):
             self.tagsTextBox.getEditablePlainText().strip() == "":
             # Textbox is empty and - key is pressed, toggle remove checkbox
             minus_key = keyEvent.key() == Qt.Key.Key_Minus
-            self.removeCheckbox.setChecked(minus_key)
+            self.removeToggleBtn.setChecked(minus_key)
             # keyEvent is handled, do not put in textbox
             keyEvent.accept()
             return True
@@ -189,7 +208,7 @@ class QuickTagPanel(QFrame):
         Update the indexList in the readable
         """
 
-        removeTag = self.removeCheckbox.isChecked()
+        removeTag = self.removeToggleBtn.isChecked()
         
         if (removeTag and modified_tag in self.rdbTagList.strList):
             # check if in indexList, and remove if so
@@ -211,7 +230,7 @@ class QuickTagPanel(QFrame):
 
         self.refreshReadableTagList()
         # NOTE: Calling this to update the tags
-        self.handleRemoveChanged(self.removeCheckbox.checkState().value)
+        self.handleRemoveChanged(self.removeToggleBtn.isChecked())
             
     def refreshReadableTagList(self):
         "Show tags in scrollbar"

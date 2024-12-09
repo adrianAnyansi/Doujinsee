@@ -3,30 +3,30 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
+finish virtual flag in detail pane
 
-virtual flag in detail pane
+UI styling for suggestWidget & listWidget
 
-I think some quick UI coloring is necessary, I'm getting confused at certain things
+Finish validating Volume w/ deletion shortcut
+Validate indexes from detailPane
 
+Test why title suggest is so slow 
 
+After that, volume will be in beta at least.
 
-
-I'm going to ignore chapter markers right now, its hard to do properly & test
-Hidden/Markers are page dependent and can be extended once UI is ready
-  Chapters can be inferred by contentList; then I can add markers on the new version import
+Then for stage 2:
+PageEditor
+Handle hidden pages and all the edge cases
+Add chapter markers
+  Right now they are inferred from content, but most volumes are a huge folder anyways
+  Just set them linked to pageMapping instead of current impl
+Add tab editing (really re-use the same DetailPane) with a button to swap & go back
+Deletion check
 
 Ok the db volume stuff is fine, I need to verify the pageMapping stuff.
 Volume right now is directly going from Page -> Comic.ComicFile instead of Page -> Page_Mapping -> ComicFile + pg_idx.
 It will need a [comic,pg_idx] reference, which means hidden is now [comic,idx,pg_idx] which is plain awful lol.
 
-checklist
-- indexing (ignore, need to change UI for this)
-  Volume Tags are the only thing different
-- Deletion check (and virtual comics check there)
-- volume is done except for pageMapping and Volume Editor, neither are required
-
-QuickTag
-Lets do quicktag here, I dunno what to do next
 
 # Active thoughts
 

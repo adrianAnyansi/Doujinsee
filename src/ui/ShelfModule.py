@@ -266,7 +266,7 @@ class ComicPanel (QFrame):
             self.titleLabel.setMaximumWidth(img_width + int(self.gridLayout.horizontalSpacing()) )
 
     def enterEvent(self, event:QMouseEvent) -> None:
-        self.setStyleSheet("QFrame {background-color: #9f22a3}")
+        self.setStyleSheet("QFrame {background-color: %s}" % AppPalette.comic_panel_highlight)
 
     def leaveEvent(self, event:QMouseEvent) -> None:
         self.setStyleSheet("") # reset the stylesheet
@@ -378,7 +378,7 @@ class ReadableLibrary(QScrollArea):
         # ---------------------------------------
         self.resizeEvent = self.libSAResizeHandler
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, 
-            bg_color='purple', widthPx=14))
+            bg_color=AppPalette.tab_bg_color, widthPx=14))
         self.setFrameShape(QFrame.Shape.NoFrame)
 
         # FlowLayout -> Container -> ScrollArea -> CenterTab
@@ -394,9 +394,11 @@ class ReadableLibrary(QScrollArea):
 
         self.setWidget(self.containerWidget)
         
-        # NOTE: Combine & palette
-        self.containerWidget.setStyleSheet('QWidget { background-color: purple }')
-        self.setStyleSheet('QScrollArea:vertical { background-color: purple;  } ')
+        self.containerWidget.setStyleSheet('QWidget { background-color: %(lib_bg_color)s }' % {
+            "lib_bg_color": AppPalette.tab_bg_color
+        })
+        self.setStyleSheet('QScrollArea:vertical { background-color:  %(lib_bg_color)s;  }' % {
+                            "lib_bg_color": AppPalette.tab_bg_color})
 
         self.containerWidget.setFixedHeight(10000) # TODO: Bad default
         parentWidgetSize:QSize = self.size()
@@ -408,7 +410,7 @@ class ReadableLibrary(QScrollArea):
 
         # Detail pane
         self.detailPane:DetailsPane = DetailsPane(gblSuggestWidget=suggestWidget, parent=self)
-        self.detailPane.move(0,0) # TODO: Pick left/right depending on location
+        self.detailPane.move(20,20) # TODO: Pick left/right depending on location
         self.detailPane.hide()
         self.detailPane.setFixedHeight(500)
         self.detailPane.detailsCloseSgl.connect(self.hideDetailsPane)
@@ -705,6 +707,15 @@ class ReadableLibrary(QScrollArea):
         # self.virtualCheckbox.setFont(QFont('Candara', 6))
         self.virtualCheckbox.stateChanged.connect(lambda: 
             self.queueFilterThread(self.searchWidget.searchTextEdit.getEditablePlainText()))
+        
+        # TODO: I need to provide a transparent png for checked/unchecked
+        # self.virtualCheckbox.setStyleSheet("""
+        #     QCheckbox::indicator {
+        #         background-color: black;
+        #                                    color: blue;
+
+        #                    }
+        # """)
 
         self.volumeCheckbox = QCheckBox("Volumes")
         self.volumeCheckbox.setFont(QFont('Candara', 6))
@@ -921,35 +932,52 @@ class DetailsPane(QScrollArea):
         self.setObjectName("DetailPane")
         self.setStyleSheet(f"""
         QFrame[objectName*="DetailPane"] {{
-            border: 1px solid #bd1090;
+            border: 1px solid %s;
         }}
-        """)
+        """ % AppPalette.popup_border_color)
 
         self.resizeEvent = self.resizeHandler # override resize
         # self.containerWidget.resize(450, DetailsPane.MAX_HEIGHT)
         self.setMinimumSize(450, 450)
         self.containerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
 
-        self.containerWidget.setStyleSheet(f"""
-        QWidget {{
-            background: {AppPalette.comic_BG};
-            color: {DetailsPane.color};
-        }}
-        QToolTip {{
-                background-color: lightpink;
-                font: 12px "Roboto" purple;
-                color: white;
+        self.containerWidget.setStyleSheet("""
+        QWidget {
+            background: %(popup_bg)s;
+            color: %(font_color)s;
+        }
+        QToolTip {
+                background-color: %(tooltip_bg)s;
+                font: %(tooltip_font)s;
+                color: %(font_color)s;
                 padding: 1px;
                 border: none;
-            }}
-        """
+            }
+        """ % {
+            "popup_bg": AppPalette.popup_bg_color,
+            "font_color": AppPalette.font_color,
+            "tooltip_font": AppPalette.tooltip_font,
+            "tooltip_bg": AppPalette.tooltip_bg,
+        }
         )
         # NOTE: There's a bug in PyQt6 that affects tooltip colors. This is a bandaid til that's fixed
 
+        # Header
+        self.header = QFrame()
+        self.header.setLayout(QHBoxLayout())
+        self.header.layout().setAlignment(Qt.AlignmentFlag.AlignBottom)
+
         # Add editable fields within the container widget.
-        self.indpTitle = QLabel("Details Pane")
+        # TODO: Make ☰ an icon instead
+        self.indpTitle = QLabel("☰Details Pane")
         self.indpTitle.setFont(QFont("Candara", 18, QFont.Weight.Bold))
         self.indpTitle.setStyleSheet("color: white")
+
+        self.virtualCheckbox = QCheckBox("Virtual")
+        self.virtualCheckbox.setFont(QFont(AppPalette.font_name, 12, QFont.Weight.Bold))
+
+        self.header.layout().addWidget(self.indpTitle)
+        self.header.layout().addWidget(self.virtualCheckbox)
 
         self.byteSize = QLabel("Size")
         self.byteSize.setFont(QFont("Candara", 8))
@@ -983,10 +1011,13 @@ class DetailsPane(QScrollArea):
         )
         # I need variables to tie text -> properties
 
-        self.buttonContnr.layout().addWidget(self.dragBtn)
+        # self.buttonContnr.layout().addWidget(self.dragBtn)
         self.buttonContnr.layout().addWidget(self.saveChgBtn)
-        self.buttonContnr.layout().addWidget(self.exitBtn) 
+        # self.buttonContnr.layout().addWidget(self.exitBtn) 
         self.buttonContnr.layout().addWidget(self.redoPageMapping) 
+        
+        self.header.layout().addWidget(self.dragBtn)
+        self.header.layout().addWidget(self.exitBtn)
 
         self.comicFileDetails = QLabel("ComicFileDetails")
         self.comicFileDetails.setFont(QFont("Consolas", 9))
@@ -1028,7 +1059,7 @@ class DetailsPane(QScrollArea):
 
         # Group elements and add them to layout
         defaultComicElem:List[QWidget] = [
-            self.indpTitle, self.comicFileDetails, self.byteSize,
+            self.header, self.comicFileDetails, self.byteSize,
             self.buttonContnr,
             self.volumeEditor, # self.pageEditor,
             self.titleStng, self.jpnTitleStng,
@@ -1550,7 +1581,7 @@ class ComicReader(QScrollArea):
                 sgtWidget = GLOBAL_REF_OBJECT.ISW_WIDGET
                 self.detailPane = DetailsPane(sgtWidget, self)
                 
-                self.detailPane.move(0,0)
+                self.detailPane.move(20,20)
                 self.detailPane.setMinimumHeight(600)
                 self.detailPane.detailsCloseSgl.connect(self.toggleDetailPane)
 

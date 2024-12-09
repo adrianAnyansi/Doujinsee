@@ -20,50 +20,83 @@ class MainSideBar(QFrame):
     Some buttons/widgets maybe hidden
     """
 
-    WIDTH = 100
+    WIDTH = 110
 
     def __init__(self, parent: Optional['QWidget'] = None) -> None:
         super().__init__(parent)
 
         self.vLayout:QVBoxLayout = QVBoxLayout()
-        self.setStyleSheet(f"""
-            QWidget {{
-                background-color: #441654; 
-                color: {AppPalette.widgetFont_color};
-                font-family: Candara;
-            }}
-            QPushButton:disabled {{
-                background-color: gray
-            }}
-            QPushButton:hover {{
-                background-color: purple;
-            }}
-        """)
+        self.setStyleSheet("""
+            QWidget {
+                background-color: %(bg_color)s; 
+                color: %(font_color)s;
+                font-family: %(font)s;
+            }
+            QPushButton, QToolButton {
+                border: 0px;
+                padding: 4px;
+            }
+            QPushButton:disabled, QToolButton:disabled {
+                background-color: %(disabled)s;
+                color: %(disabled_color)s;
+            }
+            QPushButton:hover, QToolButton:hover {
+                background-color: %(hover)s;
+            }
+            QPushButton:pressed, QToolButton:pressed {
+                background-color: %(pressed)s;
+            }
+        """ % {
+            "font": AppPalette.font_name,
+            "disabled": AppPalette.widgetBG_disabled_color,
+            "disabled_color": AppPalette.font_disabled_color,
+            "hover": AppPalette.widgetBG_hover_color,
+            "font_color": AppPalette.font_color,
+            "bg_color": AppPalette.widgetBG_dark_color,
+            "pressed": "red"
+        })
 
         self.setFixedWidth(MainSideBar.WIDTH)
         self.setContentsMargins(0,0,0,0)
         self.vLayout.setSpacing(10)
 
+        font = QFont("Candara", 10)
+
         self.libraryBtn = QPushButton("Library")
         self.libraryBtn.setIcon(QIcon(str(getDataFile("open-book.png", extra_path="icons").absolute())))
+        self.libraryBtn.setFont(font)
+        # self.libraryBtn.setFlat(True)
         # self.libraryBtn.clicked.connect(self.openLibraryTab)
 
-        self.shelfBtn = QPushButton("Shelves [X]")
+        self.shelfBtn = QPushButton("Shelves")
         self.shelfBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
-        self.shelfBtn.setDisabled(True)
+        self.shelfBtn.setDisabled(True) # NOTE: Disabled until Shelves become a thing
+        # self.shelfBtn.setFlat(True)
         # TODO: This should be a collapseable widget
 
         self.db_viewerBtn = QPushButton("DB Manager")
         self.db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
+        # self.db_viewerBtn.setFlat(True)
         # self.db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
 
         self.optionBtn = QPushButton("Options")
         self.optionBtn.setIcon(QIcon(str(getDataFile("setting.png", extra_path="icons").absolute())))
+        # self.optionBtn.setFlat(True)
         # self.optionBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
 
         self.newComicBtn = QToolButton()
         self.newComicBtn.setText('Add New...')
         self.newComicBtn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        # self.newComicBtn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.newComicBtn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        # self.newComicBtn.setFixedWidth(90)
+        # self.newComicBtn.setArrowType(Qt.ArrowType.RightArrow)
+        # self.newComicBtn.setAutoRaise(False)
+
+        for btn in [self.libraryBtn, self.db_viewerBtn, self.optionBtn, self.newComicBtn]:
+            btn.setFont(font)
+            btn.setCursor(Qt.CursorShape.ArrowCursor)
+        
         
         self.newMenuPopup = QMenu()
         self.newComicAction = QAction("Comic")
@@ -73,9 +106,13 @@ class MainSideBar(QFrame):
 
         self.newMenuPopup.addActions([self.newComicAction, self.newVolumeAction, self.newShelfAction])
         self.newComicBtn.setMenu(self.newMenuPopup)
+        self.newMenuPopup.setStyleSheet(
+            AppPalette.qmenu_stylesheet
+        )
 
         self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
         
+        self.vLayout.addSpacing(20) # NOTE: Might add something (icon) here instead
         for elem in [self.libraryBtn, self.shelfBtn, 
             self.db_viewerBtn, self.optionBtn, self.newComicBtn, self.comicTotalLabel]:
             self.vLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
@@ -86,9 +123,13 @@ class MainSideBar(QFrame):
         
         # TabPanel section
         self.tabPanel = QFrame()
-        self.tabPanel.setStyleSheet(f"""
-            background-color: {AppPalette.widgetBG_color};
-        """)
+        self.tabPanel.setObjectName("sidebarTabPanel")
+        self.tabPanel.setStyleSheet("""
+            QFrame#sidebarTabPanel {
+                background-color: %(bg_color)s;
+                border-top: 1px solid lightgray;
+            }
+        """ % {"bg_color": AppPalette.widgetBG_dark_color})
         self.tabPanel.setContentsMargins(0,0,0,0)
         
         self.vLayout.addWidget(self.tabPanel, 0)

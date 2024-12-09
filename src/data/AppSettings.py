@@ -6,35 +6,63 @@ from typing import Set, Dict
 class AppPalette(object):
     "Stores all the App colours"
 
-    defaultFont_color = "snow"
+    font_name = "Candara"
 
-    widgetBG_dark_color = '#441654'
-    widgetBG_color = 'purple'
-    widgetFont_color = 'lightgray'
-    widgetBG_alt_color = '#7f3ab0'
-    widgetPopup_color = "#ce1cff"
-
-    widgetBG_dark_purple = '#461469'
-
-    qmenu_hover_color = "#9130b3"
-
-    contextMenu_bg_color = "#4b2691"
-    light_bg_color = "#81339c"
-
-    virtualComic_BG = "#9a56b3"
-    comic_BG = "#613a99" # Used for DetailsPane
+    font_color = "snow" # default text color
+    font_disabled_color = "lightgray"
+    font_highlight_color = "white"
     
-    tabPanel_BG = "#5e1e47"
+    # Base widget BG and colors
+    doujinsee_bg_color = "#240a2e"
+    widgetBG_dark_color = '#441654' # default doujinsee background
+
+    widgetBG_disabled_color = '#371739' # disabled buttons
+    widgetBG_hover_color = '#842ba2' # hover buttons
+
+    # Tab library background colo
+    tab_bg_color = "#3f1e6c" # used for library/shelf tab
+    comic_panel_highlight = "#7c3ee6"
+    tabbar_bg_selected_color = "#832b9f"
+    tabbar_bg_inactive_color = "#441654" # Same as default widget bg
+
+    # Tooltips
+    tooltip_bg = "#5e2565"
+    tooltip_font = '11px "Roboto" yellow'
+
+    # Context-Menu
+    context_menu_highlight = "#566fe4"
+    
+    # Used for detail pane
+    detailPane_virtualComic_BG = "#9a56b3"
+    detailPane_comic_BG = "#613a99" # Used for DetailsPane, contentlist
+    # Popup colors
+    popup_bg_color = "#613a99"
+    popup_editable = "#9158e3"
+    popup_dark_bg_color = "#3f1e6c"
+    popup_border_color = "#878282"
+
+    # Deprecate pls
+    widgetPopup_color = "#ce1cff" # Used by Delete dialog box TODO: Use global background
+
+    # db manager TODO: change these to not look like a high-school project
+    widgetBG_color = 'purple' # used only for database manager, TODO: Remove
+    widgetBG_alt_color = '#7f3ab0' # used in db manager
+
+
+    
+    
+    # qmenu_hover_color = "#9130b3"
 
     qmenu_stylesheet = f"""
         QMenu {{
-                background-color:purple; 
-                color: snow;
+                background-color: {popup_bg_color}; 
+                color: {font_color};
                 font-weight: bold;
+                padding: 0px;
         }}
         QMenu::item:selected {{
-                background-color: {qmenu_hover_color}; 
-                color: white;
+                background-color: {context_menu_highlight}; 
+                color: {font_highlight_color};
                 }}
     """
 

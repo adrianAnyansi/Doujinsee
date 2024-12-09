@@ -559,29 +559,29 @@ class DB_Manager(object):
         Only use for testing, Removes all data from database as if new
         To reset the user database(?) NOTE: Think about this
         """
-        DB_Manager.save_version:int = 0
+        DB_Manager.save_version = 0
 
         # TODO: Add lock for comic_id/volume_id
-        DB_Manager.comic_seed:int = 1
-        DB_Manager.volume_seed:int = 1
+        DB_Manager.comic_seed = 1
+        DB_Manager.volume_seed = 1
 
         # NOTE: List of objects/files in no order
-        DB_Manager.comicFileSet:Set[ComicFile] = set() # All comic-files
-        DB_Manager.comicFileDict:Dict[str, ComicFile] = {} # path to ComicFile
-        DB_Manager.comicObjList:List[Comic] = [] # All comics
-        DB_Manager.volumeObjList:List["Volume"] = [] # All volumes
-        # shelfObjList:List["Shelf"] = [] # All shelf objects
+        DB_Manager.comicFileSet = set() # All comic-files
+        DB_Manager.comicFileDict = {} # path to ComicFile
+        DB_Manager.comicObjList = [] # All comics
+        DB_Manager.volumeObjList = [] # All volumes
+        # shelfObjList = [] # All shelf objects
 
         # NOTE: Index Sets (for indexes in/not-use)
-        DB_Manager.artistMasterIndexSet: Set[str] = set()
-        DB_Manager.groupMasterIndexSet: Set[str] = set()
-        DB_Manager.tagMasterIndexSet: Set[str] = set()
+        DB_Manager.artistMasterIndexSet = set()
+        DB_Manager.groupMasterIndexSet = set()
+        DB_Manager.tagMasterIndexSet = set()
 
         # Indexing by book
-        DB_Manager.bookByArtist: Dict[IndexTerm, Set] = {}
-        DB_Manager.bookByGroup: Dict[IndexTerm, Set] = {}
-        DB_Manager.bookByTitle: Dict[str, Set] = {}
-        DB_Manager.bookByTag: Dict[IndexTerm, Set] = {}
+        DB_Manager.bookByArtist = {}
+        DB_Manager.bookByGroup = {}
+        DB_Manager.bookByTitle = {}
+        DB_Manager.bookByTag = {}
 
         # Super list of all index terms
         DB_Manager.indexValidatorSingleton.clear()
