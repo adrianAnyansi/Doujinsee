@@ -2,7 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Run Debug App [NW]",
+            "name": "Run Debug App [RO]",
             "type": "debugpy",
             "request": "launch",
             "program": "./src/Doujinsee.py",
@@ -23,7 +23,7 @@
                 "./test/settings_test_comics"
             ],
             "console": "integratedTerminal",
-            "justMyCode": true
+            "justMyCode": true,
         },
         {
             "name": "Run WidgetBidget",

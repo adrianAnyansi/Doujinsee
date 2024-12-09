@@ -891,9 +891,16 @@ class Volume(Readable):
         """
         comic, norm_page_idx = self.mapToComic(page_idx)
         return (comic.comicFile, norm_page_idx)
+    
+    @property
+    def isVirtual(self):
+        """
+        Volume might be virtual in the future, but currently every Volume isnt virtual
+        """
+        return False
 
     # NOTE: getPage & loadPage should work by default
-    # TODO: Get range for Comics so ComicReader can skip ahead
+    
     # TODO: Helper function to know when I pass a chapter boundary
 
     @property

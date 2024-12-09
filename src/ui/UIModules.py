@@ -63,7 +63,7 @@ class MainSideBar(QFrame):
 
         self.newComicBtn = QToolButton()
         self.newComicBtn.setText('Add New...')
-        self.newComicBtn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.newComicBtn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         
         self.newMenuPopup = QMenu()
         self.newComicAction = QAction("Comic")

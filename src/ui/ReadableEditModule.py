@@ -9,7 +9,8 @@ from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
      TransparentScrollBar, SettingsProperty, QCustomTextEdit, TagWidget
 
 from data.DatabaseModules import DB_Manager
-from data.IndexModule import IndexSet, IndexTerm, IndexValidator
+from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
+from data.AppSettings import AppPalette
 
 class QuickTagPanel(QFrame):
     """
@@ -33,6 +34,15 @@ class QuickTagPanel(QFrame):
         self.rdbTagList:IndexSet = readable.details.tags
         # self.allTagsList =  # all tags
         self.currTagList = list(DB_Manager.tagMasterIndexSet) # grab ref to all tags
+
+        self.setStyleSheet(
+            f"""
+            QWidget {{
+                background: {AppPalette.comic_BG};
+                color: {AppPalette.defaultFont_color};
+            }}
+            """
+        )
 
         self.setMinimumSize(400, 450)
         centerLayout = QVBoxLayout()
@@ -84,7 +94,7 @@ class QuickTagPanel(QFrame):
                 border: none
             """)
         baseFont = QFont('Segoe UI', pointSize=10, weight=600)
-        baseFont.setWordSpacing(2)
+        # baseFont.setWordSpacing(2)
         self.tagsTextBox.setFont(baseFont)
         self.tagsTextBox.document().setDefaultFont(baseFont)
         if gblSuggestWidget:
@@ -208,8 +218,8 @@ class QuickTagPanel(QFrame):
 
         # Get tag frame, sort tags
 
-        sortedTagList = self.rdbTagList.strList.copy()
-        sortedTagList.sort()
+        sortedTagList = list(self.rdbTagList.int_indexSet)
+        sortedTagList.sort(key= lambda idxTerm: idxTerm.displayStr)
         tagLayout = self.tagFrame.layout()
 
         # Have to remove the spacer
@@ -224,7 +234,8 @@ class QuickTagPanel(QFrame):
             item = tagLayout.itemAt(idx)
             tagWgt:TagWidget = item.widget()
             if idx < len(sortedTagList):
-                tagWgt.setTag(str(sortedTagList[idx])+f'[{idx}]')
+                tagWgt.setTag(str(sortedTagList[idx])+f'[{idx}]',
+                              IndexTagColor.calcColor(sortedTagList[idx]).name())
                 # set background and stuff
                 tagWgt.setHidden(False)
             else:

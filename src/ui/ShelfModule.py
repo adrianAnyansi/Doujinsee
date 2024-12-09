@@ -322,6 +322,10 @@ class ReadableLibrary(QScrollArea):
     QUEUE_NOCOVER_TIME = 20
     QUEUE_COVER_TIME = PANEL_TIME_PER_ITER//2000  # NOTE: Change when using visibility trick
     QUEUE_CHECK_INTERVAL = int(1000/10)
+
+    virtualFilter = SearchExp.Parse("virtualFlag = True")[0]
+    # TODO: I don't have filtering working on Volume details yet, but can check by id
+    volumeFilter = SearchExp("")
     
     def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, initReadableList:List[Readable]=None,
         shelfFilter:SearchExp=None):
@@ -364,7 +368,9 @@ class ReadableLibrary(QScrollArea):
         self.comicLoadTimer.timeout.connect(self.evalComicQueue)
         self.pauseComicQueueBool:bool = True
 
-        # 
+        # Default filters
+        self.virtualFilterBool = True
+        self.volumeFilterBool = False
 
         self.logger:logging.Logger = logging.getLogger("ReadableLibrary")
 
@@ -483,6 +489,8 @@ class ReadableLibrary(QScrollArea):
         self.panelList = []
         # TODO: Link readable -> panel so I can reuse panels
         self.threadList = []
+
+        self.excludePanelList = []
         # self.debugTimer = QTimer()
         # self.debugTimer.timeout.connect(self.outputThreads)
         # self.debugTimer.start(1000)
@@ -509,6 +517,16 @@ class ReadableLibrary(QScrollArea):
         # self.containerWidget.setUpdatesEnabled(False)
         self.panelList.append(comicPanel)
         self.fLayout.addWidget(comicPanel)
+        
+        # NOTE: Need to pre-filter some attributes
+        if not self.virtualCheckbox.isChecked() and comicPanel.readable.isVirtual:
+            FlowLayout.setHiddenFlag(comicPanel, True)
+        # TODO: Volume check
+
+        # TODO: I am not changing the comicPanel display based on details update,
+        # as this will cause the panel to vanish (and in some causes should be removed from the shelf)
+        # which would be strange.
+        # Instead I'll force the filterThread once the detailPane is closed
 
         # Define things that ReadableLib is allowed to do/send
         comicPanel.editComicDetailsSignal.connect(self.showDetailsPane)
@@ -620,18 +638,20 @@ class ReadableLibrary(QScrollArea):
 
         ctrlModifier:bool = (QApplication.queryKeyboardModifiers() | QApplication.keyboardModifiers().ControlModifier) != 0
 
-        len_comics:int = len(self.displayReadableList)
+        currDisplayList = [comicPanel.readable for comicPanel in self.panelList if not comicPanel.isHidden()]
+        len_comics:int = len(currDisplayList)
+
         for i in range(10): # number of retries (calc chances)
             randNum:int = randint(0, len_comics-1)
-            if self.displayReadableList[randNum] not in self.randomComicChosen:
+            if currDisplayList[randNum] not in self.randomComicChosen:
                 break
 
         if not ctrlModifier:
-            self.openAndReadComicSignal.emit(self.displayReadableList[randNum])
+            self.openAndReadComicSignal.emit(currDisplayList[randNum])
         else:
-            self.openComicSignal.emit(self.displayReadableList[randNum])
+            self.openComicSignal.emit(currDisplayList[randNum])
         
-        self.randomComicChosen.append(self.displayReadableList[randNum]) # TODO: Change to single-linked list
+        self.randomComicChosen.append(currDisplayList[randNum]) # TODO: Change to single-linked list
         self.randomComicChosen.pop(0)
 
     def shuffle(self):
@@ -639,6 +659,11 @@ class ReadableLibrary(QScrollArea):
 
     def alphabetaticalSort(self):
         self.fLayout.sortContents(lambda x: x.widget().readable.details.title)
+
+    def artistSort(self):
+        self.fLayout.sortContents(lambda x: sorted(x.widget().readable.details.artists.strList))
+
+    # Aux functions
 
     def scrollToEndHandler(self, down=True):
         scrollGoal = 1_000_000 if down else 0
@@ -655,8 +680,8 @@ class ReadableLibrary(QScrollArea):
         self.comicTotalLabel.destroyed.connect(delLabelRef)
 
         self.shuffleBtn = QToolButton()
-        self.shuffleBtn.setToolTip("Shuffle order (cause I can)")
-        self.shuffleBtn.setIcon(QIcon(str(getDataFile("shuffle.png", "icons").absolute())))
+        self.shuffleBtn.setToolTip("Shuffle order")
+        self.shuffleBtn.setIcon(QIcon(str(getDataFile("shuffle_draft.png", "icons").absolute())))
         # self.shuffleBtn.setDisabled(True)
         self.shuffleBtn.clicked.connect(lambda: self.shuffle()) # lambda to be replaced to check for lib widget existance
 
@@ -667,9 +692,22 @@ class ReadableLibrary(QScrollArea):
         self.openRandomBtn.clicked.connect(lambda: self.openRandomComic())
 
         self.azSortBtn = QToolButton()
-        self.azSortBtn.setToolTip("Sort alphabetatically")
+        self.azSortBtn.setToolTip("Sort by title")
         self.azSortBtn.setIcon(QIcon(str(getDataFile("sort.png", "icons").absolute())))
         self.azSortBtn.clicked.connect(lambda: self.alphabetaticalSort())
+
+        self.artstSortBtn = QToolButton()
+        self.artstSortBtn.setToolTip("Sort by artist")
+        self.artstSortBtn.setIcon(QIcon(str(getDataFile("artist_sort.png", "icons").absolute())))
+        self.artstSortBtn.clicked.connect(lambda: self.artistSort())
+
+        self.virtualCheckbox = QCheckBox("Virtual")
+        # self.virtualCheckbox.setFont(QFont('Candara', 6))
+        self.virtualCheckbox.stateChanged.connect(lambda: 
+            self.queueFilterThread(self.searchWidget.searchTextEdit.getEditablePlainText()))
+
+        self.volumeCheckbox = QCheckBox("Volumes")
+        self.volumeCheckbox.setFont(QFont('Candara', 6))
 
     def setSidebar(self, lowerSideBar:QWidget):
         "Set buttons for the sidebar"
@@ -685,6 +723,9 @@ class ReadableLibrary(QScrollArea):
         gridLayout.addWidget(self.shuffleBtn, 1, 1)
 
         gridLayout.addWidget(self.openRandomBtn, 2, 0)
+        gridLayout.addWidget(self.artstSortBtn, 2, 1)
+
+        gridLayout.addWidget(self.virtualCheckbox, 3, 0, 1, 2)
     
     def unloadSidebar(self):
         "Delete sidebar button references"
@@ -745,9 +786,19 @@ class ReadableLibrary(QScrollArea):
 
         self.containerWidget.hide() # Hiding the container means the repaint occurs once instead of each widget
 
+        # If virtualFlag on, pre-filter the list
+        excludePanels = set()
+        if not self.virtualCheckbox.isChecked():
+            for cmPanel in self.panelList:
+                # if cmPanel.readable.matchSearchChain(ReadableLibrary.virtualFilter):
+                if cmPanel.readable.isVirtual:
+                    FlowLayout.setHiddenFlag(cmPanel, True)
+                    excludePanels.add(cmPanel)
+
         if search_txt == "":
             for cmPanel in self.panelList:
                 if filterInterrupt(): return
+                if cmPanel in excludePanels: continue
                 FlowLayout.setHiddenFlag(cmPanel, False)
             self.updateComicDisplayLabel(f'Total: {len(self.displayReadableList)}')
         else:
@@ -761,6 +812,7 @@ class ReadableLibrary(QScrollArea):
                     p_timer:PerfTimer = PerfTimer('searchExpParsing')
                     for cmPanel in self.panelList:
                         if filterInterrupt(): return
+                        if cmPanel in excludePanels: continue
                         displayBool:bool = not cmPanel.readable.matchSearchChain(searchChain)
                         FlowLayout.setHiddenFlag(cmPanel, displayBool)
                         if not displayBool:
@@ -774,6 +826,7 @@ class ReadableLibrary(QScrollArea):
                 p_timer = PerfTimer()
                 for cmPanel in self.panelList:
                     if filterInterrupt(): return
+                    if cmPanel in excludePanels: continue
                     displayBool:bool = not ReadableLibrary.isSearchTxtInReadable(cmPanel.readable, search_txt)
                     FlowLayout.setHiddenFlag(cmPanel, displayBool)
                     if not displayBool:
@@ -1108,7 +1161,7 @@ class DetailsPane(QScrollArea):
 
         self.volumeEditor.setVisible(self.readable.isVolume)
         if self.readable.isVolume:
-            self.volumeEditor.setValue(self.readable)
+            self.volumeEditor.setContentList(self.readable)
 
         # TODO: Page editor
 
@@ -1892,6 +1945,7 @@ class ComicReader(QScrollArea):
 
     def goToChapter(self, forwards:bool=True):
         if isinstance(self.readable, Volume):
+            # TODO: Show some UI when I switch Chapters
             move_dir:int = 1 if forwards else 0
             currChapter, chp_idx = self.readable.getCurrentChapter(self.currPageIdx)
             chp_list = self.readable.getChapterList()

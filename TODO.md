@@ -3,10 +3,13 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-Comic pre-req
-  hiddenPages doesn't matter until PageEditor
 
-Now I'm changing contentlist name, making sure thats consistent
+virtual flag in detail pane
+
+I think some quick UI coloring is necessary, I'm getting confused at certain things
+
+
+
 
 I'm going to ignore chapter markers right now, its hard to do properly & test
 Hidden/Markers are page dependent and can be extended once UI is ready

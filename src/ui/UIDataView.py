@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QScrollArea, QWidget, QVBoxLayout, QLabel, \
             QComboBox, QHBoxLayout
 from PyQt6.QtCore import Qt, QSize, pyqtSignal, QMargins, QModelIndex, QSortFilterProxyModel
 from PyQt6.QtGui import QContextMenuEvent, QAction, QMouseEvent, QResizeEvent, QColorConstants, \
-        QBrush, QColor, QKeyEvent, QShortcut
+        QBrush, QColor, QKeyEvent, QShortcut, QPalette
 
 from data.DatabaseModules import DB_Manager, DB_Map
 from data.ComicFileSystem import ComicFile
@@ -19,10 +19,12 @@ from data.ReadableModule import Comic, Volume
 from dds_utils import bytesToUnits, boolDipole, GLOBAL_REF_OBJECT
 from functools import partial
 from data.AppSettings import AppPalette
-from ui.UIWidgets import TransparentScrollBar, SettingsProperty, QCustomTextEdit
+from ui.UIWidgets import TransparentScrollBar, SettingsProperty, QCustomTextEdit, SuggestionWidget
 
 
 class CollapsableWidget(QFrame):
+
+    collapseStateChanged:pyqtSignal = pyqtSignal(bool) # Emit when collapse state changed. bool is current collapse state
 
     def __init__(self, header:QWidget, content:QWidget, collapsed:bool=False,
         parent: Optional[QWidget] = None) -> None:
@@ -74,6 +76,8 @@ class CollapsableWidget(QFrame):
         else:
             self.content.setMaximumHeight(content_sh.height())
             self.setFixedHeight(header_sh.height() + content_sh.height())
+        
+        self.collapseStateChanged.emit(self.collapsed)
 
     def resizeEvent(self, a0: QResizeEvent) -> None:
         self.logger.debug(f"resize {a0.oldSize()} -> {a0.size()}")
@@ -660,12 +664,19 @@ class VolumeComicListEditor(CollapsableWidget):
     isValueDiffSgl:pyqtSignal = pyqtSignal(QWidget, bool) # NOTE: Duplicate from Setting Prop
 
     def __init__(self, parent: Optional[QWidget] = None, flags:Qt.WindowType = Qt.WindowType.Widget) -> None:
-        
+
         headerF = QFrame()
         headerF.setLayout(QHBoxLayout())
-        headerF.layout().addWidget(QLabel("ComicListEditor"))
+        headerF.layout().addWidget(QLabel("ContentListEditor"))
         self.dirtyFlag = QPushButton("Clean")
         headerF.layout().addWidget(self.dirtyFlag)
+        headerF.setStyleSheet(
+            """
+            QFrame {
+                background-color: darkpurple;
+            }
+            """
+        )
         # NOTE: In title, show a tiny version of the arragement
 
         # CollapsableWidget(QLabel("ComicList Editor"), VolumeComicListEditor(), collapsed=False)
@@ -687,7 +698,6 @@ class VolumeComicListEditor(CollapsableWidget):
         # NOTE: Sort is off by default
         # TODO: When drag/drop is used, recheck item order and emit dirty flag for DetailPane
         # TODO: Handle deletion
-        # TODO: Handle resetting (flag)
 
         # TODO: Make HD Icon-ish
         self.comicListWidget.model().rowsMoved.connect(self.rowChanged)
@@ -698,19 +708,33 @@ class VolumeComicListEditor(CollapsableWidget):
         # self.comicListIdxPointer.move(10, 20)
 
         self.comicSearchText:QCustomTextEdit = QCustomTextEdit(None, singleLine=True)
+        # self.suggestWidget = SuggestionWidget(parent=contentF)
+        self.comicTitleList = [comic.details.title for comic in DB_Manager.comicObjList]
         self.comicSearchText.setSuggestWidget(
             GLOBAL_REF_OBJECT.ISW_WIDGET, [comic.details.title for comic in DB_Manager.comicObjList], None
+            # self.suggestWidget, [comic.details.title for comic in DB_Manager.comicObjList], None
         )
-        # TODO: Capture Enter and submit text to Action
 
-        self.comicSearchText.useSimpleSuggestHandler()
-        self.comicSearchText.textChanged.connect(self.handleTextChange)
+        # Override when text is chosen
+        self.comicSearchText.customSimpleSuggest(self.selectFromSuggest)
         self.comicSearchText.keyPressAfterEvent = self.handleKeyAfterEvent
-        self.comicAddBtn:QPushButton = QPushButton("Add")
-        self.comicAddBtn.clicked.connect(self.addComicToVolume)
+        self.comicSearchText.setPlaceholderText('Add comic from library')
+        pal = self.comicSearchText.palette()
+        pal.setColor(QPalette.ColorGroup.All, QPalette.ColorRole.PlaceholderText, QColor("yellow"))
+        self.comicSearchText.setPalette(pal)
+
+        # CSS available in 6.5
+#         self.comicSearchText.setStyleSheet(
+#             """
+#      placeholder-text-color: red;
+# """
+#         )
+
+        # self.comicAddBtn:QPushButton = QPushButton("Add")
+        # self.comicAddBtn.clicked.connect(self.addNewComicToVolume)
         
         # Variables
-        self.comicStrDict:Dict[str:Comic] = {}
+        # self.comicStrDict:Dict[str:Comic] = {}
         self.intn_comicDict:Dict[int:Comic] = {}
         self.intn_id = 0
         self.existingComic:Comic = None
@@ -719,7 +743,7 @@ class VolumeComicListEditor(CollapsableWidget):
 
         self.vLayout.addWidget(self.comicListWidget)
         self.vLayout.addWidget(self.comicSearchText)
-        self.vLayout.addWidget(self.comicAddBtn)
+        # self.vLayout.addWidget(self.comicAddBtn)
 
         # self.setLayout(self.vLayout)
         contentF.setLayout(self.vLayout)
@@ -728,7 +752,7 @@ class VolumeComicListEditor(CollapsableWidget):
 
         # NOTE: If text matches something in list (damn I have to check that ugh)
     
-    def setValue(self, volume:Volume):
+    def setContentList(self, volume:Volume):
         """
         Set the current order of volume.comicList
         """
@@ -739,7 +763,7 @@ class VolumeComicListEditor(CollapsableWidget):
         self.intn_id = 0
 
         # Need to update the comicList here (perf)
-        self.comicStrDict = {comic.details.title: comic for comic in DB_Manager.comicObjList}
+        # self.comicStrDict = {comic.details.title: comic for comic in DB_Manager.comicObjList}
         self.comicSearchText.updOptOBJList([comic.details.title for comic in DB_Manager.comicObjList])
 
         # NOTE: Can optimize item re-use
@@ -767,29 +791,27 @@ class VolumeComicListEditor(CollapsableWidget):
         # ni.
         self.comicListWidget.addItem(ni)
 
-    def handleTextChange(self):
+    def selectFromSuggest(self, suggest_text:str, item_idx:int=None):
         """
-        If text matches a comic, change QPushButton text
+        Add index from Suggest Widget
         """
+        
+        title = str(self.comicSearchText.suggestWidget.optionList[item_idx])
+        self.existingComic = DB_Manager.bookByTitle[title]
+        self.addNewComicToVolume()
 
-        self.logger.debug("Handle text change")
-        text:str = self.comicSearchText.toPlainText()
-        if self.comicStrDict.get(text, None):
-            self.comicAddBtn.setText('Add Existing')
-            self.existingComic = self.comicStrDict[text]
-            # NOTE: Also highlight/format text
-        else:
-            self.comicAddBtn.setText('Add')
-            self.existingComic = None
+        if self.comicSearchText.suggestWidget:
+            self.comicSearchText.suggestWidget.hide()
 
     def handleKeyAfterEvent(self, keyEvent:QKeyEvent):
-        "Add comic when Return is Pressed"
+        """
+        on Key_Return: Grab currently selected option and add automatically
+        """
 
-        if keyEvent.key() in [Qt.Key.Key_Return]:
-            # Add current text to volume
-            self.addComicToVolume()
-
-        return False
+        if self.comicSearchText.suggestWidget.isVisible() and \
+            keyEvent.key() == Qt.Key.Key_Return:
+                items = self.comicSearchText.suggestWidget.selectedItems()
+                self.comicSearchText.suggestWidget.handleItemSelection(items[0])
 
     def deleteItem(self):
         "This is hacky"
@@ -813,7 +835,7 @@ class VolumeComicListEditor(CollapsableWidget):
 
         return retVal
 
-    def addComicToVolume(self):
+    def addNewComicToVolume(self):
         """
         Add a comic to the bottom of volume.comicList
         """
@@ -826,12 +848,6 @@ class VolumeComicListEditor(CollapsableWidget):
                 self.addComicToListWidget(self.existingComic)
         else:
             return # Virtual Comic doesn't exist, need to go through Comic creation for this
-            genInt:int = randint(1, 9999)
-            comic_title:str = self.comicSearchText.toPlainText()
-            n_comic:Comic = Comic(f'{Volume.ID_Type.VIRTUAL_COMIC}{genInt}', None,
-                {'title':comic_title}) # TODO: Dunno if this id should be unique
-            
-            self.addComicToListWidget(n_comic)
         
         self.existingComic = None
         self.comicSearchText.setText("") # empty textbox

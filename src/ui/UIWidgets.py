@@ -7,6 +7,7 @@ from random import randint
 from typing import Optional, List, Dict, Tuple, Any, Iterable, Union, Callable
 from threading import Lock
 from math import ceil
+from functools import partial
 
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
@@ -134,10 +135,10 @@ class SuggestionWidget(QListWidget):
     bgColour = "#202020"
     bgAlternateColour = "#2c2d2e"
     bgHighlightColour = "#14264a"
-    bgHoverColour = "3b4240"
+    bgHoverColour = "#3b4240"
 
     fontColour = "#DFDFDF"
-    highlightTextColour = "#2268c9"
+    highlightTextColour = "#0F0F0F" # "#3F70CA"
 
     OPT_IDX_ROLE = Qt.ItemDataRole.UserRole
     OPT_STRING_ROLE = Qt.ItemDataRole.UserRole+1
@@ -1151,6 +1152,27 @@ class QCustomTextEdit(QTextEdit):
         if self.suggestWidget:
             self.suggestWidget.hide()
 
+    def customSimpleSuggest(self, func):
+        """
+        Simple to simple suggest, shows & filters widget.
+        But allows custom callback function on selection
+        """
+        self.textChanged.connect(partial(self.customSimpleSuggestHandler, func))
+    
+    def customSimpleSuggestHandler(self, customFunc):
+        "Show & Filter suggest widget based on current text"
+
+        edit_text_str:str = self.getEditablePlainText().strip()
+        if self.suggestWidget != None:
+            if edit_text_str == "" or not self.optionList:
+                self.suggestWidget.hide()
+            else:
+                self.connectSuggestWidget(customFunc)
+                # TODO: Long queries will still freeze the program
+                self.suggestWidget.filterOptionList(edit_text_str[:30])
+                self.suggestWidget.repaintSuggestWidget()
+                self.showSuggestBelowCursor()
+
     def showSuggestBelowCursor(self):
         """
         Helper function to show SuggestionWidget under cursor
@@ -1160,7 +1182,7 @@ class QCustomTextEdit(QTextEdit):
         self.suggestWidget.showAt(globalCursorPos)
 
     def connectSuggestWidget(self, func):
-        "Helper function, connects if not connected"
+        "Helper function, connects if not connected. Func handles item being selected"
         
         if self.suggestWidget and not self.suggestWidget.hasSuggestWidget(self):
             self.suggestWidget.acquireSuggestWidget(self, func)
