@@ -40,6 +40,7 @@ from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
         ternaryIfIfElse, getDataFile, NEWLINE, getFileExtension
 from util.SearchExpModule import SearchExp
 from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
+from ui.ReadableEditModule import QuickTagPanel
 
 
 class ReadableSignals(object):
@@ -1310,6 +1311,8 @@ class ComicReader(QScrollArea):
         self.detailPane:DetailsPane = None
         self.detailPaneFocusEl:QWidget = None
 
+        self.quickTag:QuickTagPanel = None
+
         # Odd number, min 1. Represents the number of pages loaded at once INCLUDING current
         self.prefetchPageCount:int = max(1, prefetchAmount if prefetchAmount % 2 == 1 else prefetchAmount - 1)
         if prefetchAmount % 2 == 0:
@@ -1456,6 +1459,12 @@ class ComicReader(QScrollArea):
         self.detailAction.triggered.connect(self.toggleDetailPane)
         self.detail2Action.triggered.connect(self.toggleDetailPane)
 
+        self.quickTagShortcut = QShortcut(Qt.Key.Key_T, self)
+        self.quickTagShortcut.activated.connect(self.toggleQuickTag)
+
+        # self.closePanel = QShortcut(Qt.Key.Key_Escape, self)
+        # self.closePanel.activated.connect(self.closeAllPanels)
+
         self.addActions([self.nextPageAction, self.prevPageAction, 
             self.toggleDebugAction, self.detailAction, self.detail2Action,
             self.goToStartAction, self.goToNextChapterAction, self.goToPrevChapterAction])
@@ -1594,6 +1603,32 @@ class ComicReader(QScrollArea):
             self.detailPaneFocusEl = self.detailPane.focusWidget()
             self.detailPane.hide()
 
+    def toggleQuickTag(self):
+        "Show or hide QuickTag Pane"
+
+        if not self.quickTag:
+            sgtWidget = GLOBAL_REF_OBJECT.ISW_WIDGET
+            self.quickTag = QuickTagPanel(sgtWidget, self.readable, self)
+
+            self.quickTag.move(20,30)
+            self.quickTag.panelCloseSgl.connect(self.toggleQuickTag)
+            self.closePanel = QShortcut(Qt.Key.Key_Escape, self.quickTag)
+            self.closePanel.activated.connect(lambda: self.quickTag.hide())
+
+        if not self.quickTag.isVisible():
+            self.quickTag.show()
+            self.quickTag.setFocus(Qt.FocusReason.PopupFocusReason)
+            self.quickTag.tagsTextBox.setFocus(Qt.FocusReason.PopupFocusReason)
+        else:
+            self.quickTag.hide()
+
+    def closeAllPanels(self):
+        "Close all open panels, does not trigger saves"
+        if self.quickTag and self.quickTag.isVisible():
+            self.quickTag.hide()
+        
+        if self.detailPane and self.detailPane.isVisible():
+            self.detailPane.hide()
 
     # ----------- Page resizing & changing ------------------
 

@@ -1026,6 +1026,10 @@ class QCustomTextEdit(QTextEdit):
         "Handle basic keyEvents"
         # self.logger.info("Key on the custom text edit")
 
+        # if keyEvent.keyCombination() == QKeyCombination(Qt.Modifier.CTRL | Qt.Modifier.SHIFT, Qt.Key.Key_T):
+        #     self.logger.info("combination was pressed")
+        #     return
+
         if self.singleLine and (keyEvent.key() in [Qt.Key.Key_Enter, Qt.Key.Key_Return]):
             self.keyPressAfterEvent(keyEvent)
             pass # Ignore new-line events

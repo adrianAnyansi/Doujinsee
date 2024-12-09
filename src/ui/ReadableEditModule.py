@@ -11,6 +11,7 @@ from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
 from data.DatabaseModules import DB_Manager
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from data.AppSettings import AppPalette
+from typing import List, Tuple
 
 class QuickTagPanel(QFrame):
     """
@@ -34,6 +35,7 @@ class QuickTagPanel(QFrame):
         self.rdbTagList:IndexSet = readable.details.tags
         # self.allTagsList =  # all tags
         self.currTagList = list(DB_Manager.tagMasterIndexSet) # grab ref to all tags
+        self.undoQueue:List[Tuple[str, bool]] = [] # Keep track of all actions and allow for undo
 
         self.setStyleSheet(
             f"""
@@ -55,7 +57,7 @@ class QuickTagPanel(QFrame):
         self.titleFrame.layout().addWidget(title)
         
         comicDetail = QLabel(readable.details.title)
-        comicDetail.setFont(QFont("Candara", 8))
+        comicDetail.setFont(QFont("Candara", 10))
         self.titleFrame.layout().addWidget(comicDetail)
         centerLayout.addWidget(self.titleFrame)
 
@@ -88,6 +90,7 @@ class QuickTagPanel(QFrame):
         self.removeToggleBtn = QToolButton()
         # TODO: Use icons instead of text
         self.removeToggleBtn.setCheckable(True)
+        self.removeToggleBtn.setToolTip("Click to toggle removing/adding tag to readable.\nUse Ctrl+Shift+Z to undo any action.")
         # self.removeToggleBtn.setflat(True)
         self.removeToggleBtn.toggled.connect(self.handleRemoveChanged)
         # NOTE: The checked button has some gradient/dithering on it
@@ -122,19 +125,33 @@ class QuickTagPanel(QFrame):
         self.removeToggleBtn.setChecked(False)
         self.handleRemoveChanged(self.removeToggleBtn.isChecked())
 
+        # Setup undo action
+        # QKeySequence.StandardKey.Undo
+        self.undoShortcut = QShortcut(QKeySequence(Qt.Modifier.CTRL | Qt.Modifier.SHIFT | Qt.Key.Key_X), self)
+        self.undoShortcut.activated.connect(self.processUndo)
+
 
     # ===============================================================
 
-    # def handleTagChange(self, setWidget, bool_value):
+    def processUndo(self):
+        """
+        Pop last element from undoQueue and replay the action in reverse
+        """
 
-    #     self.logger.info("Updated value")
-    #     # update tags on readable & update tags on 
+        if len(self.undoQueue) == 0:
+            return
+        
+        lastAction = self.undoQueue.pop()
+        # Flip the removeTag from lastAction
+        reverseAction = (lastAction[0], not lastAction[1])
+        self.updateReadableTagList(*reverseAction)
+        self.undoQueue.pop() # pop the change just made 
+        # NOTE: Better to not add in first place but lazy
+        
 
     def handleRemoveChanged(self, isChecked:bool):
         "Update the suggest widget based on adding/removing tag state"
         # self.logger.info("changed remove state")
-        # TODO: When updating to PyQt6.7, dont need to check integer
-        
         
         if isChecked: # switch to removed
             self.currTagList = list(self.rdbTagList)
@@ -170,7 +187,7 @@ class QuickTagPanel(QFrame):
         """
         
         new_index_text = str(self.currTagList[item_idx])
-        self.updateReadableTagList(new_index_text)
+        self.updateReadableTagList(new_index_text, self.removeToggleBtn.isChecked())
 
         if self.tagsTextBox.suggestWidget:
             self.tagsTextBox.suggestWidget.hide()
@@ -196,19 +213,19 @@ class QuickTagPanel(QFrame):
             if edit_str == "": # ignore empty string
                 return False
             
-            self.updateReadableTagList(edit_str)
+            self.updateReadableTagList(edit_str, self.removeToggleBtn.isChecked())
             keyEvent.accept()
 
             if self.tagsTextBox.suggestWidget:
                 self.tagsTextBox.suggestWidget.hide()
             return True
         
-    def updateReadableTagList(self, modified_tag:str):
+    def updateReadableTagList(self, modified_tag:str, removeTag:bool):
         """
         Update the indexList in the readable
         """
 
-        removeTag = self.removeToggleBtn.isChecked()
+        # removeTag = self.removeToggleBtn.isChecked()
         
         if (removeTag and modified_tag in self.rdbTagList.strList):
             # check if in indexList, and remove if so
@@ -216,12 +233,14 @@ class QuickTagPanel(QFrame):
             removeIndexSet = set([IndexTerm(modified_tag, IndexTerm.Flag.TAG)])
             DB_Manager.updateReadableProperty(self.readable,
                     DB_Manager.tagIndexBook.indexPropName, remove_prop=removeIndexSet)
-        elif not removeTag:
+            self.undoQueue.append((modified_tag, removeTag))
+        elif not removeTag and modified_tag not in self.rdbTagList.strList:
             # Add tag to readable
             self.logger.info(f"Adding tag {modified_tag}")
             addIndexSet = set([IndexTerm(modified_tag, IndexTerm.Flag.TAG)])
             DB_Manager.updateReadableProperty(self.readable,
                     DB_Manager.tagIndexBook.indexPropName, add_prop=addIndexSet)
+            self.undoQueue.append((modified_tag, removeTag))
         
         # Clear the text box
         self.tagsTextBox.blockSignals(True)
@@ -253,7 +272,7 @@ class QuickTagPanel(QFrame):
             item = tagLayout.itemAt(idx)
             tagWgt:TagWidget = item.widget()
             if idx < len(sortedTagList):
-                tagWgt.setTag(str(sortedTagList[idx])+f'[{idx}]',
+                tagWgt.setTag(str(sortedTagList[idx]),
                               IndexTagColor.calcColor(sortedTagList[idx]).name())
                 # set background and stuff
                 tagWgt.setHidden(False)

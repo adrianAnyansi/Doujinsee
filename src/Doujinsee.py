@@ -188,7 +188,7 @@ class MainWindow(QMainWindow):
         self.libraryWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
         self.libraryWidget.openComicSignal.connect(self.openReadable)
         self.libraryWidget.openAndReadComicSignal.connect(partial(self.openReadable, switchTab=True))
-        self.centerTabWidget.addTab(self.libraryWidget, "Library")
+        self.centerTabWidget.addTab(self.libraryWidget, "◆Library")
 
 
 
