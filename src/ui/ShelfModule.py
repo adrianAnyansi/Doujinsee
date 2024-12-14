@@ -690,13 +690,13 @@ class ReadableLibrary(QScrollArea):
 
         self.openRandomBtn = QToolButton()
         self.openRandomBtn.setToolTip("Open a random comic")
-        self.openRandomBtn.setIcon(QIcon(str(getDataFile("die.png", "icons").absolute())))
+        self.openRandomBtn.setIcon(QIcon(str(getDataFile("die_draft.png", "icons").absolute())))
         # self.openRandomBtn.setDisabled(True)
         self.openRandomBtn.clicked.connect(lambda: self.openRandomComic())
 
         self.azSortBtn = QToolButton()
         self.azSortBtn.setToolTip("Sort by title")
-        self.azSortBtn.setIcon(QIcon(str(getDataFile("sort.png", "icons").absolute())))
+        self.azSortBtn.setIcon(QIcon(str(getDataFile("sort_draft.png", "icons").absolute())))
         self.azSortBtn.clicked.connect(lambda: self.alphabetaticalSort())
 
         self.artstSortBtn = QToolButton()

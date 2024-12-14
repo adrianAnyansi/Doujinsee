@@ -1,4 +1,5 @@
 # UI Widgets
+# Contains smaller widgets to be used in other larger widgets
 
 from datetime import datetime
 import logging, sys

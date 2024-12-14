@@ -25,13 +25,14 @@ class WidgetBidgetWindow(QMainWindow):
         self.setCentralWidget(self.centerWidget)
         self.setContentsMargins(0,0,0,0)
 
-        testPath = Path("./test/widgetbidget_settings/doujinsee.dds")
+        # testPath = Path("./test/widgetbidget_settings/doujinsee.dds")
+        testPath = Path("./test/settings/doujinsee.dds")
         # Override updateStatusText func as we don't have the status
         DB_Manager.updateStatusText = lambda len, msg: None
         loadDBRet = DB_Manager.loadRootDatabase(testPath)
         # print(f"Load DB result {loadDBRet}")
 
-        self.addQuickTag()
+        self.addPageEditor()
 
     def addTestUI(self):
         """
@@ -65,6 +66,12 @@ class WidgetBidgetWindow(QMainWindow):
         # self.detail = DetailsPane(gblSuggestWidget=self.gblSuggest, parent=self.centerWidget)
         # self.detail.setReadable(randomReadable)
 
+    def addPageEditor(self):
+
+        # randomReadable = DB_Manager.bookByTitle["Shaman King"]
+        randomReadable = choice(DB_Manager.comicObjList)
+        self.pge = PageEditorAdv(readable=randomReadable,
+                                      parent=self.centerWidget)
 
         
 window = None

@@ -1,3 +1,5 @@
+# UI Modules
+# Main window UI
 
 import logging
 from typing import List, Dict, Optional
@@ -59,8 +61,9 @@ class MainSideBar(QFrame):
         self.setFixedWidth(MainSideBar.WIDTH)
         self.setContentsMargins(0,0,0,0)
         self.vLayout.setSpacing(10)
+        self.vLayout.setContentsMargins(10,0,0,10)
 
-        font = QFont("Candara", 10)
+        font = QFont("Candara", 10, QFont.Weight.Bold)
 
         self.libraryBtn = QPushButton("Library")
         self.libraryBtn.setIcon(QIcon(str(getDataFile("open-book.png", extra_path="icons").absolute())))
@@ -111,6 +114,7 @@ class MainSideBar(QFrame):
         )
 
         self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
+        self.comicTotalLabel.setContentsMargins(10, 0, 0, 10)
         
         self.vLayout.addSpacing(20) # NOTE: Might add something (icon) here instead
         for elem in [self.libraryBtn, self.shelfBtn, 
@@ -130,7 +134,7 @@ class MainSideBar(QFrame):
                 border-top: 1px solid lightgray;
             }
         """ % {"bg_color": AppPalette.widgetBG_dark_color})
-        self.tabPanel.setContentsMargins(0,0,0,0)
+        # self.tabPanel.setContentsMargins(0,0,0,0)
         
         self.vLayout.addWidget(self.tabPanel, 0)
         self.setLayout(self.vLayout)

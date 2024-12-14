@@ -3,53 +3,50 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-finish virtual flag in detail pane
+There's a lot of stuff
 
-UI styling for suggestWidget & listWidget
+Volume stuff:
+  finish virtual flag in detail pane
 
-Finish validating Volume w/ deletion shortcut
-Validate indexes from detailPane
+  PageEditor
+    Write fullPageMapping
+    Complete row swap logic
+      Better UI for row-drop/mime_data
+    Cover image logic
+    Fix centered UI for icons & etc
+  
+  VolumePageEditor
+    Needs to accomodate comicFile
+    Set chapters on comicFile
 
-Test why title suggest is so slow 
+Cover Image logic might be broken for main database, need to check if set
+
+VolumeEditor
+  Finish validating Volume w/ deletion shortcut
+  Validate indexes from detailPane
+  Add button to swap between different comics
+
+
+SuggestWidget
+  Test why title suggest is so slow 
+  Update UI to put tag colour separate
 
 After that, volume will be in beta at least.
-
-Then for stage 2:
-PageEditor
-Handle hidden pages and all the edge cases
-Add chapter markers
-  Right now they are inferred from content, but most volumes are a huge folder anyways
-  Just set them linked to pageMapping instead of current impl
-Add tab editing (really re-use the same DetailPane) with a button to swap & go back
-Deletion check
 
 Ok the db volume stuff is fine, I need to verify the pageMapping stuff.
 Volume right now is directly going from Page -> Comic.ComicFile instead of Page -> Page_Mapping -> ComicFile + pg_idx.
 It will need a [comic,pg_idx] reference, which means hidden is now [comic,idx,pg_idx] which is plain awful lol.
 
-
 # Active thoughts
 
-  Volume is priority- working on pre-reqs
-  Here's the deal- I could get Volume technically working and it'd be useable for my usecase. But I'm quickly realizing even if I did the groundwork- 
-  Detail Pane needs to be redone.
-  PageEditor needs to be redone.
+  I tried to cheat with just virtual comics but turns out I have ~9/1500 that actually meet that requirement, most are giant folders that need to be split.
+  So doing PageEditor and working on the rest. But I leave impl for 2025
+
+  Gonna write about the PageEditor -> ContentList -> Volume stuff
+
+  So in the case where 1 folder/zip contains multiple v_comics, we want to change chapters via pageEditor, but dynamically create v_comic based on this.
+  I think the best way is to say a Volume OWNS a ComicFile, and PageEditor 
   
-  So I think looking into QT Designer is basically required now.
-
-  PageEditor btw; is going to take a square format + staging area (like Comicrack or Windows thumbnails) instead of what it currently has. This is using a timeline format doesn't make much sense and you want to see the image being moved (and those around it).
-  
-  So what's needed
-  Detail Pane
-  - ComicFile Editor (Virtual Comic req)
-  - Volume tabs
-  - Volume only tags
-  - Frozen versions of tag editors for Volume
-
-  PageEditor rework
-  (all prev mentioned features for it)
-
-  So this all is on hold til I finish QT Designer testing.
 
   ---
 
@@ -110,19 +107,14 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 
 # SMALL(ish) FEATURES
 
-- tab should go to next closest instead
 - Make =* into it's own length check to separate from str = num
-- When closing a tab, choose next open tab that's not Library
 - Have a script* clear unused thumbnails
 - Create backup databases on a regular basis (with timestamps)
-- Smooth scrolling
+- Smooth scrolling in ComicReader
 - Add colours & options to cover images (diagonal line for delete)
 
 - Make the search bar more noticeable and on the left side (dark out the bottom)
     Also auto-hide when unfocused, since I cant fix the cursor? Or just change the background
-
-- Fix bug with suggestwidget colouring (FIXED?)
-    Hide/consume already used tags, or change their colouring
 
 - Bug with inputting _ has already been (FIXED)
     Need to make it so certain crashes do not get propogated upwards to the main window
@@ -244,16 +236,11 @@ Last note was: "Lot of work for small detail".
 ### Why Volume's important & its goal
   The abstract from file on disk to Readable is great. The abstraction for multiple Comics is not.
 
-
   Why it's not current done is
   1. Overthinking implementation and requirements instead of writing lists.
   2. UI required, which I can definitely skip or hack at but haven't
   3. Having half implemented it and not knowing the state of the codebase
   4. Overplanning and trying to build everything around it first, when Volume isn't blocked by them.
-
-  So next
-
-Wait if I have independent Chapters, then tags cant link to them, so the tags could be inaccurate- but you would search tag -> Volume/v_comic so it wouldn't matter?
 
 ### Requirements
   #### Overall
@@ -261,7 +248,7 @@ Wait if I have independent Chapters, then tags cant link to them, so the tags co
   - Volume details should be editable similar to Comics and inherit only what needed.
   - Volume should follow CRUD when interacting with the DB.
 
-### Requirements
+### Details
   - **Tags:** Some tags will be volume specific (i.e short-stories, best-seller, etc) and be added to the volume. But expect tags to be computed from all children.
   #### Unique props
     - **Chapter List:** Unique names for any number of chapters (not linked to Comics)
@@ -291,13 +278,23 @@ Wait if I have independent Chapters, then tags cant link to them, so the tags co
   CreateVolume lets you add to ContentList and swap them.
 
 #### Volume Editor
-- Primarily just need to edit title and view ContentList. 
-PageEditor would need to wait.
+My thought is to allow DetailPane to use each readable, and have an internal button for swapping. This way I don't need a new widget or tabs, I probably need to do some special handling for Volume indexes. We'll see.
 
 ### Optional
   PageEditor: Helps organization Comics & Volume pages, but would need a lot of work for this and handle the Comic changes.
   Auto-Chapter: Detects nested folders or pages > 5 with similar prefixes, but ask for user confirmation.
   Add From ComicFile: (eventually) should let you add from ComicFile directly to Volume, creating a virtual Comic in the process
+
+### Page Mapping & Chapters
+
+  I went back & forth on chapters v. v_comics, here's my decision.
+  The benefit of chapters is easy add / change contents.
+  V_Comics has everything else- so if I ONLY give v_comic the benefit of add/change contentList I have what I want.
+
+  My best thought on this is dynamically generating v_comics for a specified ComicFile. Then everything in PageEditor works, dynamic v_comics allow re-mapping but external ones do not (but the whole thing can be dragged).
+  Then I have the benefits of details, externalizing the comic & etc, but it remains dynamic.
+
+  To achieve this I need to have a new variable containing ComicFiles, and then upon PageEditor open, check if all pages are covered by v_comics in contentList. Otherwise add to PageEditor and set chapters for the whole thing.
 
 ### TF with Page Mapping
   Ok so if I want universal Volume page-mapping to work, lets think this out.
@@ -337,6 +334,7 @@ Otherwise they work how you expect, pushing their page_mapping & tags upwards fo
   I already have most of this so whatev
   
   Also page number but that will go into the volume pagemapping code
+
 
 ## Page Editor (Comic)
   The QRubberband stuff didn't work, I think that implementation is bad anyways unless I want a native file explorer since I want to move less pages at once.

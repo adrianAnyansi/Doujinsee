@@ -1,3 +1,5 @@
+# UI Data View
+# Contains UI for maintaining data (will be split)
 # Attempting to split up UI views as UIModules is nearing too many lines
 
 from random import randint
