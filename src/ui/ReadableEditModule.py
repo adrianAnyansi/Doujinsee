@@ -294,10 +294,14 @@ class PageEditorAdv(QFrame):
 
     FILENAME_COL = 0
     HIDDEN_COL = 1
-    # COVER_COL = 2
-    CHAPTER_COL = 2
+    COVER_COL = 2
+    CHAPTER_COL = 3
 
     IMG_PREVIEW_HEIGHT = 300
+
+    CF_ROLE = Qt.ItemDataRole.UserRole
+    CF_FILE_IDX_ROLE = Qt.ItemDataRole.UserRole + 1
+    PAGE_HIDDEN_ROLE = Qt.ItemDataRole.UserRole + 2
 
     def __init__(self, readable:Readable, parent:QWidget = None) -> None:
         "Create PageEditor"
@@ -333,12 +337,20 @@ class PageEditorAdv(QFrame):
         contentFrame = QFrame()
         mainGridLayout = QGridLayout()
         contentFrame.setLayout(mainGridLayout)
-        self.pageListWidget = QTableWidget(0, 3, parent=None)
-        self.pageListWidget.setMinimumWidth(500)
-        self.pageListWidget.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.pageListWidget.setHorizontalHeaderLabels(["file_name", "Hide", "Chapter"])
 
-        self.pageListWidget.setStyleSheet("""
+        self.volumeMode:bool = self.readable.isVolume
+
+        headers = ["File Name", "Hide", "Cover"]
+
+        if self.volumeMode:
+            headers.append("Chapter")
+
+        self.pageTblWidget = QTableWidget(0, len(headers), parent=None)
+        self.pageTblWidget.setMinimumWidth(500)
+        self.pageTblWidget.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.pageTblWidget.setHorizontalHeaderLabels(headers)
+
+        self.pageTblWidget.setStyleSheet("""
             QTableWidget {
                 background-color: %(bg_color)s;
                 color: white;
@@ -351,14 +363,14 @@ class PageEditorAdv(QFrame):
             # get page mapping by not being dumb
             pageNameTuple = comicFile.getDirectoryList()
             pageMapping = self.readable.pageMapping # TODO: Generate total mapping
-            self.pageListWidget.setRowCount(len(pageNameTuple))
+            self.pageTblWidget.setRowCount(len(pageNameTuple))
 
             for pg_idx, file_idx in enumerate(pageMapping):
                 page_widget = QTableWidgetItem(pageNameTuple[file_idx])
                 page_widget.setData(Qt.ItemDataRole.UserRole, file_idx)
                 page_widget.setData(Qt.ItemDataRole.UserRole+1, 0) # TODO: Account for volume
                 page_widget.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                self.pageListWidget.setItem(pg_idx, 0, page_widget)
+                self.pageTblWidget.setItem(pg_idx, 0, page_widget)
                 # self.pageListWidget.item(pg_idx, 0).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 
                 # TODO: Check hidden pages value
@@ -371,30 +383,39 @@ class PageEditorAdv(QFrame):
                 hideCheckbox.setData(Qt.ItemDataRole.UserRole, True)
                 # hideCheckbox.setData(Qt.ItemDataRole.TextAlignmentRole, Qt.AlignmentFlag.AlignCenter)
                 hideCheckbox.setIcon(QIcon(str(getDataFile("visible_icon.png", extra_path="icons").absolute())))
-                self.pageListWidget.setItem(pg_idx, PageEditorAdv.HIDDEN_COL, hideCheckbox)
+                self.pageTblWidget.setItem(pg_idx, PageEditorAdv.HIDDEN_COL, hideCheckbox)
                 # self.pageListWidget.setCellWidget(pg_idx, 1, QLabel(str(getDataFile("visible_icon.png", extra_path="icons").absolute()))
 
                 # coverCheckbox = QTableWidgetItem()
+                coverText = "star" if self.readable.coverImageCF_PgIdx[1] == file_idx else "nope"
                 # coverCheckbox.setData(Qt.ItemDataRole.CheckStateRole, False)
-                # self.pageListWidget.setItem(pg_idx, PageEditorAdv.COVER_COL, coverCheckbox)
+                self.pageTblWidget.setItem(pg_idx, PageEditorAdv.COVER_COL, QTableWidgetItem(coverText))
 
-                chpFlag = QTableWidgetItem()
-                chpFlag.setData(Qt.ItemDataRole.CheckStateRole, False)
-                self.pageListWidget.setItem(pg_idx, PageEditorAdv.CHAPTER_COL, chpFlag)
+                if self.volumeMode:
+                    chpFlag = QTableWidgetItem()
+                    chpFlag.setData(Qt.ItemDataRole.CheckStateRole, False)
+                    self.pageTblWidget.setItem(pg_idx, PageEditorAdv.CHAPTER_COL, chpFlag)
 
         # Set constants & etc
-        self.pageListWidget.cellDoubleClicked.connect(self.dblClickedCell)
-        self.pageListWidget.currentCellChanged.connect(self.cellChanged)
-        self.pageListWidget.setDragDropMode(QTableView.DragDropMode.InternalMove)
-        self.pageListWidget.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
-        self.pageListWidget.setDragDropOverwriteMode(False)
-        self.pageListWidget.setDropIndicatorShown(True)
-        # NOTE: Resize cells
-        self.pageListWidget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for idx in range(1, self.pageListWidget.horizontalHeader().count()):
-            self.pageListWidget.horizontalHeader().setSectionResizeMode(idx, QHeaderView.ResizeMode.ResizeToContents)
+        self.pageTblWidget.cellDoubleClicked.connect(self.dblClickedCell)
+        self.pageTblWidget.currentCellChanged.connect(self.cellChanged)
+        self.pageTblWidget.setDragDropMode(QTableView.DragDropMode.InternalMove)
+        self.pageTblWidget.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+        self.pageTblWidget.setDragDropOverwriteMode(False)
+        self.pageTblWidget.setDropIndicatorShown(True)
+        self.pageTblWidget.setShowGrid(False)
+        self.pageTblWidget.dropEvent = self.tableDropEvent
 
-        mainGridLayout.addWidget(self.pageListWidget, 0, 0, 4, 2)
+        self.pageTblWidget.item(1,1).setFlags(Qt.ItemFlag.ItemIsSelectable)
+        # self.pageListWidget.rowMoved.connect(lambda: print("moved row"))
+
+
+        # NOTE: Resize cells
+        self.pageTblWidget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for idx in range(1, self.pageTblWidget.horizontalHeader().count()):
+            self.pageTblWidget.horizontalHeader().setSectionResizeMode(idx, QHeaderView.ResizeMode.ResizeToContents)
+
+        mainGridLayout.addWidget(self.pageTblWidget, 0, 0, 4, 2)
         
         # Add right image sidebar
         mainGridLayout.addWidget(QLabel('Image Preview'), 0, 3)
@@ -411,14 +432,76 @@ class PageEditorAdv(QFrame):
         self.layout().addWidget(headerFrame)
         self.layout().addWidget(contentFrame)
         
+    def tableDropEvent(self, dropEvent:QDropEvent):
+        """
+        Handle dropping rows correctly in the QTableWidget.
+        Used the commit https://codereview.qt-project.org/c/qt/qtbase/+/581090
+        for reference but mostly self implemented
+        """
 
+        if (dropEvent.source() != self.pageTblWidget or 
+            (dropEvent.dropAction() != Qt.DropAction.MoveAction and 
+                self.pageTblWidget.dragDropMode() != QTableView.DragDropMode.InternalMove)):
+            QTableView.dropEvent(self, dropEvent)
+
+        if (not dropEvent.isAccepted()): 
+            
+            selIdxList:List[QModelIndex] = self.pageTblWidget.selectedIndexes()
+            # selItems = self.pageListWidget.selectedItems()
+
+            selRowList:List[Tuple[QModelIndex]] = []
+            row_idx = -1
+            lastRow = -1
+            currRow = None
+            
+            while len(selIdxList) > 0:
+                item = selIdxList.pop(-1) # reverse iteration for proper insertion
+                row_idx = item.row()
+                
+                if lastRow != row_idx:
+                    if currRow:
+                        selRowList.append(tuple(currRow))
+                    currRow = []
+                    lastRow = row_idx
+                currRow.append(item)
+            # Add final currRow
+            selRowList.append(tuple(currRow))
+
+            # Right now lets use above cursor
+            indexUnderCursor = self.pageTblWidget.indexAt(dropEvent.position().toPoint())
+            row_idx = indexUnderCursor.row()
+            # visualRect = self.pageListWidget.visualRect(indexUnderCursor)
+            indcPos = self.pageTblWidget.dropIndicatorPosition()
+            drop_row_idx = row_idx + (0 if indcPos == QTableView.DropIndicatorPosition.AboveItem else +1)
+            cols = self.pageTblWidget.columnCount()
+
+            # FIXME: For multiple rows, need to keep track of position
+            for row in selRowList:
+                sel_row_idx = row[0].row()
+                rowItems = [self.pageTblWidget.takeItem(sel_row_idx,n) for n in range(0,cols)]
+                # self.pageListWidget.removeRow(sel_row_idx)
+                # Row is auto deleted?
+                self.pageTblWidget.insertRow(drop_row_idx)
+                [self.pageTblWidget.setItem(drop_row_idx, n, item) for n,item in enumerate(rowItems)]
+                # self.pageListWidget.removeRow(sel_row_idx+1)
+                
+            # print("swapped")
+            dropEvent.accept()
+            # NOTE: If I try and select at this time, the inserted row is deleted
+            # I have no clue why
+            # self.pageListWidget.selectRow(6)
+            return
+
+        # Use default behaviour
+        if (not dropEvent.isAccepted()):
+            QAbstractItemView.dropEvent(self, dropEvent)
 
     def dblClickedCell(self, row_idx:int, col_idx:int):
         "Handles specific toggles of cells when double-clicked"
 
         if (col_idx == PageEditorAdv.HIDDEN_COL):
             # toggle hidden
-            editItem = self.pageListWidget.item(row_idx, col_idx)
+            editItem = self.pageTblWidget.item(row_idx, col_idx)
             
             editItem.setData(Qt.ItemDataRole.UserRole, not editItem.data(Qt.ItemDataRole.UserRole))
             self.setCellDisplay(row_idx, col_idx)
@@ -432,7 +515,7 @@ class PageEditorAdv(QFrame):
     def setCellDisplay(self, row_idx:int, col_idx:int):
         "Change display of cell based on page content"
 
-        editItem = self.pageListWidget.item(row_idx, col_idx)
+        editItem = self.pageTblWidget.item(row_idx, col_idx)
 
         if (col_idx == PageEditorAdv.HIDDEN_COL):
             checked = editItem.data(Qt.ItemDataRole.UserRole)
@@ -442,12 +525,12 @@ class PageEditorAdv(QFrame):
             # editItem.setData(Qt.ItemDataRole.UserRole, checked)
 
     def cellChanged(self, row_idx:int, col_idx:int, prev_row_idx:int, prev_col_idx:int):
-        "Only used to track & update the page. Other selections are ignored"
+        "Only used to track & update the img preview page. Other selections are ignored"
 
         if (col_idx != PageEditorAdv.FILENAME_COL):
             return
 
-        filename_item = self.pageListWidget.item(row_idx, PageEditorAdv.FILENAME_COL)
+        filename_item = self.pageTblWidget.item(row_idx, PageEditorAdv.FILENAME_COL)
         file_idx:int = filename_item.data(Qt.ItemDataRole.UserRole)
         comicfile_idx:int = filename_item.data(Qt.ItemDataRole.UserRole+1)
 
@@ -458,3 +541,37 @@ class PageEditorAdv(QFrame):
             QPixmap.fromImage(
                 page.scaledToHeight(PageEditorAdv.IMG_PREVIEW_HEIGHT, Qt.TransformationMode.SmoothTransformation), 
             Qt.ImageConversionFlag.AutoDither))
+        
+    def setCoverImage(self):
+        "Change the cover image based on button click"
+
+        # TODO: Disable button if no row is selected
+        selItems = self.pageTblWidget.selectedItems()
+        cf_idx:int = selItems[0].data(PageEditorAdv.CF_ROLE)
+        file_idx:int = selItems[0].data(PageEditorAdv.CF_FILE_IDX_ROLE)
+
+        if self.readable.coverImageCF_PgIdx:
+            if self.readable.coverImageCF_PgIdx == (cf_idx, file_idx):
+                # TODO: Disabled button if same row
+                return
+            # TODO: Delete old thumbnail
+
+        # Grab the QImg from ComicFile and set it here
+        cf = self.readable.getAllComicFiles()[cf_idx]
+        # NOTE: Manually setting this variable
+        self.readable.coverImageCF_PgIdx = (cf, file_idx)
+        qimg = cf.getPage(file_idx, True, False)
+        self.readable.setCoverThumbnail(directQImg=qimg)
+
+    def setTableFromFullPageMapping(self):
+        "Set table contents and settings from readable fullPageMapping"
+
+        self.pageTblWidget.clearContents()
+        fullPageMapping = self.readable.getFullPageMapping()
+
+        
+
+    def genFullPageMapping(self):
+        "Generate full Page Mapping based on table contents and saves to readable"
+
+        pass

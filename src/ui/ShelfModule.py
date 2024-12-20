@@ -708,15 +708,8 @@ class ReadableLibrary(QScrollArea):
         # self.virtualCheckbox.setFont(QFont('Candara', 6))
         self.virtualCheckbox.stateChanged.connect(lambda: 
             self.queueFilterThread(self.searchWidget.searchTextEdit.getEditablePlainText()))
-        
-        # TODO: I need to provide a transparent png for checked/unchecked
-        # self.virtualCheckbox.setStyleSheet("""
-        #     QCheckbox::indicator {
-        #         background-color: black;
-        #                                    color: blue;
-
-        #                    }
-        # """)
+        self.virtualCheckbox.setStyleSheet(f"""
+            {AppPalette.qcheckbox_stylesheet}""")
 
         self.volumeCheckbox = QCheckBox("Volumes")
         self.volumeCheckbox.setFont(QFont('Candara', 6))
@@ -976,6 +969,9 @@ class DetailsPane(QScrollArea):
 
         self.virtualCheckbox = QCheckBox("Virtual")
         self.virtualCheckbox.setFont(QFont(AppPalette.font_name, 12, QFont.Weight.Bold))
+        self.virtualCheckbox.setStyleSheet(f"""
+            {AppPalette.qcheckbox_stylesheet}""")
+        self.virtualCheckbox.checkStateChanged.connect(self.updateVirtualState)
 
         self.header.layout().addWidget(self.indpTitle)
         self.header.layout().addWidget(self.virtualCheckbox)
@@ -1014,11 +1010,11 @@ class DetailsPane(QScrollArea):
 
         # self.buttonContnr.layout().addWidget(self.dragBtn)
         self.buttonContnr.layout().addWidget(self.saveChgBtn)
-        # self.buttonContnr.layout().addWidget(self.exitBtn) 
+        self.buttonContnr.layout().addWidget(self.exitBtn) 
         self.buttonContnr.layout().addWidget(self.redoPageMapping) 
         
         self.header.layout().addWidget(self.dragBtn)
-        self.header.layout().addWidget(self.exitBtn)
+        # self.header.layout().addWidget(self.exitBtn)
 
         self.comicFileDetails = QLabel("ComicFileDetails")
         self.comicFileDetails.setFont(QFont("Consolas", 9))
@@ -1278,6 +1274,17 @@ class DetailsPane(QScrollArea):
 
         self.readable._antenna.detailChangedSgl.emit()
         # NOTE: If wasNew, close this
+
+    def updateVirtualState(self, checkState):
+        """
+        Change the virtual flag of this Readable. Will be ignored for Volumes
+        """
+
+        # self.readable.
+        # TODO: Only works for Comics right now
+        if (self.readable.isComic):
+            self.readable.virtualFlag = (checkState == Qt.CheckState.Checked)
+            self.readable._antenna.detailChangedSgl.emit()
 
 class ComicReader(QScrollArea):
     """

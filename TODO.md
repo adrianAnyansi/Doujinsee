@@ -6,18 +6,18 @@ Disclaimer
 There's a lot of stuff
 
 Volume stuff:
-  finish virtual flag in detail pane
 
   PageEditor
-    Write fullPageMapping
-    Complete row swap logic
-      Better UI for row-drop/mime_data
-    Cover image logic
+    Write fullPageMapping (only matters for Comics, but I can do this quick) 
+      backfill - always trust pageMapping, if hidden=None/invalid, create it based on nearest
+    Better drop indicator for rows?
+    Cover image logic & indicator
     Fix centered UI for icons & etc
+    Save pageMapping from table
   
   VolumePageEditor
-    Needs to accomodate comicFile
     Set chapters on comicFile
+    Generate v_comics from chapters
 
 Cover Image logic might be broken for main database, need to check if set
 
@@ -188,23 +188,21 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
   - Index Editor is sort-of hard-coded in, and it's really not as necessary as I thought. I like the [untagged] definition but it needs Scripting.
 
 ## Nested folders
+
+  Lets cut to the chase.
+  Multiple nested folders should be volumes.
+  If there's only 1 folder, its a Comic.
+
+  No other case matters, and it nicely fits into Volume -> v_comic mechanics.
+
+  I don't know the examples so going with previous notes.
   
-  Both folders & archive are folder formats. Obviously these can be nested and that causes issues cause 
-  1. This makes the directoryList hard to retrieve
-  2. This can be considered a Volume and I want to detect that
-
-  Nested formats should be considered ComicFiles because all top-level folders should be considered a ComicFile. Because of the Volume paradigm, a single Comic or Volume can be built from any ComicFile if you should put multiple chapters in a single folder or even different Comics in a single folder.
-
   [x] Folder -> Folder
-  [ ] Folder -> Zip
+  [ ] Folder -> Zip - ComicFile doesn't handle Folder & Zip extraction, so will need to nest logic.
   [x] Zip -> Folder
-  [ ] Zip -> Zip
+  [ ] Zip -> Zip - Again Zip inside Zip has no logic. Will need to test multiple cases.
 
-  For folder -> zip, I only have one case where there's a folder -> zip
-    And Im gonna replace that file
-  No Zip -> Zip examples
-  
-  So no plans on working on this right now
+  These cases should be verified with test cases.
 
 
 ## Recalculating ComicFiles
@@ -236,7 +234,7 @@ Last note was: "Lot of work for small detail".
 ### Why Volume's important & its goal
   The abstract from file on disk to Readable is great. The abstraction for multiple Comics is not.
 
-  Why it's not current done is
+  Why it's not currently done is
   1. Overthinking implementation and requirements instead of writing lists.
   2. UI required, which I can definitely skip or hack at but haven't
   3. Having half implemented it and not knowing the state of the codebase
@@ -287,14 +285,26 @@ My thought is to allow DetailPane to use each readable, and have an internal but
 
 ### Page Mapping & Chapters
 
-  I went back & forth on chapters v. v_comics, here's my decision.
+  I went back & forth on chapters vs. v_comics, here's my decision.
   The benefit of chapters is easy add / change contents.
   V_Comics has everything else- so if I ONLY give v_comic the benefit of add/change contentList I have what I want.
 
   My best thought on this is dynamically generating v_comics for a specified ComicFile. Then everything in PageEditor works, dynamic v_comics allow re-mapping but external ones do not (but the whole thing can be dragged).
   Then I have the benefits of details, externalizing the comic & etc, but it remains dynamic.
 
-  To achieve this I need to have a new variable containing ComicFiles, and then upon PageEditor open, check if all pages are covered by v_comics in contentList. Otherwise add to PageEditor and set chapters for the whole thing.
+  How this will work is the following. 
+  PageEditor will have "Chapter Tags" which will do nothing. On Save:
+    - Volume calculates the chapters, making a group of chapter - [comicFile, page mapping].
+    - Volume checks it's contentList.
+      - If its a comic, it should be impossible to edit this pageMapping. Discard
+      - If a v_comic, check if this Volume is the only parent of this comic (volume_link)
+        - If shared, treat as a Comic (uneditable as another Volume is using this) 
+        - If unshared, edit the pageMapping directly (owned)
+      
+      The goal is a Comic/ shared v_comic should be uneditable as the point is we're "using" the information of a comic, and can only change it if it's owned.
+    - Update the v_comic pageMapping when necessary. 
+    - If there are more chapters than v_comics, make a new v_comic duplicating the root comic.
+    Now, no other changes are needed for the page changes.
 
 ### TF with Page Mapping
   Ok so if I want universal Volume page-mapping to work, lets think this out.

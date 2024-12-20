@@ -1292,7 +1292,7 @@ class SettingsProperty(QWidget):
 
         self.dirtyFlagLabel = QPushButton()
         self.dirtyFlagLabel.setFlat(True)
-        self.dirtyFlagLabel.setIcon(QIcon(str(getDataFile('black-flag-icon.webp', extra_path='icons').absolute())))
+        self.dirtyFlagLabel.setIcon(QIcon(str(getDataFile('flag_draft.png', extra_path='icons').absolute())))
         self.dirtyFlagLabel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
         self.dirtyFlagLabel.hide()
 

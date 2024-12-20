@@ -514,7 +514,7 @@ class Comic(Readable):
     def isVirtual(self):
         return self.virtualFlag
 
-    def setDefaultPageMapping(self):
+    def setDefaultPageMapping(self) -> None:
         """
         Generates pageMapping automatically from the comicFile using
         a natural* string sort from the comicFile directory
@@ -529,7 +529,63 @@ class Comic(Readable):
         naturalSortIdxes:List[int] = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
         self.pageMapping = naturalSortIdxes
 
+    def getFullPageMapping(self) -> List[Tuple[int, bool]]:
+        """
+        Given pageMapping, return all pages in the ComicFile in the order
+        List[Tuple[page_file_idx, visible_bool]]
+        This should be generated from merging pageMapping & hiddenPages.
+        
+        If pageMapping doesn't exist, generate with setDefaultPageMapping
+        If hiddenPages doesn't exist or invalid, generate from pageMapping gaps
+        """
 
+        if not self.pageMapping:
+            self.setDefaultPageMapping()
+            self.hiddenPages = []
+
+        elif not self.hiddenPages:
+            allPages = set([page_num for page_num in range(self.comicFile.pageCount)])
+            pageMapSet = set(self.pageMapping)
+            for page_num in pageMapSet:
+                allPages.discard(page_num)
+
+            self.hiddenPages = []
+            for page_num in allPages:
+                if page_num == 0:
+                    self.hiddenPages.append((-1,page_num))
+                    continue
+                prev_page_idx = self.pageMapping.index(page_num-1)
+                self.hiddenPages.append((prev_page_idx,page_num))
+
+        # Generate the fullMapping
+        hiddenPageClone = self.hiddenPages.copy()
+        fullPageMapping:List[Tuple[int, bool]] = []
+        
+        for map_idx, page_file_idx in enumerate(self.pageMapping):
+            while (hiddenPageClone and hiddenPageClone[0][0] < map_idx):
+                fullPageMapping.append((hiddenPageClone.pop(0)[1], False))
+            
+            fullPageMapping.append((page_file_idx, True))
+        return fullPageMapping
+    
+    def setFullPageMapping(self, fullPageMapping:List[Tuple[int, bool]]):
+        """
+        Set pageMapping & hiddenPages based on fullPageMapping
+        """
+
+        newHiddenPages = []
+        newPageMapping = []
+        page_count = -1
+
+        for (page_file_idx, visible_bool) in fullPageMapping:
+            if visible_bool:
+                newPageMapping.append(page_file_idx)
+                page_count += 1
+            else:
+                newHiddenPages.append((page_count, page_file_idx))
+        
+        self.hiddenPages = newHiddenPages
+        self.pageMapping = newPageMapping
 
     # TODO: Revisit when pageMapping editing becomes available.
     @property
@@ -868,6 +924,7 @@ class Volume(Readable):
 
     def getAllComicFiles(self) -> Tuple[ComicFile]:
         "Return the list of Comics for this Volume"
+        # TODO: Use set?
         return tuple([comic.comicFile for comic in self.contentList])
 
     def mapToComic(self, page_idx:int) -> Tuple[Comic, int]:

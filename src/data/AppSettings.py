@@ -2,6 +2,8 @@
 from pathlib import WindowsPath, Path
 import logging, yaml
 from typing import Set, Dict
+from dds_utils import getDataFile
+from os.path import join as path_join
 
 class AppPalette(object):
     "Stores all the App colours"
@@ -65,6 +67,28 @@ class AppPalette(object):
                 color: {font_highlight_color};
                 }}
     """
+
+    checkbox_size = 16
+    qcheckbox_stylesheet = """
+        QCheckBox::indicator {
+            width: %(checkbox_size)spx;
+            height: %(checkbox_size)spx;
+        }                      
+
+        QCheckBox::indicator:unchecked {
+            image: url(%(unchecked_image_path)s);
+        }
+
+        QCheckBox::indicator:checked {
+            image: url(%(checked_image_path)s);
+        }
+    """ % {
+        "unchecked_image_path": '/'.join(getDataFile('unchecked.png', extra_path="icons").relative_to(Path.cwd()).parts),
+        "checked_image_path": '/'.join(getDataFile('checked.png', extra_path="icons").relative_to(Path.cwd()).parts),
+        "checkbox_size": checkbox_size
+    }
+
+    
 
     @staticmethod
     def toRGBInt(text:str):
