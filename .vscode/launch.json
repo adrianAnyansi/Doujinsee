@@ -20,7 +20,7 @@
             "program": "./src/Doujinsee.py",
             "args": [
                 "--root",
-                "./test/settings_test_comics"
+                "./test/test_app_settings"
             ],
             "console": "integratedTerminal",
             "justMyCode": true,

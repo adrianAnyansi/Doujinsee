@@ -507,7 +507,7 @@ class DB_Manager(object):
             DB_Manager.updateReadableWIndex(readable, remove_prop, add_prop)
         elif propName == Volume.JSONName.CONTENT_LIST:
             readable:Volume = readable
-            readable.setChapterList(add_prop) # NOTE: Because order is important, diff is ignored
+            readable.setContentList(add_prop) # NOTE: Because order is important, diff is ignored
         
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Readable Prop Changed")
         
@@ -833,7 +833,7 @@ class DB_Manager(object):
         # Read in comicFiles based on files
         for comicFilePath in dir_path.iterdir():
             if DB_Manager.stopThread:
-                logger.warn(f"Stop ingestDir {str(dir_path)} thread early")
+                logger.warning(f"Stop ingestDir {str(dir_path)} thread early")
                 return
             try:
                 comicFilePath = comicFilePath.absolute()    # Cast to absolute since we don't want to use relative folders
@@ -863,7 +863,7 @@ class DB_Manager(object):
         comicList:List[Comic] = []
         for comicFile in comicFileSet:
             if DB_Manager.stopThread:
-                logger.warn(f"Stop ingestDir {str(dir_path)} thread early")
+                logger.warning(f"Stop ingestDir {str(dir_path)} thread early")
                 return
             try:
                 # TODO: Move this to create new comic?
@@ -897,7 +897,7 @@ class DB_Manager(object):
 
         for file in dir_path.iterdir():
             if DB_Manager.stopThread:
-                logger.warn(f"Stop ingestTDir {str(dir_path)} thread early")
+                logger.warning(f"Stop ingestTDir {str(dir_path)} thread early")
                 return
             # If file is not a .torrent, ignore
             if file.suffix[1:].lower() != 'torrent':

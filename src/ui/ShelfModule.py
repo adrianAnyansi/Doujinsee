@@ -1191,6 +1191,10 @@ class DetailsPane(QScrollArea):
         if self.readable.isVolume:
             self.volumeEditor.setContentList(self.readable)
 
+        self.virtualCheckbox.setChecked(self.readable.isVirtual)
+        # FIXME: Hardcoded to be disabled
+        self.virtualCheckbox.setEnabled(not self.readable.isVolume)
+
         # TODO: Page editor
 
     def setPageMappingToDefault(self):
@@ -1466,7 +1470,8 @@ class ComicReader(QScrollArea):
         self.detailAction.triggered.connect(self.toggleDetailPane)
         self.detail2Action.triggered.connect(self.toggleDetailPane)
 
-        self.quickTagShortcut = QShortcut(Qt.Key.Key_T, self)
+        self.quickTagShortcut = QShortcut(
+            QKeySequence(QKeyCombination(Qt.Modifier.CTRL, Qt.Key.Key_Slash)), self)
         self.quickTagShortcut.activated.connect(self.toggleQuickTag)
 
         # self.closePanel = QShortcut(Qt.Key.Key_Escape, self)
@@ -2060,7 +2065,10 @@ class ComicReader(QScrollArea):
         # Implementation stolen from StackOverflow
         # self.logger.debug("Creating comicReader tooltip")
         toolTipTimer = PerfTimer()
-        img:QImage = ComicFile.getQImg(self.readable.getPage(self.currPageIdx, False))
+        # TODO: This should not use the gen
+        # self.readable.getInternalCoverThumbnail()
+        # img:QImage = ComicFile.getQImg(self.readable.getPage(self.currPageIdx, False))
+        img:QImage = self.readable.genCoverThumbnail()
         img = img.scaled(200, 200, aspectRatioMode=Qt.AspectRatioMode.KeepAspectRatio,
             transformMode=Qt.TransformationMode.SmoothTransformation)
         buffer = QBuffer()

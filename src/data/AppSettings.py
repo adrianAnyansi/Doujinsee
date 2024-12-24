@@ -15,7 +15,7 @@ class AppPalette(object):
     font_highlight_color = "white"
     
     # Base widget BG and colors
-    doujinsee_bg_color = "#240a2e"
+    doujinsee_bg_color = "#240a2e" # Base app background
     widgetBG_dark_color = '#441654' # default doujinsee background
 
     widgetBG_disabled_color = '#371739' # disabled buttons

@@ -26,7 +26,8 @@ class WidgetBidgetWindow(QMainWindow):
         self.setContentsMargins(0,0,0,0)
 
         # testPath = Path("./test/widgetbidget_settings/doujinsee.dds")
-        testPath = Path("./test/settings/doujinsee.dds")
+        # testPath = Path("./test/settings/doujinsee.dds")
+        testPath = Path("./test/test_app_settings/doujinsee.dds")
         # Override updateStatusText func as we don't have the status
         DB_Manager.updateStatusText = lambda len, msg: None
         loadDBRet = DB_Manager.loadRootDatabase(testPath)
@@ -69,7 +70,8 @@ class WidgetBidgetWindow(QMainWindow):
     def addPageEditor(self):
 
         # randomReadable = DB_Manager.bookByTitle["Shaman King"]
-        randomReadable = choice(DB_Manager.comicObjList)
+        # randomReadable = choice(DB_Manager.comicObjList)
+        randomReadable = DB_Manager.volumeObjList[0]
         self.pge = PageEditorAdv(readable=randomReadable,
                                       parent=self.centerWidget)
 

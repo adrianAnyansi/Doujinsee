@@ -5,18 +5,16 @@ Disclaimer
 # Work for today-ish
 There's a lot of stuff
 
-Volume stuff:
-
+Nice to have:
   PageEditor
-    Write fullPageMapping (only matters for Comics, but I can do this quick) 
-      backfill - always trust pageMapping, if hidden=None/invalid, create it based on nearest
     Better drop indicator for rows?
-    Cover image logic & indicator
-    Fix centered UI for icons & etc
+    Cover image logic & indicator (don't want to test this)
+    Fix centered UI for icons & etc (later)
+
+Volume stuff:
     Save pageMapping from table
   
   VolumePageEditor
-    Set chapters on comicFile
     Generate v_comics from chapters
 
 Cover Image logic might be broken for main database, need to check if set
