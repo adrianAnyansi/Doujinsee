@@ -27,10 +27,14 @@ class WidgetBidgetWindow(QMainWindow):
 
         # testPath = Path("./test/widgetbidget_settings/doujinsee.dds")
         # testPath = Path("./test/settings/doujinsee.dds")
-        testPath = Path("./test/test_app_settings/doujinsee.dds")
-        # Override updateStatusText func as we don't have the status
+        # testPath = Path("./test/test_app_settings/doujinsee.dds")
+        testRootPath = Path("./test/test_app_settings/")
+        AppSettings.ROOT_LOC = testRootPath.absolute()
+        AppSettings.readConfigFile()
+        # Override updateStatusText func as we don't have a status bar but
+        # DB_Manager will try and output to it anyway
         DB_Manager.updateStatusText = lambda len, msg: None
-        loadDBRet = DB_Manager.loadRootDatabase(testPath)
+        loadDBRet = DB_Manager.loadRootDatabase()
         # print(f"Load DB result {loadDBRet}")
 
         self.addPageEditor()
@@ -70,10 +74,19 @@ class WidgetBidgetWindow(QMainWindow):
     def addPageEditor(self):
 
         # randomReadable = DB_Manager.bookByTitle["Shaman King"]
+        # randomReadable = DB_Manager.bookByTitle["Jujutsu Kaisen"]
+        randomReadable = DB_Manager.bookByTitle["DS 1"]
+
         # randomReadable = choice(DB_Manager.comicObjList)
-        randomReadable = DB_Manager.volumeObjList[0]
+        
+        randomReadable = DB_Manager.volumeObjList[1]
+
         self.pge = PageEditorAdv(readable=randomReadable,
                                       parent=self.centerWidget)
+        
+        self.pge.panelCloseSgl.connect(
+            lambda: DB_Manager.writeRootDatabase()
+        )
 
         
 window = None

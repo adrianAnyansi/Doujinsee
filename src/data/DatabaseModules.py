@@ -308,6 +308,15 @@ class DB_Manager(object):
         DB_Manager.DB_ANTENNA.comicAddedSgl.emit(comic)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Comic")
 
+    def createEmptyComic(comicFile:ComicFile, title="") -> Comic:
+        "Create Empty Comic and add to DB"
+        comic_details = parseDoujinshiFileName(comicFile.filename, comicFile.filepath)
+        if title:
+            comic_details[Comic.Details.Prop.TITLE] = title
+        comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
+        DB_Manager.addComic(comic)
+        return comic
+
     def deleteComic(comic:Comic, volumeList:Iterable[Volume]):
         "Delete Comic, delete indexes, then delete Volume references"
 
@@ -433,6 +442,7 @@ class DB_Manager(object):
                 [], {'title':f'New Volume id:{DB_Manager.volume_seed}'})
         [idxSet.validateIndexes() for idxSet in vol.details.indexList]
         return vol
+        
 
     def createVolumeWithDB(v_json) -> Volume:
         "Build Volume using Comics or VirtualComics in current DB"
@@ -549,6 +559,95 @@ class DB_Manager(object):
                 indexRef = DB_Manager.indexBookByFlag[indexTerm.flag].indexAppendix
                 indexRef.setdefault(indexTerm, set()).add(readable) # add to index ref
                 dtlIndexSet.add(indexTerm)
+
+    def updateContentMappingFromFullMapping(volume:Volume, fullContentMapping:Volume.ContentMapping):
+        """
+        Update a Volume based on the contentMapping from PageEditor
+        This function will delete/add new Virtual Comics to meet the number of chapters
+        specified by the contentMapping.
+        """
+
+        # Result stuff
+        # Keep track of CF+Chp_start to Comic in Volume
+        pgMapToVComic:Dict[Tuple[ComicFile, int], Comic] = {}
+        # Keep track of CF to chp_start
+        CF_ForChp:Dict[ComicFile, int] = {}
+        curr_cfToChp:Dict[ComicFile, List[Tuple[int, Comic]]] = {}
+        
+
+        # Build the chapterList from the Volume
+        for content in volume.contentList:
+            if content.isVirtual:
+                # NOTE: This is always the 1st visible page
+                st_idx = content.mapToComicFileAndFileIdx(0)[1]
+                # curr_cfToChp.setdefault(content.comicFile, set()).add(st_idx)
+                pgMapToVComic[(content.comicFile, st_idx)] = content
+                curr_cfToChp.setdefault(content.comicFile, []).append((st_idx, content))
+                CF_ForChp.setdefault(content.comicFile, 0)
+                CF_ForChp[content.comicFile] += 1
+
+        # Match & update as many ComicFile+chp_st to the Volume content
+        # handleContent:List[Volume.ContentMapping] = []
+        newContentList:List[Comic] = []
+        insertContentIdxList:List[int] = []
+
+        for content_idx, new_content in enumerate(fullContentMapping):
+            if isinstance(new_content, Comic):
+                newContentList.append(new_content)
+            else:
+                # if exact match, update that v_comic
+                (CF, file_st_idx, fullPageMapping) = new_content
+                CF_ForChp[CF] -= 1
+                v_comic_for_update = pgMapToVComic.get((CF, file_st_idx))
+                if v_comic_for_update:
+                    v_comic_for_update.setFullPageMapping(fullPageMapping)
+                    newContentList.append(v_comic_for_update)
+                    del pgMapToVComic[(CF, file_st_idx)]
+                else:
+                    # Request handling
+                    # handleContent.append(new_content)
+                    newContentList.append(None)
+                    insertContentIdxList.append(content_idx)
+
+        # NOTE: The best way would be generating new comics based on the index of new
+        # chapter boundaries, but only if there's not an old one to use
+        # Cant think of a good way to do this without 2 iteration
+        # (Im trying to detect a swap/removal/insert with minimum movement)
+        # Since I cant tell if an insert/swap is possible at iteration, 2nd loop
+
+        # Sort remaining v_comics that can be reused
+        vComicByCF:Dict[ComicFile, List[Comic]] = {}
+        for (CF, st_idx), vcomic in pgMapToVComic.items():
+            vComicByCF.setdefault(CF, []).append(vcomic)
+        # Generate/Remove v_comics from the DB
+        for CF in CF_ForChp:
+            chp_diff = CF_ForChp[CF]
+
+            while chp_diff > 0:
+                v_comic = vComicByCF[CF].pop(-1)
+                # volume.removeContent(v_comic) # remove from Volume
+                DB_Manager.deleteComic(v_comic, [volume]) # NOTE: DB_Manager will modify the contentList
+                chp_diff -= 1
+            
+            while chp_diff < 0:
+                v_comic = DB_Manager.createEmptyComic(CF)
+                vComicByCF.setdefault(CF, []).append(v_comic)
+                v_comic.virtualFlag = True
+                chp_diff += 1
+                
+        # Add the remaining v_comics to the volume
+        while insertContentIdxList:
+            cnt_idx = insertContentIdxList.pop(0)
+            CF, _file_st_idx, pgMap = fullContentMapping[cnt_idx]
+            v_comic = vComicByCF[CF].pop(0)
+            v_comic.setFullPageMapping(pgMap)
+            # insert back into pageMapping
+            newContentList[cnt_idx] = v_comic
+
+        # At this point, all v_comics are updated & sorted. Update contentList
+        volume.setContentList(newContentList)
+        return volume
+            
 
     # ======================================================================================================
     # Root database clearing & ingestion

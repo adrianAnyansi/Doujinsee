@@ -5,14 +5,14 @@ from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
-from data.ReadableModule import Readable, ComicFile, Comic
+from data.ReadableModule import Readable, ComicFile, Comic, Volume
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
      TransparentScrollBar, SettingsProperty, QCustomTextEdit, TagWidget
 
 from data.DatabaseModules import DB_Manager
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from data.AppSettings import AppPalette
-from typing import List, Tuple
+from typing import List, Tuple, Dict
 from dds_utils import getDataFile
 
 class QuickTagPanel(QFrame):
@@ -293,13 +293,14 @@ class PageEditorAdv(QFrame):
     panelCloseSgl = pyqtSignal() # Closing PageEditor
 
     FILENAME_COL = 0
-    HIDDEN_COL = 1
+    VISIBLE_COL = 1
     COVER_COL = 2
     CHAPTER_COL = 3
 
     IMG_PREVIEW_HEIGHT = 300
 
     CF_ROLE = Qt.ItemDataRole.UserRole
+    COMIC_ROLE = Qt.ItemDataRole.UserRole + 1
     CF_FILE_IDX_ROLE = Qt.ItemDataRole.UserRole + 1
     PAGE_HIDDEN_ROLE = Qt.ItemDataRole.UserRole + 2
     COVER_IMG_ROLE = Qt.ItemDataRole.UserRole + 3
@@ -337,6 +338,7 @@ class PageEditorAdv(QFrame):
 
         redoPageMappingBtn = QPushButton("Reset Page Mapping")
         redoPageMappingBtn.setFont(QFont("Candara", 12, QFont.Weight.Bold))
+        redoPageMappingBtn.clicked.connect(self.resetPageMapping)
         headerLayout.addWidget(redoPageMappingBtn)
 
         redoPageMappingBtn = QPushButton("Exit")
@@ -349,9 +351,9 @@ class PageEditorAdv(QFrame):
         contentFrame.setLayout(mainGridLayout)
 
         self.volumeMode:bool = self.readable.isVolume
+        self.columnNum = 4 if self.readable.isVolume else 3
 
-        headers = ["File Name", "Hide", "Cover"]
-
+        headers = ["File Name", "Visible", "Cover"]
         if self.volumeMode:
             headers.append("Chapter")
 
@@ -359,59 +361,32 @@ class PageEditorAdv(QFrame):
         self.pageTblWidget.setMinimumWidth(500)
         self.pageTblWidget.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.pageTblWidget.setHorizontalHeaderLabels(headers)
-        # self.pageTblWidget.setAlternatingRowColors(True)
+        self.pageTblWidget.setAlternatingRowColors(True)
 
         self.pageTblWidget.setStyleSheet("""
             QTableWidget {
                 background-color: %(bg_color)s;
-                color: white;
+                color: %(font_color)s;
                 alternate-background-color: %(bg_alt_color)s;
-            }""" % {
+                selection-background-color: %(bg_select_color)s;
+            }
+            QTableWidget::item:selected {
+                background-color: %(bg_select_color)s;
+            }
+            QTableWidget::item.hidden {
+                background-color: black;                             
+            }
+            """ % {
+                "font_color": AppPalette.font_color,
                 "bg_color": AppPalette.popup_editable,
-                "bg_alt_color": AppPalette.popup_dark_bg_color
+                "bg_alt_color": AppPalette.popup_alt_color,
+                "bg_select_color": AppPalette.popup_highlight_color
             })
-        # TODO: Find row alternating color
 
         self.setTableFromFullPageMapping()
-        # for idx, comicFile in enumerate(self.readable.getAllComicFiles()):
-        #     # get page mapping by not being dumb
-        #     pageNameTuple = comicFile.getDirectoryList()
-        #     pageMapping = self.readable.pageMapping # TODO: Generate total mapping
-        #     self.pageTblWidget.setRowCount(len(pageNameTuple))
-
-        #     for pg_idx, file_idx in enumerate(pageMapping):
-        #         page_widget = QTableWidgetItem(pageNameTuple[file_idx])
-        #         page_widget.setData(Qt.ItemDataRole.UserRole, file_idx)
-        #         page_widget.setData(Qt.ItemDataRole.UserRole+1, 0) # TODO: Account for volume
-        #         page_widget.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-        #         self.pageTblWidget.setItem(pg_idx, 0, page_widget)
-        #         # self.pageListWidget.item(pg_idx, 0).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                
-        #         # TODO: Check hidden pages value
-        #         hideCheckbox = QTableWidgetItem()
-        #         # hideCheckbox.setCheckState(Qt.CheckState.Unchecked)
-        #         hideCheckbox.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-        #         # hideCheckbox.setData(Qt.ItemDataRole.CheckStateRole, False)
-        #         # hideCheckbox.setData(Qt.ItemDataRole.BackgroundRole, QColorConstants.Black)
-        #         hideCheckbox.setTextAlignment(Qt.AlignmentFlag.AlignHCenter)
-        #         hideCheckbox.setData(Qt.ItemDataRole.UserRole, True)
-        #         # hideCheckbox.setData(Qt.ItemDataRole.TextAlignmentRole, Qt.AlignmentFlag.AlignCenter)
-        #         hideCheckbox.setIcon(QIcon(str(getDataFile("visible_icon.png", extra_path="icons").absolute())))
-        #         self.pageTblWidget.setItem(pg_idx, PageEditorAdv.HIDDEN_COL, hideCheckbox)
-        #         # self.pageListWidget.setCellWidget(pg_idx, 1, QLabel(str(getDataFile("visible_icon.png", extra_path="icons").absolute()))
-
-        #         # coverCheckbox = QTableWidgetItem()
-        #         coverText = "star" if self.readable.coverImageCF_PgIdx[1] == file_idx else "nope"
-        #         # coverCheckbox.setData(Qt.ItemDataRole.CheckStateRole, False)
-        #         self.pageTblWidget.setItem(pg_idx, PageEditorAdv.COVER_COL, QTableWidgetItem(coverText))
-
-        #         if self.volumeMode:
-        #             chpFlag = QTableWidgetItem()
-        #             chpFlag.setData(Qt.ItemDataRole.CheckStateRole, False)
-        #             self.pageTblWidget.setItem(pg_idx, PageEditorAdv.CHAPTER_COL, chpFlag)
 
         # Set constants & etc
-        self.pageTblWidget.cellDoubleClicked.connect(self.dblClickedCell)
+        self.pageTblWidget.cellClicked.connect(self.sngClickedCell)
         self.pageTblWidget.currentCellChanged.connect(self.cellChanged)
         self.pageTblWidget.setDragDropMode(QTableView.DragDropMode.InternalMove)
         self.pageTblWidget.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
@@ -439,7 +414,9 @@ class PageEditorAdv(QFrame):
         # self.imgPreview.setPixmap(QPixmap.fromImage(page.scaledToHeight(PageEditorAdv.IMG_PREVIEW_WIDTH), Qt.ImageConversionFlag.AutoDither))
         self.imgPreview.setFixedHeight(PageEditorAdv.IMG_PREVIEW_HEIGHT)
         mainGridLayout.addWidget(self.imgPreview, 1, 3)
-        mainGridLayout.addWidget(QPushButton("Save"), 2, 3)
+        saveBtn = QPushButton("Save")
+        mainGridLayout.addWidget(saveBtn, 2, 3)
+        saveBtn.clicked.connect(self.saveFullMapping)
 
         self.cellChanged(0, 0, None, None)
 
@@ -510,54 +487,54 @@ class PageEditorAdv(QFrame):
         if (not dropEvent.isAccepted()):
             QAbstractItemView.dropEvent(self, dropEvent)
 
-    def setPagesToTable(self):
-        """
-        Adds all pages to table
-        """
-
-        fullPageList = self.readable.getFullPageMapping()
-
-    def addPageToTable(self, fullPage, row_idx):
+    def addPageToTable(self, fullPage:Volume.FullVolumePage, row_idx:int):
         """
         Create a list of TableWidgetItems from a full page
         """
-        if len(fullPage) == 1:
-            comic:Comic = fullPage[0]
+        # only for VolumeMode, has a special locked version
+        if isinstance(fullPage, Comic):
+            comic:Comic = fullPage
             page_widget = QTableWidgetItem(f'{comic.details.title} ({comic.pageCount} pages)')
             page_widget.setData(PageEditorAdv.COVER_IMG_ROLE, comic.coverImageFileName)
             # page_widget.setData(Qt.ItemDataRole.UserRole, comic.coverImageCF_PgIdx)
-            # page_widget.setData(PageEditorAdv.CF_ROLE, comic.comicFile)
+            c_index = self.readable.contentList.index(comic)
+            page_widget.setData(PageEditorAdv.COMIC_ROLE, c_index)
+            # page_widget.setData(PageEditorAdv.CF_ROLE, comic)
+            page_widget.setBackground(Qt.GlobalColor.darkMagenta)
+            
             
             self.pageTblWidget.setItem(row_idx, PageEditorAdv.FILENAME_COL, page_widget)
             return
 
+        # Either FullReadableMapping or FullVolumeMapping
         comicFile:ComicFile = fullPage[0]
         directoryList = comicFile.getDirectoryList()
-        file_idx = fullPage[1]
-        visible = fullPage[2]
+        file_idx:int = fullPage[1]
+        visible:bool = fullPage[2]
         if self.volumeMode:
-            chapterFlag = fullPage[3]
+            chapterFlag:bool = fullPage[3]
 
-        cf_index = self.readable.getAllComicFiles().index(comicFile)
+        # cf_index = self.readable.getAllComicFiles().index(comicFile)
 
         page_widget = QTableWidgetItem(directoryList[file_idx])
         page_widget.setData(PageEditorAdv.CF_FILE_IDX_ROLE, file_idx)
-        page_widget.setData(PageEditorAdv.CF_ROLE, cf_index) # TODO: Account for volume
+        page_widget.setData(PageEditorAdv.CF_ROLE, comicFile) # TODO: Account for volume
         page_widget.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
         self.pageTblWidget.setItem(row_idx, PageEditorAdv.FILENAME_COL, page_widget)
 
-        hideCheckbox = QTableWidgetItem()
-        hideCheckbox.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-        hideCheckbox.setTextAlignment(Qt.AlignmentFlag.AlignHCenter)
-        hideCheckbox.setData(Qt.ItemDataRole.UserRole, visible)
-        self.pageTblWidget.setItem(row_idx, PageEditorAdv.HIDDEN_COL, hideCheckbox)
+        visibleCheckbox = QTableWidgetItem()
+        visibleCheckbox.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+        visibleCheckbox.setTextAlignment(Qt.AlignmentFlag.AlignHCenter)
+        visibleCheckbox.setData(Qt.ItemDataRole.UserRole, visible)
+        self.pageTblWidget.setItem(row_idx, PageEditorAdv.VISIBLE_COL, visibleCheckbox)
+        self.setCellDisplay(row_idx, PageEditorAdv.VISIBLE_COL)
 
         # TODO: Do this better
         coverText = "nope"
         coverItem = QTableWidgetItem(coverText)
         self.pageTblWidget.setItem(row_idx, PageEditorAdv.COVER_COL, coverItem)
         
-        retItems = [page_widget, hideCheckbox, coverItem]
+        retItems = [page_widget, visibleCheckbox, coverItem]
 
         # TODO: Also do this better
         if self.volumeMode:
@@ -570,14 +547,29 @@ class PageEditorAdv(QFrame):
         # self.pageTblWidget.
         return retItems
 
-    def dblClickedCell(self, row_idx:int, col_idx:int):
+    def setTableFromFullPageMapping(self):
+        "Set table contents and settings from readable fullPageMapping"
+
+        self.pageTblWidget.clearContents()
+        if isinstance(self.readable, Volume):
+            fullPageMapping = self.readable.getFullContentMapping()
+        else:
+            fullPageMapping = self.readable.getFullPageMapping()
+            
+        self.pageTblWidget.setRowCount(len(fullPageMapping))
+
+        for row_idx, page in enumerate(fullPageMapping):
+            self.addPageToTable(page, row_idx)
+
+    def sngClickedCell(self, row_idx:int, col_idx:int):
         "Handles specific toggles of cells when double-clicked"
 
-        if (col_idx == PageEditorAdv.HIDDEN_COL):
+        if (col_idx == PageEditorAdv.VISIBLE_COL):
             # toggle hidden
             editItem = self.pageTblWidget.item(row_idx, col_idx)
             
             editItem.setData(Qt.ItemDataRole.UserRole, not editItem.data(Qt.ItemDataRole.UserRole))
+            
             self.setCellDisplay(row_idx, col_idx)
             # checked = not editItem.data(Qt.ItemDataRole.UserRole)
             # icon_path = str(getDataFile("visible_icon.png", extra_path="icons")) if checked else \
@@ -591,11 +583,17 @@ class PageEditorAdv(QFrame):
 
         editItem = self.pageTblWidget.item(row_idx, col_idx)
 
-        if (col_idx == PageEditorAdv.HIDDEN_COL):
-            checked = editItem.data(Qt.ItemDataRole.UserRole)
-            icon_path = str(getDataFile("visible_icon.png", extra_path="icons")) if checked else \
+        if (col_idx == PageEditorAdv.VISIBLE_COL):
+            visible = editItem.data(Qt.ItemDataRole.UserRole)
+            icon_path = str(getDataFile("visible_icon.png", extra_path="icons")) if visible else \
                 str(getDataFile("hidden_icon.png", extra_path="icons"))
             editItem.setIcon(QIcon(icon_path))
+            
+            for curr_col in range(self.pageTblWidget.columnCount()):
+                item = self.pageTblWidget.item(row_idx, curr_col)
+                if item:
+                    item.setBackground(Qt.GlobalColor.gray if not visible else Qt.GlobalColor.transparent)
+                # editItem.setBackground(Qt.GlobalColor.gray)
             # editItem.setData(Qt.ItemDataRole.UserRole, checked)
 
     def cellChanged(self, row_idx:int, col_idx:int, prev_row_idx:int, prev_col_idx:int):
@@ -611,9 +609,11 @@ class PageEditorAdv(QFrame):
             page = ComicFile.createQImageFromReaderFN(str(cover_filename))
         else:
             file_idx:int = filename_item.data(PageEditorAdv.CF_FILE_IDX_ROLE)
-            comicfile_idx:int = filename_item.data(PageEditorAdv.CF_ROLE)
+            # comicfile_idx:int = filename_item.data(PageEditorAdv.CF_ROLE)
+            comicFile:ComicFile = filename_item.data(PageEditorAdv.CF_ROLE)
 
-            page = self.readable.getAllComicFiles()[comicfile_idx].getPage(file_idx)
+            # page = self.readable.getAllComicFiles()[comicfile_idx].getPage(file_idx)
+            page = comicFile.getPage(file_idx)
         
         self.imgPreview.setPixmap(
             QPixmap.fromImage(
@@ -641,24 +641,100 @@ class PageEditorAdv(QFrame):
         qimg = cf.getPage(file_idx, True, False)
         self.readable.setCoverThumbnail(directQImg=qimg)
 
-    def setTableFromFullPageMapping(self):
-        "Set table contents and settings from readable fullPageMapping"
+    def resetPageMapping(self):
+        """
+        Reset page mapping for readable. 
+        """
 
-        self.pageTblWidget.clearContents()
-        if self.readable.isComic:
-            fullPageMapping = self.readable.getFullPageMapping()
-        else:
-            fullPageMapping = self.readable.getFullContentMapping()
-        self.pageTblWidget.setRowCount(len(fullPageMapping))
-
-        for row_idx, page in enumerate(fullPageMapping):
-            self.addPageToTable(page, row_idx)
+        if isinstance(self.readable, Volume):
+            #NOTE: Not defined behaviour, this would overwrite some content
+            return
+        
+        if isinstance(self.readable, Comic):
+            self.readable.setDefaultPageMapping()
+            self.setTableFromFullPageMapping()
 
     def genFullPageMapping(self):
-        "Generate full Page Mapping based on table contents and saves to readable"
+        """
+        Generate full Page Mapping based on table contents 
+        and saves to readable
+        The return value is 
+        """
 
-        # Iterate through every row and output it as the coverImage
+        # Iterate through every row and output fullPageMapping
+        if isinstance(self.readable, Comic):
+            fullMapping:List[Tuple[int, bool]] = []
+            # Get file_idx & hidden
+            for row_idx in range(self.pageTblWidget.rowCount()):
+                fnItem = self.pageTblWidget.item(row_idx, PageEditorAdv.FILENAME_COL)
+                file_idx = fnItem.data(PageEditorAdv.CF_FILE_IDX_ROLE)
+                hiddenItem = self.pageTblWidget.item(row_idx, PageEditorAdv.VISIBLE_COL)
+                visibleBool = hiddenItem.data(Qt.ItemDataRole.UserRole)
+                fullMapping.append((self.readable.comicFile, file_idx, visibleBool))
+            
+            return fullMapping
 
-        # Chapter must cover all active pages, or PageEditor will not allow a save
+        else: # is Volume
 
-        pass
+            # Keep track of CF pages to generate the full mapping at once
+            cf_dictToVComic:Dict[ComicFile, List[Readable.FullPageMapping]] = {}
+            
+            # Chapter must cover all active pages, or PageEditor will not allow a save
+            currComicFile:ComicFile = None
+            currVComicPgMap:Readable.FullPageMapping = None
+            contentListWPages:List[Tuple[ComicFile, int, Readable.FullPageMapping] | Comic] = []
+            # allComicFiles = self.readable.getAllComicFiles()
+            # Edge case where ComicFile starts with hiddenPages, so the chapter should be ignored?
+            hiddenChp:List[Volume.ContentMapping] = []
+
+            for row_idx in range(self.pageTblWidget.rowCount()):
+                fnItem = self.pageTblWidget.item(row_idx, PageEditorAdv.FILENAME_COL)
+                if fnItem.data(PageEditorAdv.COVER_IMG_ROLE):
+                    # Only locked Comic rows have this
+                    # comic = self.readable.contentList[fnItem.data(PageEditorAdv.CF_ROLE)]
+                    comic = self.readable.contentList[fnItem.data(PageEditorAdv.COMIC_ROLE)]
+                    contentListWPages.append(comic) # TODO: Get the comic via contentList and add here
+                    currComicFile = None
+                    continue
+                
+                file_idx = fnItem.data(PageEditorAdv.CF_FILE_IDX_ROLE)
+                # cf = allComicFiles[fnItem.data(PageEditorAdv.CF_ROLE)]
+                cf = fnItem.data(PageEditorAdv.CF_ROLE)
+                chpItem = self.pageTblWidget.item(row_idx, PageEditorAdv.CHAPTER_COL)
+                isChapterPage = chpItem.checkState() == Qt.CheckState.Checked
+                
+                if currComicFile is not cf or isChapterPage:
+                    # TODO: Do chapter & chp consistency check here
+                    currVComicPgMap:Volume.ContentMapping = []
+                    currComicFile = cf
+                    # Get 1st CF-v_comic and add all pages as hidden
+                    if cf_dictToVComic.get(cf):
+                        for pg_cf, i_file_idx, _pgMap in cf_dictToVComic[cf][0]:
+                            currVComicPgMap.append((pg_cf, i_file_idx, False)) # backfill other pages
+                    if isChapterPage:
+                        contentListWPages.append((currComicFile, file_idx, currVComicPgMap))
+                    cf_dictToVComic.setdefault(cf, []).append(currVComicPgMap)
+
+                hiddenItem = self.pageTblWidget.item(row_idx, PageEditorAdv.VISIBLE_COL)
+                visibleBool = hiddenItem.data(Qt.ItemDataRole.UserRole)
+
+                for v_comic_pgmap in cf_dictToVComic[cf]:
+                    # Hide pages not in this chapter
+                    visiblePageBool = visibleBool if v_comic_pgmap is currVComicPgMap else False
+                    v_comic_pgmap.append((cf, file_idx, visiblePageBool))
+
+            return contentListWPages
+        
+    def saveFullMapping(self):
+        """
+        Save updated page mapping into Readable and emit close signal
+        """
+
+        if isinstance(self.readable, Volume):
+            fullContentMapping = self.genFullPageMapping()
+            DB_Manager.updateContentMappingFromFullMapping(self.readable, fullContentMapping)
+        elif isinstance(self.readable, Comic):
+            fullPageMapping = self.genFullPageMapping()
+            self.readable.setFullPageMapping(fullPageMapping)
+
+        self.panelCloseSgl.emit()

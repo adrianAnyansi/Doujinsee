@@ -39,6 +39,8 @@ class AppPalette(object):
     detailPane_comic_BG = "#613a99" # Used for DetailsPane, contentlist
     # Popup colors
     popup_bg_color = "#613a99"
+    popup_alt_color = "#615a99"
+    popup_highlight_color = "#411a79"
     popup_editable = "#9158e3"
     popup_dark_bg_color = "#3f1e6c"
     popup_border_color = "#878282"

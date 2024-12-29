@@ -3,9 +3,10 @@
 from PyQt6.QtGui import QImage, QMovie
 from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from datetime import datetime
-from typing import Dict, Set, List, Tuple, Any, Sequence
+from typing import Dict, Set, List, Tuple, Any, Sequence, Union
 import logging
 from pathlib import Path
+from bisect import bisect_left
 
 from data.ComicFileSystem import ComicFile, QImgLike, QImageNotFoundError
 from data.IndexModule import IndexSet, IndexTerm
@@ -109,6 +110,10 @@ class Readable(object):
         deletedDiskSgl = pyqtSignal()
 
     THUMBNAIL_LOC:Path = None
+
+    PageMapping = List[int]
+    FullPageMapping = List[Tuple[ComicFile, int, bool]]
+    HiddenPages = List[Tuple[int, int]]
     
     def __init__(self, id):
         
@@ -261,7 +266,7 @@ class Readable(object):
         "Helper function to know if the pages on disk do not exist"
         raise NotImplementedError("Abstract Readable doesn't have ComicFiles")
         
-    def getFullPageMapping(self) -> Tuple[ComicFile, int, bool, bool]:
+    def getFullPageMapping(self) -> FullPageMapping:
         """
         Create a full pageMapping including hiddenPages
         Returns all pages in-order
@@ -529,8 +534,9 @@ class Comic(Readable):
         self.comicFile.calcDirectoryList() # NOTE: Recalc directory list
         naturalSortIdxes:List[int] = pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
         self.pageMapping = naturalSortIdxes
+        self.hiddenPages = []
 
-    def getFullPageMapping(self) -> List[Tuple[ComicFile, int, bool, bool]]:
+    def getFullPageMapping(self) -> Readable.FullPageMapping:
         """
         Given pageMapping, return all pages in the ComicFile in the order
         List[Tuple[page_file_idx, visible_bool]]
@@ -561,26 +567,31 @@ class Comic(Readable):
                 self.hiddenPages.append((prev_page_idx,page_num))
 
         # Generate the fullMapping
-        hiddenPageClone = self.hiddenPages.copy()
-        fullPageMapping:List[Tuple[ComicFile, int, bool, bool]] = []
+        hiddenPageClone = list(self.hiddenPages) # deep-copy
+        fullPageMapping:Readable.FullPageMapping = []
         
-        for map_idx, page_file_idx in enumerate(self.pageMapping):
-            while (hiddenPageClone and hiddenPageClone[0][0] < map_idx):
-                fullPageMapping.append((self.comicFile, hiddenPageClone.pop(0)[1], False, False))
+        page_count = -1
+        
+        while page_count < len(self.pageMapping):
+            if page_count >= 0:
+                fullPageMapping.append((self.comicFile, self.pageMapping[page_count], True))
             
-            fullPageMapping.append((self.comicFile, page_file_idx, True, False))
+            while (hiddenPageClone and hiddenPageClone[0][0] <= page_count):
+                fullPageMapping.append((self.comicFile, hiddenPageClone.pop(0)[1], False))
+            page_count += 1
+
         return fullPageMapping
     
-    def setFullPageMapping(self, fullPageMapping:List[Tuple[ComicFile, int, bool, bool]]):
+    def setFullPageMapping(self, fullPageMapping:Readable.FullPageMapping):
         """
         Set pageMapping & hiddenPages based on fullPageMapping
         """
 
-        newHiddenPages = []
-        newPageMapping = []
+        newHiddenPages:Readable.HiddenPages = []
+        newPageMapping:Readable.PageMapping = []
         page_count = -1
 
-        for (_cf, page_file_idx, visible_bool, _locked_bool) in fullPageMapping:
+        for (_cf, page_file_idx, visible_bool) in fullPageMapping:
             if visible_bool:
                 newPageMapping.append(page_file_idx)
                 page_count += 1
@@ -630,8 +641,11 @@ class Comic(Readable):
         # TODO: if pageCount changes, raise flag for user to correct
         new_comic.coverImageCF_PgIdx = comicJSON.get(Comic.JSONName.COVER_IMG_IDX2)
         new_comic.coverImageCF_PgIdx = comicJSON.get(Comic.JSONName.COVER_IMG_IDX)
-        new_comic.coverImageFileName = Path(comicJSON[Comic.JSONName.COVER_IMG_FILENAME])
-        
+        if comicJSON[Comic.JSONName.COVER_IMG_FILENAME]:
+            new_comic.coverImageFileName = Path(comicJSON[Comic.JSONName.COVER_IMG_FILENAME])
+        else:
+            new_comic.coverImageFileName = None
+
         new_comic.skipCover = comicJSON.get(Comic.JSONName.SKIP_COVER)
         # NOTE: datetime gets created automatically
         new_comic.readHistory = comicJSON[Comic.JSONName.READ_HISTORY]
@@ -871,7 +885,8 @@ class Volume(Readable):
         self.volume_id:str = volume_id # unique volume id
 
         # Ordered list of comics
-        self.contentList:List[Comic] = contentList
+        self.contentList:List[Comic] = []
+        self.setContentList(contentList)
 
         # TODO: Readable should represent Volume and Comic only- so I need to make sure that 
         # functions & vars are properly inherited
@@ -906,14 +921,14 @@ class Volume(Readable):
     
     def genPageMapping(self):
         """
-        Volume doesn't implement this.
+        Volume doesn't implement this, use genContentMapping
         Only Content List order and hiddenPages per object is implmented by Volume.
         """
         raise NotImplementedError("Volume object has no internal PageMapping")
     
     def genHiddenPages(self):
         """
-        DEPRECATED 
+        DEPRECATED: Only use the pages available in the contentList
         Go through the chapter list and generate a List based on the current hiddenPages.
         This will be modified separate to the underlying Comics and is only linked during creation
         """
@@ -923,7 +938,10 @@ class Volume(Readable):
         for chapter in self.contentList:
             self.chapterHiddenPages.append(chapter.hiddenPages.copy()) # Shallow copy but tuple is immutable
 
-    def getFullContentMapping(self) -> List[Tuple[ComicFile, int, bool, bool] | Tuple[Comic]]:
+    FullVolumePage = Union[Tuple[ComicFile, int, bool, bool], Comic]
+    FullVolumeMapping = List[FullVolumePage]
+
+    def getFullContentMapping(self) -> FullVolumeMapping:
         """
         Generating page mapping of all contentList pages, and whether it's locked on not
         Returns the format List[comicFile, file_idx, visible, locked]
@@ -933,18 +951,49 @@ class Volume(Readable):
         - locked = page cannot be moved
         """
 
+        # FIXME: Future implementation assumes all v_comics have the same overall mapping
+        # So the 1st v_comic for CF determines the mapping - and other v_comics merge into it
+        # Always generate the hidden mapping using the fullmapping call to Comic
+
         # Dict of all comicFiles and combined mapping
         # NOTE: Dict keeps insertion order in Python 3
         cf_dict:Dict[ComicFile, List[int]] = {}
+        cf_file_index:Dict[Tuple[ComicFile, int], int] = {}
+        # contains first use of comicfile for hidden indexes
+        # ComicFile -> [pageMapping_idx, file_idx]
+        cf_st_index:Dict[ComicFile, Tuple[int, int]] = {}
 
-        # Merge comicFile pageMapping when virtual
-        for comic in self.contentList:
-            if comic.isVirtual:
-                cf_dict.setdefault(comic.comicFile, [])
-                comic.comicFile.calcDirectoryList()
-                cf_dict.get(comic.comicFile).extend(comic.pageMapping)
+        # Generate full page mapping
+        # ComicFile, file_idx, visible, chapter start
+        fullPageMapping:Volume.FullVolumeMapping = []
+
+        for content in self.contentList:
+            if not content.isVirtual:
+                # Return just the Comic, user should handle this
+                fullPageMapping.append(content)
+                continue
+            
+            comicFile = content.comicFile
+            comicFile.calcDirectoryList()
+            # Merge all comicFile pageMapping when virtual
+            cf_dict.setdefault(comicFile, []).extend(content.pageMapping)
+
+            # Set comicFile start
+            # cf_st_index.setdefault(comicFile, (self.pageCount, self.pageCount))
+            # Compare file_idx to earliest file_idx
+            # if cf_st_index[comicFile][1] > content.pageMapping[0]:
+            #     cf_st_index[comicFile] = (len(fullPageMapping), content.pageMapping[0])
+
+            # Add to pageMapping and track index
+            firstPageIdx:bool = True
+            for file_idx in content.pageMapping:
+                fullPageMapping.append((comicFile, file_idx, True, firstPageIdx))
+                # cf_file_index[(comicFile, file_idx)] = len(fullPageMapping) - 1
+                firstPageIdx = False
 
         # For each virtual Comic, generate hiddenFile indexes
+        # FIXME: If the contentList has overlaps in CF (which it SHOULDNT)
+        # This will error when pruning for hiddenPages.
         hd_dict:Dict[ComicFile, List[int]] = {}
         for cf, pageList in cf_dict.items():
             cf_file_set = set([file_idx for file_idx in range(cf.pageCount)])
@@ -954,64 +1003,53 @@ class Volume(Readable):
             
             # Save remaining files to hiddenList
             hd_dict[cf] = cf_file_set
-            
-        # Generate full page mapping
-        # ComicFile, file_idx, visible, chapter start
-        fullPageMapping:List[Tuple[ComicFile, int, bool, bool]] = []
-        for content in self.contentList:
-            if not content.isVirtual:
-                # Return just the Comic, table widget will display this
-                fullPageMapping.append((content, ))
-                continue
-            
-            firstPageIdx:bool = True
-            # NOTE: If I maintain this index, I can search it for reference
-            for file_idx in content.pageMapping:
-                fullPageMapping.append((content.comicFile, file_idx, True, firstPageIdx))
-                firstPageIdx = False
 
+        # cf_insert_list:List[int] = []
+        # NOTE: Because insertion can be random, iteration is required to find the
+        # closest index while increasing indexes on all pgs.
+        # After 4 hours I couldn't think of other solutions
         for comicFile, h_file_list in hd_dict.items():
             for h_file_idx in h_file_list:
                 if h_file_idx == 0: # insert this into the earliest index
-                    insert_index = 0
-                    while (fullPageMapping[insert_index] and fullPageMapping[insert_index][0] != comicFile):
-                        insert_index += 1
-                    # TODO: Catch cannot find comicFile which is impossible
-
-                    # NOTE: All hidden images are False cause I don't know which comic it belongs to
-                    fullPageMapping.insert(insert_index, 
-                                        (comicFile, h_file_idx, False, False))
-                
+                    # FIXME: If v_comic is empty, this will error
+                    for idx, fullPage in enumerate(fullPageMapping):
+                        if fullPage[0] == comicFile:
+                            insert_index = idx
+                            break
+                    # insert_index = cf_st_index[comicFile][0]
                 # Else, find the index of previous page
-                # NOTE: Have to check both locked and unlocked
-                try:
-                    insert_index = fullPageMapping.index((comicFile, h_file_idx-1, True, False))
-                except ValueError:
-                    insert_index = fullPageMapping.index((comicFile, h_file_idx-1, True, False))
-                # NOTE: Better indexing if possible
+                else:
+                    for idx, fullPage in enumerate(fullPageMapping):
+                        if not isinstance(fullPage, Comic) and \
+                            fullPage[:2] == (comicFile, h_file_idx-1):
+                            insert_index = idx + 1
+                            break
+                    # insert_index = cf_file_index[(comicFile, h_file_idx-1)] + 1
+                # NOTE: Holding a last index loc is way better than log n
+                # might need to loop as well
+                # for idx, item in enumerate(fullPageMapping):
+                #     if isinstance(item, Comic):
+                #         continue 
+                #     if item[1] == h_file_idx-1:
+                #         insert_index = idx
+                #         break
+                # if insert_index == None:
+                #     raise Exception("Could not find previous index, warning")
+                
                 # Insert into pageMapping
+                # insert_offset = bisect_left(cf_insert_list, insert_index)
                 fullPageMapping.insert(insert_index, (comicFile, h_file_idx, False, False)) 
+                # cf_file_index[(comicFile, h_file_idx)] = insert_index
+                # cf_insert_list.append(insert_index)
 
         return fullPageMapping
     
-    def setPageMapping(self):
-        """
-        Should take a list of chapter flags on a fullPageMapping
-        and edit virtual comics based on this
-        """
-        # TODO: Generate contents based on chapter settings
+    ContentPage = Union[Tuple[ComicFile, int, Readable.FullPageMapping], Comic]
+    ContentMapping = List[ContentPage]
 
-        # Input should be
-        # fullPages [comicFile, file_idx, chapter_start]
-        #          locked files are just [Comic]
-        
-        # V_comic handling respects the file_idx
-        # I.E If I move the start of file_idx [9] upwards or downwards, 
-        # whatever v_comic that started with idx 9 will be remapped to the generated pages
-        # If a chapter is inserted, create a new v_comic
-        # If a chpater is removed, merge into higher v_comic 
-
-
+    # NOTE: Only external code can setContentMapping
+    # As the implication of removing/adding Chapters requires DB Management
+    # See DB_Manager.updateContentMappingFromFullMapping
 
     def __repr__(self) -> str:
         "Not intended to recreate the Volume object, only print for debug"
@@ -1019,7 +1057,7 @@ class Volume(Readable):
 
     def getAllComicFiles(self) -> Tuple[ComicFile]:
         "Return the list of Comics for this Volume"
-        # TODO: Use set?
+        # TODO: Use set? I will remain 1-to-1
         return tuple([comic.comicFile for comic in self.contentList])
 
     def mapToComic(self, page_idx:int) -> Tuple[Comic, int]:
@@ -1042,7 +1080,8 @@ class Volume(Readable):
         Return the comicFile & pageMapping idx
         """
         comic, norm_page_idx = self.mapToComic(page_idx)
-        return (comic.comicFile, norm_page_idx)
+        comicFile, file_idx = comic.mapToComicFileAndFileIdx(norm_page_idx)
+        return (comicFile, file_idx)
     
     @property
     def isVirtual(self):
@@ -1119,7 +1158,7 @@ class Volume(Readable):
 
     # --------------------- Volume functions ---------------------------------
 
-    def setContentList(self, contentList:List[Comic]):
+    def setContentList(self, newContentList:List[Comic]):
         "Set the internal contentList, and update their links"
 
         if self.contentList:
@@ -1129,14 +1168,27 @@ class Volume(Readable):
                 except KeyError as e:
                     self.logger.warning(f'Attempted to remove a VolumeLink from non-linked Comic {comic}')
         
-        self.contentList = contentList
+        self.contentList = newContentList
         
-        for comic in contentList:
+        for comic in newContentList:
             comic.volumeLink.add(self)
             # NOTE: Emitting change just in case
             comic._antenna.detailChangedSgl.emit()
 
         self._antenna.detailChangedSgl.emit()
+
+    def removeContent(self, del_content:Comic):
+        "Remove a single Comic from the contentList."
+
+        for idx in reversed(range(self.contentList)):
+            content = self.contentList[idx]
+            if del_content == content:
+                content.volumeLink.remove(self)
+                # content._antenna.detailChangedSgl.emit()
+                del self.contentList[idx]
+                return True
+        
+        return False
     
     def enteredNewChapter(self, pageIdx:int, prevPageIdx:int) -> Tuple[bool, Comic]:
         """

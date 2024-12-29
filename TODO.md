@@ -5,25 +5,32 @@ Disclaimer
 # Work for today-ish
 There's a lot of stuff
 
-Nice to have:
+## Later:
+  Cover Image cleanup:
+    Helps in doing the refresh logic
   PageEditor
-    Better drop indicator for rows?
-    Cover image logic & indicator (don't want to test this)
+    Better drop indicator for rows? (UI update)
+    Cover image logic & indicator (don't want to test this, main db is broken)
     Fix centered UI for icons & etc (later)
+  Auto build Volume from ComicFile
+    I wanted a container comicFile, that way I can automatically detect new v_comics in the folder- but I don't monitor folders right now.
+    Only difference is being able to update v_comics independently instead of updating the whole v_comic and changing the chapter list or something
+    I'm also shelving this as its just hard to do and I can't make use of the output. I can later just convert this, its not hard
+    Also checked and the use-case is so small and unnecessary
+    make sure to link the container ComicFile to volume to know which file to update
 
-Volume stuff:
-    Save pageMapping from table
-  
-  VolumePageEditor
-    Generate v_comics from chapters
+## Volume stuff:
+  Save pageMapping from table
+  Build v_comic from chapter list
 
-Cover Image logic might be broken for main database, need to check if set
+## Cover Image 
+  logic is broken for main database
+  Would be fine backfilling this, I didn't change any of these defaults
 
-VolumeEditor
+VolumeEditor (detailpane)
   Finish validating Volume w/ deletion shortcut
   Validate indexes from detailPane
   Add button to swap between different comics
-
 
 SuggestWidget
   Test why title suggest is so slow 
