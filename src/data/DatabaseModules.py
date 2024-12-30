@@ -73,7 +73,7 @@ class DB_Map(object):
         elif isinstance(db_obj, Comic):
             return [db_obj.comicFile]
         elif isinstance(db_obj, Volume):
-            return [db_obj.comicList] # TODO: Revisit when Volume is done
+            return db_obj.contentList
 
     def getUpConnections(self, db_obj:Union[ComicFile, Comic, Volume]) -> List[Union[Comic, Volume]]:
         "Get connected objects higher on this mapping"
@@ -153,10 +153,10 @@ class DB_Manager(object):
     comicFileSet:Set[ComicFile] = set() # All comic-files
     comicFileDict:Dict[str, ComicFile] = {} # ComicFile to path
     
-    comicObjList:List["Comic"] = [] # All comics
+    comicObjList:List[Comic] = [] # All comics
     comicById:Dict[str, Comic] = {} # Comics by id
 
-    volumeObjList:List["Volume"] = [] # All volumes
+    volumeObjList:List[Volume] = [] # All volumes
     
 
     # shelfObjList:List["Shelf"] = [] # All shelf objects
@@ -298,7 +298,7 @@ class DB_Manager(object):
 
         DB_Manager.DB_ANTENNA.comicFileDeletedSgl.emit(comicFile)
 
-    def addComic(comic:"Comic"):
+    def addComic(comic:Comic):
         "Add comic to Library* Set, then update all search indexes."
         if not comic:
             return
@@ -308,13 +308,14 @@ class DB_Manager(object):
         DB_Manager.DB_ANTENNA.comicAddedSgl.emit(comic)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Comic")
 
+    @staticmethod
     def createEmptyComic(comicFile:ComicFile, title="") -> Comic:
         "Create Empty Comic and add to DB"
         comic_details = parseDoujinshiFileName(comicFile.filename, comicFile.filepath)
         if title:
             comic_details[Comic.Details.Prop.TITLE] = title
         comic = Comic(DB_Manager.getComicId(), comicFile, comic_details=comic_details)
-        DB_Manager.addComic(comic)
+        # DB_Manager.addComic(comic)
         return comic
 
     def deleteComic(comic:Comic, volumeList:Iterable[Volume]):
@@ -641,6 +642,7 @@ class DB_Manager(object):
             CF, _file_st_idx, pgMap = fullContentMapping[cnt_idx]
             v_comic = vComicByCF[CF].pop(0)
             v_comic.setFullPageMapping(pgMap)
+            DB_Manager.addComic(v_comic)
             # insert back into pageMapping
             newContentList[cnt_idx] = v_comic
 
@@ -1058,7 +1060,7 @@ class DB_Manager(object):
             DB_MAP.comic_CF[comic] = comic.comicFile
             if comic.comicFile:
                 DB_MAP.CF_Comic.setdefault(comic.comicFile, []).append(comic)
-                duplCFSet.remove(comic.comicFile)
+                duplCFSet.discard(comic.comicFile)
 
         for comicFile in duplCFSet:
             DB_MAP.CF_Comic[comicFile] = [] # set remaining comicfiles to empty

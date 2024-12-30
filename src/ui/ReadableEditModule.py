@@ -12,7 +12,7 @@ from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
 from data.DatabaseModules import DB_Manager
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from data.AppSettings import AppPalette
-from typing import List, Tuple, Dict
+from typing import List, Tuple, Dict, Union
 from dds_utils import getDataFile
 
 class QuickTagPanel(QFrame):
@@ -315,7 +315,7 @@ class PageEditorAdv(QFrame):
         # Variables
         self.volumeMode = self.readable.isVolume
 
-        self.pageList = self.readable.pageMapping
+        # self.pageList = self.readable.pageMapping
 
         self.setLayout(QVBoxLayout())
 
@@ -341,9 +341,15 @@ class PageEditorAdv(QFrame):
         redoPageMappingBtn.clicked.connect(self.resetPageMapping)
         headerLayout.addWidget(redoPageMappingBtn)
 
-        redoPageMappingBtn = QPushButton("Exit")
-        redoPageMappingBtn.setFont(QFont("Candara", 12, QFont.Weight.Bold))
-        headerLayout.addWidget(redoPageMappingBtn)
+        exitBtn = QPushButton("Exit")
+        exitBtn.setFont(QFont("Candara", 12, QFont.Weight.Bold))
+        headerLayout.addWidget(exitBtn)
+        exitBtn.clicked.connect(lambda: self.panelCloseSgl.emit())
+
+        coverBtn = QPushButton("Set Cover Image")
+        coverBtn.setFont(QFont("Candara", 12, QFont.Weight.Bold))
+        coverBtn.clicked.connect(self.setCoverImage)
+        headerLayout.addWidget(coverBtn)
 
         # Content section
         contentFrame = QFrame()
@@ -380,7 +386,7 @@ class PageEditorAdv(QFrame):
                 "font_color": AppPalette.font_color,
                 "bg_color": AppPalette.popup_editable,
                 "bg_alt_color": AppPalette.popup_alt_color,
-                "bg_select_color": AppPalette.popup_highlight_color
+                "bg_select_color": AppPalette.popup_select_color
             })
 
         self.setTableFromFullPageMapping()
@@ -464,23 +470,30 @@ class PageEditorAdv(QFrame):
             # visualRect = self.pageListWidget.visualRect(indexUnderCursor)
             indcPos = self.pageTblWidget.dropIndicatorPosition()
             drop_row_idx = row_idx + (0 if indcPos == QTableView.DropIndicatorPosition.AboveItem else +1)
-            cols = self.pageTblWidget.columnCount()
+            COL_NUM = self.pageTblWidget.columnCount()
 
             # FIXME: For multiple rows, need to keep track of position
-            for row in selRowList:
-                sel_row_idx = row[0].row()
-                rowItems = [self.pageTblWidget.takeItem(sel_row_idx,n) for n in range(0,cols)]
-                # self.pageListWidget.removeRow(sel_row_idx)
-                # Row is auto deleted?
+            # Seems that the table doesn't update indexes until next frame
+            # so row_indexes must be shifted on insert/remove
+            selRowIdxs = [row[0].row() for row in selRowList]
+            # selRowList.sort(key=lambda row: -row[0].row())
+            for i, sel_row_idx in enumerate(selRowIdxs):
+                self.logger.info(f"Moving sel row {sel_row_idx} -> {drop_row_idx}")
+                rowItems = [self.pageTblWidget.takeItem(sel_row_idx,n) for n in range(0,COL_NUM)]
+                self.pageTblWidget.removeRow(sel_row_idx)
+                if (drop_row_idx > sel_row_idx):
+                    drop_row_idx -= 1
                 self.pageTblWidget.insertRow(drop_row_idx)
                 [self.pageTblWidget.setItem(drop_row_idx, n, item) for n,item in enumerate(rowItems)]
-                # self.pageListWidget.removeRow(sel_row_idx+1)
+                for nxt_idx in range(i, len(selRowIdxs)):
+                    if (selRowIdxs[nxt_idx] > drop_row_idx):
+                        selRowIdxs[nxt_idx] += 1
                 
             # print("swapped")
             dropEvent.accept()
             # NOTE: If I try and select at this time, the inserted row is deleted
-            # I have no clue why
-            # self.pageListWidget.selectRow(6)
+            # I have no clue why, this is why I dislike systems that mess around with data arbitarily
+            # self.pageTblWidget.selectRow(6)
             return
 
         # Use default behaviour
@@ -625,21 +638,18 @@ class PageEditorAdv(QFrame):
 
         # TODO: Disable button if no row is selected
         selItems = self.pageTblWidget.selectedItems()
-        cf_idx:int = selItems[0].data(PageEditorAdv.CF_ROLE)
+        if not selItems:
+            return
+        cf:ComicFile = selItems[0].data(PageEditorAdv.CF_ROLE)
         file_idx:int = selItems[0].data(PageEditorAdv.CF_FILE_IDX_ROLE)
 
-        if self.readable.coverImageCF_PgIdx:
-            if self.readable.coverImageCF_PgIdx == (cf_idx, file_idx):
-                # TODO: Disabled button if same row
-                return
-            # TODO: Delete old thumbnail
-
-        # Grab the QImg from ComicFile and set it here
-        cf = self.readable.getAllComicFiles()[cf_idx]
-        # NOTE: Manually setting this variable
+        # NOTE: Slightly roundabout method since page_idx might not exist
+        # Get image with internal program, then set again
+        # Might be better 
         self.readable.coverImageCF_PgIdx = (cf, file_idx)
-        qimg = cf.getPage(file_idx, True, False)
+        qimg = self.readable.getInternalCoverThumbnail()
         self.readable.setCoverThumbnail(directQImg=qimg)
+        self.readable.coverImageCF_PgIdx = (cf, file_idx)
 
     def resetPageMapping(self):
         """
@@ -647,18 +657,22 @@ class PageEditorAdv(QFrame):
         """
 
         if isinstance(self.readable, Volume):
-            #NOTE: Not defined behaviour, this would overwrite some content
+            #NOTE: Regenerate the fullPageMapping from Volume, don't change content
+            self.setTableFromFullPageMapping()
             return
         
         if isinstance(self.readable, Comic):
+            # TODO: Don't edit the underlying Comic, need to pull the pageFnBreakSort into static
+            # self.readable.comicFile.calcDirectoryList() # NOTE: Should already be calced
+            # naturalSortIdxes:List[int] = Comic.pageFnBreakSort(self.comicFile.directoryList, idxesOnly=True)
             self.readable.setDefaultPageMapping()
             self.setTableFromFullPageMapping()
 
-    def genFullPageMapping(self):
+    def genFullPageMapping(self) -> Union[Readable.PageMapping, Volume.ContentMapping]:
         """
         Generate full Page Mapping based on table contents 
         and saves to readable
-        The return value is 
+        The return value depends on the Readable type
         """
 
         # Iterate through every row and output fullPageMapping

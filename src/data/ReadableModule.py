@@ -7,6 +7,7 @@ from typing import Dict, Set, List, Tuple, Any, Sequence, Union
 import logging
 from pathlib import Path
 from bisect import bisect_left
+from stat import S_IWRITE
 
 from data.ComicFileSystem import ComicFile, QImgLike, QImageNotFoundError
 from data.IndexModule import IndexSet, IndexTerm
@@ -122,6 +123,7 @@ class Readable(object):
         # TODO: Refactor so that internally id is not a string but TYPE + INT
         self.id:str = id
 
+        self.virtualFlag = False
         self.pageMapping:List[int] = None # Mapping of page to comicFile index
         self.rating:int = -1
 
@@ -377,6 +379,14 @@ class Readable(object):
         coverImg.save(str(imgFileName), AppSettings.IMG_SAVE_FORMAT, quality=100)
         return (coverImg, imgFileName)
 
+    def deleteThumbnailFromDisk(self):
+        "Delete thumbnail from disk and delete filename"
+
+        if self.coverImageFileName and self.coverImageFileName.exists():
+            self.coverImageFileName.chmod(S_IWRITE)
+            self.coverImageFileName.unlink()
+        self.coverImageFileName = None
+
     def setDefaultCoverThumbnail(self) -> QImage:
         """
         Set a default thumbnail based on class
@@ -410,12 +420,15 @@ class Readable(object):
 
         if directQImg:
             coverImgFull = directQImg
+            self.coverImageCF_PgIdx = None
         elif img_filename:
+            self.coverImageCF_PgIdx = None
             coverImgFull = ComicFile.createQImageFromReaderFN(str(img_filename.absolute()))
         elif page_idx != None:
             self.coverImageCF_PgIdx = self.mapToComicFileAndFileIdx(page_idx)
             coverImgFull = self.getInternalCoverThumbnail()
         else:
+            self.coverImageCF_PgIdx = None
             coverImgFull = self.setDefaultCoverThumbnail()
             
         coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, 
@@ -428,6 +441,7 @@ class Readable(object):
             CF, pg_file_idx = self.coverImageCF_PgIdx
             CF.unloadPage(pg_file_idx)
 
+        self.deleteThumbnailFromDisk()
         _, img_filename = self.saveThumbnailToDisk(coverImg)
         self.coverImageFileName = img_filename
         return coverImg
@@ -639,7 +653,7 @@ class Comic(Readable):
         new_comic = Comic(comic_id, comicFile=cf, genPageMapping=False)
         
         # TODO: if pageCount changes, raise flag for user to correct
-        new_comic.coverImageCF_PgIdx = comicJSON.get(Comic.JSONName.COVER_IMG_IDX2)
+        # new_comic.coverImageCF_PgIdx = comicJSON.get(Comic.JSONName.COVER_IMG_IDX2)
         new_comic.coverImageCF_PgIdx = comicJSON.get(Comic.JSONName.COVER_IMG_IDX)
         if comicJSON[Comic.JSONName.COVER_IMG_FILENAME]:
             new_comic.coverImageFileName = Path(comicJSON[Comic.JSONName.COVER_IMG_FILENAME])
@@ -668,77 +682,6 @@ class Comic(Readable):
         "Not intended to recreate the Comic object, only print for debug"
         return f"Comic({self.comic_id}:{self.details.title})"
 
-    # def setCoverThumbnail(self, page_idx:int=None, img_filename:Path=None, unloadImg:bool=False, directQImg:QImage=None) -> QImage:
-    #     """
-    #     Generate a new cover thumbnail based on a comicFile idx or a separate file.
-    #     Once the scaled image is created, the image is yielded and then written to file.
-    #     Any older cover images are deleted.
-    #     """
-    #     coverImgObj:object = None
-    #     coverImgFull:QImage = None
-        
-    #     if directQImg:
-    #         coverImgFull:QImage = directQImg
-        
-    #     elif img_filename:
-    #         coverImgFull = ComicFile.createQImageFromReaderFN(str(img_filename.absolute()))
-        
-    #     else:
-    #         if page_idx != None :
-    #             self.coverPageTrueIdx = page_idx
-    #         elif self.coverPageTrueIdx == None:
-    #             # TODO: Volume might need to support its own pageMapping
-    #             self.coverPageTrueIdx = self.mapToComicFileAndFileIdx(0)[1] # get index by pageMapping
-                
-    #         coverImgObj = self.getPage(self.coverPageTrueIdx, False)
-
-    #     if coverImgObj:
-    #         coverImgFull = ComicFile.getQImg(coverImgObj)
-        
-    #     coverImg:QImage = coverImgFull.scaledToHeight(IconSettings.MED_ICON_H, mode=Qt.TransformationMode.SmoothTransformation).convertToFormat(QImage.Format.Format_RGB32)
-    #     self._antenna.madeNewCoverImgSgl.emit(coverImg) # Throw signal that new coverImage is available
-        
-    #     # Begin to save the page to disk
-    #     # HACK: If you have a comic open, do not unload the image, but think about this*
-    #     if not unloadImg and not img_filename:
-    #         self.unloadPage(self.coverPageTrueIdx)
-        
-    #     # Check for thumbnail directory NOTE: Move to settings startup?
-    #     thumbnail_loc:Path = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)
-    #     if not thumbnail_loc.exists():
-    #         thumbnail_loc.mkdir(exist_ok=False)
-        
-    #     # Testing shows this can handle 1M thumbnails without issue
-    #     if not self.coverImageFileName: # Search for available filename
-    #         attempts = 0
-    #         while attempts < 100: # NOTE: Need lock for getting this random-str
-    #             self.coverImageFileName = thumbnail_loc.joinpath(f"{genRandomStr(10)}.{AppSettings.IMG_SAVE_FORMAT}")
-    #             if not self.coverImageFileName.exists():
-    #                 break
-    #         if not (attempts < 100):
-    #             raise Exception("Couldnt generate unqiue thumbnail name")
-    #         else:
-    #             self.logger.info(f"Generated new thumbnail for {self} in ({attempts}) attempts")
-        
-    #     coverImg.save(str(self.coverImageFileName), AppSettings.IMG_SAVE_FORMAT, quality=100)
-    #     return coverImg
-
-    # def genCoverThumbnail(self, page_idx:int=None, img_filename:Path=False,  readableOpen:bool=False) -> QImage:
-    #     """
-    #     Generates a thumbnail image, writes it to file, updates variable and returns
-    #     If filename exists, load that and return
-    #     """
-        
-    #     if not self.coverImageFileName or not self.coverImageFileName.exists():
-    #         coverImg = self.setCoverThumbnail(page_idx, img_filename, readableOpen)
-    #         # NOTE: set method emits an event before writing to file
-        
-    #     elif (self.coverImageFileName) and self.coverImageFileName.exists():
-    #         coverImg = ComicFile.createQImageFromReaderFN(str(self.coverImageFileName))
-    #         self._antenna.madeNewCoverImgSgl.emit(coverImg)
-        
-    #     return coverImg
-
     class JSONName(object):
         ID = 'id'
         VIRTUAL_FLAG = 'virtualFlag'
@@ -750,7 +693,7 @@ class Comic(Readable):
         DETAILS = 'details'
         COVER_IMG_FILENAME = 'coverImageFileName'
         COVER_IMG_IDX = 'coverImageCF_PgIdx'
-        COVER_IMG_IDX2 = 'coverPageTrueIdx'
+        # COVER_IMG_IDX2 = 'coverPageTrueIdx'
         PAGE_MAPPING = "pageMapping"
         DOWNLOAD_DATE = "downloadDate"
         HIDDEN_PAGES = "hiddenPages"
@@ -768,7 +711,7 @@ class Comic(Readable):
             Comic.JSONName.DETAILS: self.details,
             Comic.JSONName.COMIC_FILE: None if (not self.comicFile) else self.comicFile.absPath,
             Comic.JSONName.COVER_IMG_IDX: self.coverImageCF_PgIdx,
-            Comic.JSONName.COVER_IMG_IDX2: self.coverImageCF_PgIdx,
+            # Comic.JSONName.COVER_IMG_IDX2: self.coverImageCF_PgIdx,
             Comic.JSONName.COVER_IMG_FILENAME: self.coverImageFileName,
             Comic.JSONName.HIDDEN_PAGES: self.hiddenPages,
             Comic.JSONName.READ_HISTORY: self.readHistory,
@@ -1061,7 +1004,7 @@ class Volume(Readable):
         return tuple([comic.comicFile for comic in self.contentList])
 
     def mapToComic(self, page_idx:int) -> Tuple[Comic, int]:
-        "Get Comic based on page_idx & comicList"
+        "Get Comic based on page_idx & contentList"
         if page_idx >= self.pageCount: raise IndexError("Page out of bounds.")
         page_st:int = 0
         for comic in self.contentList:
@@ -1109,7 +1052,7 @@ class Volume(Readable):
     def Build(volume_id:str, contentList:List[Comic], volumeJSON:Dict) -> "Volume":
         """
         Build a Volume object from a database. 
-        ComicList will be built in advance by DB_Manager
+        ContentList will be built in advance by DB_Manager
         """
 
         new_vol:Volume = Volume(volume_id, contentList=contentList, 
@@ -1135,7 +1078,6 @@ class Volume(Readable):
     class JSONName(object):
         VOLUME_ID = 'volume_id'
         CREATE_DATE = 'createDate'
-        # CHAPTER_LIST = 'comicList'
         CONTENT_LIST = 'contentList'
         # CHAPTER_HIDDEN_PAGES = 'chapterHiddenPages'
 

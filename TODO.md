@@ -3,37 +3,23 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-There's a lot of stuff
 
-## Later:
-  Cover Image cleanup:
-    Helps in doing the refresh logic
-  PageEditor
-    Better drop indicator for rows? (UI update)
-    Cover image logic & indicator (don't want to test this, main db is broken)
-    Fix centered UI for icons & etc (later)
-  Auto build Volume from ComicFile
-    I wanted a container comicFile, that way I can automatically detect new v_comics in the folder- but I don't monitor folders right now.
-    Only difference is being able to update v_comics independently instead of updating the whole v_comic and changing the chapter list or something
-    I'm also shelving this as its just hard to do and I can't make use of the output. I can later just convert this, its not hard
-    Also checked and the use-case is so small and unnecessary
-    make sure to link the container ComicFile to volume to know which file to update
-
-## Volume stuff:
-  Save pageMapping from table
-  Build v_comic from chapter list
+Lets finish the Volume testing
+Big thing next is to allow editing of virtual comics FROM
+  the DetailPane and from ComicReader
+Also how to handle the Volume level tags, how does that work
+  Would be nice to apply all tags to all comics, but its hard to diff that in the way tags work
+  use-case will also be pretty small
 
 ## Cover Image 
-  logic is broken for main database
-  Would be fine backfilling this, I didn't change any of these defaults
+  logic is broken for main database - but var is unused
 
 VolumeEditor (detailpane)
-  Finish validating Volume w/ deletion shortcut
   Validate indexes from detailPane
   Add button to swap between different comics
 
 SuggestWidget
-  Test why title suggest is so slow 
+  Test why title suggest is so slow
   Update UI to put tag colour separate
 
 After that, volume will be in beta at least.
@@ -44,14 +30,13 @@ It will need a [comic,pg_idx] reference, which means hidden is now [comic,idx,pg
 
 # Active thoughts
 
-  I tried to cheat with just virtual comics but turns out I have ~9/1500 that actually meet that requirement, most are giant folders that need to be split.
-  So doing PageEditor and working on the rest. But I leave impl for 2025
+  Volume seems good to enter proper testing, just trying some edge cases
+  Then I'll start using it in the main DB & fixing errors that occur
 
-  Gonna write about the PageEditor -> ContentList -> Volume stuff
+  Leaving PageEditor & ContentListEditor UI fixing and changes for 2025
+  I really hate the TableWidget implementation so I'll write my own sometime
 
-  So in the case where 1 folder/zip contains multiple v_comics, we want to change chapters via pageEditor, but dynamically create v_comic based on this.
-  I think the best way is to say a Volume OWNS a ComicFile, and PageEditor 
-  
+  Auto-Volume import will also get deferred, that logic is very annoying and the ContainerFolder seems like a weak implementation*
 
   ---
 
@@ -59,17 +44,35 @@ It will need a [comic,pg_idx] reference, which means hidden is now [comic,idx,pg
   
   0.2.0 or personal stable wants
     - Volume
-    - QuickTag
+    - Shelves?
+    - UI??
 
-  So the work Doujinsee currently needs depends on how much I use it; which isnt much as Im getting used to CA and pretty busy outside work. 
-  I removed the milestones I had here cause they don't mean anything without specific features.
+  Volume needs battle-testing so likely I'll wrap up work in a few days.
+  I want to spend a bit more time on UI as looking at things is getting hard on my eyes and there's actual
+  friction trying to get certain things to up to date.
+  Will prob wait til I'm back at home since drawing on my laptop isn't fun
   
-  Things to focus on:
+  Things to think about on:
   - Scripting: Not super useful to me specifically but it's a core part of what Doujinsee is
-  - 
+    - Also thumbnail pruning could be a good battle test?
+  - Shelves: I already did the groundwork, its just that I need UI and such
+
+PageEditor
+    Better drop indicator for rows? (UI update)
+    Cover image logic & indicator (main DB is broken, need to backfill & prune thumbnail folder)
+    Fix centered UI for icons & etc (later)
+  
+  Auto build Volume from ComicFile
+    I wanted a container comicFile, that way I can automatically detect new v_comics in the folder- but I don't monitor folders right now.
+    Only difference is being able to update v_comics independently instead of updating the whole v_comic and changing the chapter list or something
+    I'm also shelving this as its just hard to do and I can't make use of the output. I can later just convert this, its not hard
+    Also checked and the use-case is so small and unnecessary
+    make sure to link the container ComicFile to volume to know which file to update
 
 
 # BIG BAD BUG LIST
+
+- You can paste a huge line of text into the tagList and the program dies :(
 
 - Bad ZIP read crashes the program (similar to ZIP error where failure to read the file causes a crash). This seems caused by the fact that RAR5 is not (?) supported by unrar on windows (seriously why do we still use RAR files). RAR files should either be completely decommissioned OR a check is forced for RAR compatibility.
 
@@ -105,8 +108,6 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - On blur, the cursor does not disappear (Qt cursor not mine)
   - This probably needs to be rewritten- its a lot
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
-- TODO: Bug where the detailPane in ComicReader cannot be opened with the Ctrl+D shortcut. Not sure what causes this
-  - FIXED? I made a new action to cover this, hasn't reoccurred
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
 - There's a certain zip file that crashes when opened, gotta figure out why that was a crash
 

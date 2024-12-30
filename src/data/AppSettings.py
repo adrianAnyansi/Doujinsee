@@ -40,7 +40,8 @@ class AppPalette(object):
     # Popup colors
     popup_bg_color = "#613a99"
     popup_alt_color = "#615a99"
-    popup_highlight_color = "#411a79"
+    popup_select_color = "#411a79"
+    popup_hover_color = "#6131dd"
     popup_editable = "#9158e3"
     popup_dark_bg_color = "#3f1e6c"
     popup_border_color = "#878282"
@@ -72,6 +73,9 @@ class AppPalette(object):
 
     checkbox_size = 16
     qcheckbox_stylesheet = """
+        QCheckBox:disabled {
+            color: gray;
+        }
         QCheckBox::indicator {
             width: %(checkbox_size)spx;
             height: %(checkbox_size)spx;

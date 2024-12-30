@@ -75,11 +75,11 @@ class WidgetBidgetWindow(QMainWindow):
 
         # randomReadable = DB_Manager.bookByTitle["Shaman King"]
         # randomReadable = DB_Manager.bookByTitle["Jujutsu Kaisen"]
-        randomReadable = DB_Manager.bookByTitle["DS 1"]
+        randomReadable = DB_Manager.bookByTitle["DS 2"]
 
         # randomReadable = choice(DB_Manager.comicObjList)
         
-        randomReadable = DB_Manager.volumeObjList[1]
+        # randomReadable = DB_Manager.volumeObjList[1]
 
         self.pge = PageEditorAdv(readable=randomReadable,
                                       parent=self.centerWidget)

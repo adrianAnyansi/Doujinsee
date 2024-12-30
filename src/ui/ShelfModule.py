@@ -40,7 +40,7 @@ from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
         ternaryIfIfElse, getDataFile, NEWLINE, getFileExtension
 from util.SearchExpModule import SearchExp
 from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
-from ui.ReadableEditModule import QuickTagPanel
+from ui.ReadableEditModule import PageEditorAdv, QuickTagPanel
 
 
 class ReadableSignals(object):
@@ -105,7 +105,8 @@ class ComicPanel (QFrame):
 
         # Set title to max width
         self.titleLabel:QLabel = QLabel(readable.details.title)
-        self.titleLabel.setToolTip(readable.details.title)
+        self.titleLabel:QLabel = QLabel()
+        # self.titleLabel.setToolTip(readable.details.title)
         textShadow:QGraphicsDropShadowEffect = QGraphicsDropShadowEffect()
         textShadow.setBlurRadius(2)
         textShadow.setOffset(2)
@@ -125,8 +126,9 @@ class ComicPanel (QFrame):
             """)
 
 
-        self.artistLabel:QLabel = QLabel(', '.join(readable.details.artists.strList))
-        self.artistLabel.toolTip = readable.details.artists.strList
+        # self.artistLabel:QLabel = QLabel(', '.join(readable.details.artists.strList))
+        self.artistLabel:QLabel = QLabel()
+        # self.artistLabel.toolTip = readable.details.artists.strList
         # self.titleLabel.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.artistLabel.setFont(QFont('Candara', 9, weight=600))
         self.artistLabel.setStyleSheet("""background: transparent; color: lightgray; padding-top: 0.1em""")
@@ -137,16 +139,20 @@ class ComicPanel (QFrame):
         self.imageLabel.setMinimumWidth(ComicPanel.COVER_PAGE_V_WIDTH)
 
         # Page Num Label
-        self.pageNumLabel:QLabel = QLabel(str(self.readable.pageCount))
-        self.pageNumLabel.setFixedWidth(ComicPanel.RIGHT_SIDE_WIDTH)
+        self.pageNumLabel:QLabel = QLabel()
+        pageNumExtraWidth = 10 if self.readable.isVolume else 0
+        self.pageNumLabel.setFixedWidth(ComicPanel.RIGHT_SIDE_WIDTH + pageNumExtraWidth)
         self.pageNumLabel.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
-        self.pageNumLabel.setStyleSheet("""background-color: green; color: snow; 
+        
+        pageNumColor = 'green' if self.readable.isComic else 'purple'
+        self.pageNumLabel.setStyleSheet(f"""background-color: {pageNumColor}; color: snow; 
             font-weight: 800; padding:2px; border-radius: 5px""")
 
         # Tag color
         # self.tagCircleLabel:QLabel = QLabel()
         # self.tagCircleLabel.setStyleSheet("""background-color: green; color: snow; 
         #     font-weight: 800; padding:5px; border-radius: 5px """)
+        self.refreshDetails()
 
         # TODO: Ranking, Overlays, etc
         #----------------------------
@@ -176,7 +182,10 @@ class ComicPanel (QFrame):
         self.artistLabel.setText(', '.join(self.readable.details.artists.strList))
         self.artistLabel.toolTip = self.readable.details.artists.strList
 
-        self.pageNumLabel.setText(str(self.readable.pageCount))
+        if isinstance(self.readable, Volume):
+            self.pageNumLabel.setText(f'{str(len(self.readable.contentList))}/{str(self.readable.pageCount)}')
+        else:
+            self.pageNumLabel.setText(str(self.readable.pageCount))
 
         # NOTE: Redraw over cover image - but only if something significant was changed
         QThreadPool.globalInstance().start(ComicPanel.LoadCreateCoverImage(self.readable))
@@ -304,7 +313,7 @@ class ComicPanel (QFrame):
             try:
                 cv = self.readable.genCoverThumbnail(signalOnCreateOnly=False)
             except QImageNotFoundError:
-                ComicPanel.classLogger.error("CoverImage was not retrieved.")
+                ComicPanel.classLogger.error(f"CoverImage was not retrieved. {self.readable}")
             self.deleted = True
 
 
@@ -672,6 +681,7 @@ class ReadableLibrary(QScrollArea):
         scrollGoal = 1_000_000 if down else 0
         self.verticalScrollBar().setValue(int(scrollGoal))
     
+    SIDEBAR_ICON_SIZE = QSize(25, 25)
     
     def setupSidebarBtns(self):
         "Setup widgets for sidebar in advance"
@@ -685,24 +695,27 @@ class ReadableLibrary(QScrollArea):
         self.shuffleBtn = QToolButton()
         self.shuffleBtn.setToolTip("Shuffle order")
         self.shuffleBtn.setIcon(QIcon(str(getDataFile("shuffle_draft.png", "icons").absolute())))
-        # self.shuffleBtn.setDisabled(True)
-        self.shuffleBtn.clicked.connect(lambda: self.shuffle()) # lambda to be replaced to check for lib widget existance
+        self.shuffleBtn.setIconSize(ReadableLibrary.SIDEBAR_ICON_SIZE)
+        self.shuffleBtn.clicked.connect(self.shuffle) # lambda to be replaced to check for lib widget existance
 
         self.openRandomBtn = QToolButton()
         self.openRandomBtn.setToolTip("Open a random comic")
         self.openRandomBtn.setIcon(QIcon(str(getDataFile("die_draft.png", "icons").absolute())))
-        # self.openRandomBtn.setDisabled(True)
-        self.openRandomBtn.clicked.connect(lambda: self.openRandomComic())
+        # self.openRandomBtn.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
+        self.openRandomBtn.setIconSize(ReadableLibrary.SIDEBAR_ICON_SIZE)
+        self.openRandomBtn.clicked.connect(self.openRandomComic)
 
         self.azSortBtn = QToolButton()
-        self.azSortBtn.setToolTip("Sort by title")
+        self.azSortBtn.setToolTip("Sort by Title")
         self.azSortBtn.setIcon(QIcon(str(getDataFile("sort_draft.png", "icons").absolute())))
-        self.azSortBtn.clicked.connect(lambda: self.alphabetaticalSort())
+        self.azSortBtn.setIconSize(ReadableLibrary.SIDEBAR_ICON_SIZE)
+        self.azSortBtn.clicked.connect(self.alphabetaticalSort)
 
         self.artstSortBtn = QToolButton()
-        self.artstSortBtn.setToolTip("Sort by artist")
+        self.artstSortBtn.setToolTip("Sort by Artist")
         self.artstSortBtn.setIcon(QIcon(str(getDataFile("artist_sort.png", "icons").absolute())))
-        self.artstSortBtn.clicked.connect(lambda: self.artistSort())
+        self.artstSortBtn.setIconSize(ReadableLibrary.SIDEBAR_ICON_SIZE)
+        self.artstSortBtn.clicked.connect(self.artistSort)
 
         self.virtualCheckbox = QCheckBox("Virtual")
         # self.virtualCheckbox.setFont(QFont('Candara', 6))
@@ -986,7 +999,7 @@ class DetailsPane(QScrollArea):
         self.saveChgBtn = QPushButton("Save")
         self.exitBtn = QPushButton("Exit")
 
-        self.redoPageMapping = QPushButton("Redo pgs")
+        self.openPageEditor = QPushButton("PageEditor")
 
         self.dragBtn.setMaximumWidth(100)
         
@@ -999,19 +1012,19 @@ class DetailsPane(QScrollArea):
         self.exitBtn.setStyleSheet("background: red")
         self.exitBtn.clicked.connect(lambda: self.detailsCloseSgl.emit())
 
-        def refreshPageMapping():
-            self.readable.setDefaultPageMapping()
-            self.readable.setCoverThumbnail(0)
+        def openPageEditor(mouseEvent:QMouseEvent):
+            pg = PageEditorAdv(self.readable, self.parentWidget())
+            pg.show()
+            # pg.move(30, 30)
+            pg.panelCloseSgl.connect(lambda: pg.deleteLater())
 
-        self.redoPageMapping.clicked.connect(
-            lambda: refreshPageMapping()
-        )
+        self.openPageEditor.clicked.connect(openPageEditor)
         # I need variables to tie text -> properties
 
         # self.buttonContnr.layout().addWidget(self.dragBtn)
         self.buttonContnr.layout().addWidget(self.saveChgBtn)
         self.buttonContnr.layout().addWidget(self.exitBtn) 
-        self.buttonContnr.layout().addWidget(self.redoPageMapping) 
+        self.buttonContnr.layout().addWidget(self.openPageEditor) 
         
         self.header.layout().addWidget(self.dragBtn)
         # self.header.layout().addWidget(self.exitBtn)
@@ -1087,7 +1100,7 @@ class DetailsPane(QScrollArea):
         self.contnLayout.addStretch(5)
         self.contnLayout.setSpacing(0)
 
-        # Create prop maps of names TODO: Make static*
+        # Create prop maps of names TODO: Make static in the class
         self.indexFlagMap:Dict[SettingsProperty, DB_Manager.IndexBook] = {
             self.tagsStng: DB_Manager.tagIndexBook,
             self.artistStng: DB_Manager.artistIndexBook,
@@ -1169,7 +1182,7 @@ class DetailsPane(QScrollArea):
             self.saveChgBtn.setText('Create*')
 
         self.comicFileDetails.setText(','.join([cf.filepath.name for cf in self.readable.getAllComicFiles() if cf]))
-        self.comicFileDetails.setToolTip(','.join([str(cf.filepath) for cf in self.readable.getAllComicFiles() if cf]))
+        self.comicFileDetails.setToolTip('\n'.join([str(cf.filepath) for cf in self.readable.getAllComicFiles() if cf]))
 
         totalBytes:int = sum([cf.getByteSize() for cf in self.readable.getAllComicFiles() if cf])
         volumeAt:str = '*' if self.readable.isVolume else ''
@@ -1190,19 +1203,11 @@ class DetailsPane(QScrollArea):
         self.volumeEditor.setVisible(self.readable.isVolume)
         if self.readable.isVolume:
             self.volumeEditor.setContentList(self.readable)
+        else:
+            self.volumeEditor.clearValue()
 
         self.virtualCheckbox.setChecked(self.readable.isVirtual)
-        # FIXME: Hardcoded to be disabled
         self.virtualCheckbox.setEnabled(not self.readable.isVolume)
-
-        # TODO: Page editor
-
-    def setPageMappingToDefault(self):
-        "Button to set page mapping to the default"
-
-        if self.readable:
-            self.readable.genPageMapping()
-            self.readable.setCoverThumbnail()
 
     def resizeHandler(self, resizeEvent:QResizeEvent):
         " Resize container widget"
@@ -1229,7 +1234,11 @@ class DetailsPane(QScrollArea):
 
         # Check if Readable is in DB, else add
         if self.readable.isNotInDB:
+            # NOTE: Adding Volume updates contentList which will set all props and trigger detail update
+            # This causes all data in DetailPane to get overwritten which is not intended
+            self.readable._antenna.detailChangedSgl.disconnect(self.refreshReadableDetails)
             DB_Manager.addNewReadableToDB(self.readable)
+            self.readable._antenna.detailChangedSgl.connect(self.refreshReadableDetails)
 
         dirtySettings:Set[SettingsProperty] = self.dirtyFlags.copy()
         # NOTE: Flags will be cleared when the values are reset
@@ -1269,9 +1278,9 @@ class DetailsPane(QScrollArea):
                 self.logger.info(f"Saved/Updated prop {currIndexBook.indexPropName} from {oldSet} to {newIndexSet}")
 
             elif settingProp == self.volumeEditor:
-                comicList:List[Readable] = settingProp.getValue()
+                newContentList:List[Readable] = settingProp.getValue()
 
-                DB_Manager.updateReadableProperty(self.readable, Volume.JSONName.CONTENT_LIST, None, comicList)
+                DB_Manager.updateReadableProperty(self.readable, Volume.JSONName.CONTENT_LIST, None, newContentList)
                 pass
             # elif settingProp == self.pageEditor:
                 # pass
