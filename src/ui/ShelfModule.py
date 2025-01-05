@@ -193,9 +193,11 @@ class ComicPanel (QFrame):
     def showCoverImage(self, qimg:QImage):
         "Update image label with cover image"
 
-        # NOTE: filename var check is not fast should
+        # TODO: This check makes no sense now, review
         if self.readable.coverImageFileName:
-            self.classLogger.debug(f"Showing image {self.readable.coverImageFileName} from readable {self.readable}")
+            self.classLogger.log(logging.NOTSET,
+                                 f"Showing image {self.readable.coverImageFileName} from readable {self.readable}",
+                                 )
         else:
             self.classLogger.debug(f"Showing new image from readable {self.readable}")
         
@@ -236,9 +238,6 @@ class ComicPanel (QFrame):
 
         elif self.readable.hasAnimated: # TODO: Needs to be looked at
             fillTopCorner(QColorConstants.Yellow)
-
-        elif self.readable.getAllComicFiles()[0].type == ComicFile.FOLDER:
-            pass    # this is sort of pointless, folder is not meaningful
         
         # TODO: Formalize this
         circleOffset:int = 0

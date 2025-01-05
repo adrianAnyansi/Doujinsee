@@ -3,42 +3,33 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-Thoughts as Volume gets cleaned up
+  UI mocking and then more work
 
-UI clean-up on sidebar
-Remove Virtual count from Total in Library?
-SearchBar also needs visual improvement
-UI for switching DetailPanes in Volume
-  Simple logic, have Volume variable, can swap between or return to OG
-  using setReadable 
-Lock Volume Details editing
-  Volume level tags will be ignored for now, using live-testing to figure out what I need next
-Update the index colours, backgrounds & highlighting
+# Misc
 
-Library needs multi-select for changing virtual flag at least
+## UI clean-up after mock
+  - SearchBar also needs visual improvement
+  - UI for switching DetailPanes in Volume
+    - Simple logic, have Volume variable, can swap between or return to OG using setReadable
+  - Lock Volume Details editing
+    - Volume level tags will be ignored for now, using live-testing to figure out what I need next
+  - Update the index colours, backgrounds & highlighting
 
-debug & optimize the comic search (its very slow right now)
+- Library needs multi-select for changing virtual flag probably
+  Or change flag in Volume editor
 
-ComicPanel could move to the side when DetailPane is used in fullscreen (check if margins are big enough before change)
+- debug & optimize the comic search (its very slow right now)
 
-Right-click to Delete from Library
+- ComicPanel could move to the side when DetailPane is used in fullscreen (check if margins are big enough before change)
 
+- Right-click to Delete from Library, or just add a menu in general
 
 ## Cover Image 
   logic is broken for main database - but var is unused
 
-After that, volume will be in beta at least.
-
-Ok the db volume stuff is fine, I need to verify the pageMapping stuff.
-Volume right now is directly going from Page -> Comic.ComicFile instead of Page -> Page_Mapping -> ComicFile + pg_idx.
-It will need a [comic,pg_idx] reference, which means hidden is now [comic,idx,pg_idx] which is plain awful lol.
 
 # Active thoughts
 
-  Volume seems good to enter proper testing, just trying some edge cases
-  Then I'll start using it in the main DB & fixing errors that occur
-
-  Leaving PageEditor & ContentListEditor UI fixing and changes for 2025
   I really hate the TableWidget implementation so I'll write my own sometime
 
   Auto-Volume import will also get deferred, that logic is very annoying and the ContainerFolder seems like a weak implementation*

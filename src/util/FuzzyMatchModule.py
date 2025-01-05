@@ -172,7 +172,7 @@ class FuzzyMatch(object):
 
         def calcScore(self, force=True) -> "FuzzyMatch.Result":
             "Return self"
-            if force or self.score:
+            if force or self.score == None:
                 self.score = FuzzyMatch.scoreFuzzyString(self.target_str, self.lt_iter)
             return self
 
@@ -1017,17 +1017,21 @@ class FuzzyMatch(object):
     # Util stuff
     # ====================================================================
 
+    LETTER_REF:Dict[str, List[int]] = {}
     
     def createLetterLocationRef(input_str:str) -> Dict[str, List[int]]:
         "From an input string, get the locations of all characters"
+        if input_str in FuzzyMatch.LETTER_REF:
+            return FuzzyMatch.LETTER_REF[input_str]
+        
         ltLoc:Dict[str, List[int]] = {}
         for idx, lt in enumerate(input_str):
             if lt in FuzzyMatch.SEPARATOR:
                 continue
             lt = lt.lower()
-            ltLoc.setdefault(lt, [])
-            ltLoc[lt].append(idx)
+            ltLoc.setdefault(lt, []).append(idx)
 
+        FuzzyMatch.LETTER_REF[input_str] = ltLoc
         return ltLoc
 
     def createWordList(input_str:str) -> List[str]:

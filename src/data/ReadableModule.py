@@ -446,7 +446,7 @@ class Readable(object):
         self.coverImageFileName = img_filename
         return coverImg
 
-    def genCoverThumbnail(self, readableOpen:bool=False, signalOnCreateOnly:bool=False):
+    def genCoverThumbnail(self, readableOpen:bool=False, signalOnCreateOnly:bool=True):
         """
         If coverImageFileName exists on file, retrieves it.
         Otherwise generates a QImage, using default page_idx or other super class impl
@@ -1049,14 +1049,14 @@ class Volume(Readable):
     @property
     def downloadDate(self):
         """
-        Return lowest downloadDate for 
+        Return lowest downloadDate for the Volume ContentList
         """
 
         if self.contentList:
             return min([rdb.downloadDate for rdb in self.contentList])
         else:
             # NOTE: Not sure what to do in this case, no downloadDate should be invalid
-            return None
+            return datetime.now()
 
     @staticmethod
     def Build(volume_id:str, contentList:List[Comic], volumeJSON:Dict) -> "Volume":

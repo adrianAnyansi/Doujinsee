@@ -301,13 +301,15 @@ class SuggestionWidget(QListWidget):
         # or 2) replace text and data for every item. So unless I hit a perf Im doing 1
         
         self.timing.startWatch('filterOptList')
-        scoredResults:List[FuzzyMatch.Result, int] = [(FuzzyMatch.EvalSingle(query_str, target_str), idx)
-                for idx, target_str in enumerate(self.optionList)]
+        wordResults = FuzzyMatch.Eval(query_str, self.optionList)
+        # self.logger.debug(f"FuzzyMatchEval {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
+        scoredResults = [(result, idx) for idx, result in enumerate(wordResults)]
+        # scoredResults:List[Tuple[FuzzyMatch.Result, int]] = [(FuzzyMatch.EvalSingle(query_str, target_str), idx)
+        #         for idx, target_str in enumerate(self.optionList)]
         scoredResults.sort(key=lambda sResult: sResult[0].score, reverse=True)
         self.logger.debug(f"FuzzyMatchSorted {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
 
         for item_idx in range(len(scoredResults)):
-            sResult:FuzzyMatch.Result
             sResult, old_idx = scoredResults[item_idx]
             # TODO: Negative scores should be hidden/recoloured
             self.highlightListItemText(item_idx, old_idx, sResult.target_str, sResult.lt_iter)

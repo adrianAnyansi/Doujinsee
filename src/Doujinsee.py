@@ -715,7 +715,7 @@ def qtMessageHandler(mode:QtMsgType, context:QMessageLogContext, message:str):
 
     # NOTE: Override this "warning"
     if message == 'libpng warning: iCCP: known incorrect sRGB profile':
-        logLevel = logging.DEBUG
+        logLevel = logging.NOTSET
 
     logging.getLogger(f'{context.category}').log(logLevel, message)
 

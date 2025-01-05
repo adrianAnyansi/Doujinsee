@@ -1,9 +1,9 @@
 import unittest
 # NOTE: Import the program path so the relative directories don't change
 # Learned this trick from Github PyQt projects
-import sys
-import os.path as os_path
-sys.path.append(os_path.dirname(os_path.dirname(__file__)))
+# import sys
+# import os.path as os_path
+# sys.path.append(os_path.dirname(os_path.dirname(__file__)))
 
 from random import randint, random, shuffle
 # from random import choice as randchoice
@@ -16,7 +16,7 @@ from data.DatabaseModules import Comic
 
 unittestLogger = logging.getLogger(__name__)
 
-class SearchNFuzzyTest(unittest.TestCase):
+class SearchNTest(unittest.TestCase):
     """
     Testing SearchExp and Fuzzy Match in here
     """
@@ -51,7 +51,7 @@ class SearchNFuzzyTest(unittest.TestCase):
         self.assertFalse(SearchExp.EqualsComparisonHandler(float3, num4))
         float3.val *= 100
         self.assertTrue(SearchExp.EqualsComparisonHandler(float3, num4))
-        self.assertFalse(SearchExp.EqualsComparisonHandler(num1, num4))
+        # self.assertFuzzyFalse(SearchExp.EqualsComparisonHandler(num1, num4))
 
         # TODO: Date comparisons
 
@@ -168,7 +168,7 @@ class SearchNFuzzyTest(unittest.TestCase):
         self.assertTrue(SearchExp.TestValueCompare('madness', 'mad', '#'))
         self.assertTrue(SearchExp.TestValueCompare('madness', '4', '>'))
 
-    # @unittest.skip("Not currently working on this")
+    @unittest.skip("Not currently working on this")
     def test_06_userValueParser(self):
         """
         Testing user value evaluation

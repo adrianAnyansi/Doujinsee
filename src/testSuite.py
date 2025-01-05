@@ -377,7 +377,7 @@ class UtilsMethodTest(unittest.TestCase):
         testquery8 = 'thisisaverylonginputstringthatwillsearchalot'
         
         # The impossible one
-        # testquery9 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z' 
+        testquery9 = 'a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z' 
 
 
         # score, matchList = FuzzyMatch.fuzzyMatcherWordRestricted(testquery2, testList[0])
@@ -421,11 +421,35 @@ class UtilsMethodTest(unittest.TestCase):
 
         # testFuzzyMatch(testquery7, testList)    # lots of overlap with simple* words
 
-        # testFuzzyMatch(testquery8, testList)    # very long string
+        testFuzzyMatch(testquery8, testList)    # very long string
 
 
         testFuzzyMatch('wes', ['sweaty', 'western'])
 
+
+    def test_13_5_fuzzyMatchRealPerf(self):
+        "Test with db data"
+
+        testList = [] # insert 1500 words here
+        
+        print(f"testList is {len(testList)}")
+
+        testquery = 'hello'
+
+        query_str = testquery
+        # testWordAll:List[FuzzyMatch.Result] = [FuzzyMatch.EvalSingle(query_str, target_str)
+        #         for _idx, target_str in enumerate(testList)]
+        # testWordAll.sort(key=lambda sResult: sResult.score, reverse=True)
+            
+        for i in range(100):
+            testWordAll:List[FuzzyMatch.Result] = FuzzyMatch.Eval(query_str, testList)
+            scoredResults = [(result, idx) for idx, result in enumerate(testWordAll)]
+            scoredResults.sort(key=lambda sResult: sResult[0].score, reverse=True)
+        # testWordAll.sort(reverse=True, key=lambda fzr: fzr[0].score)
+
+        for fuzzyResult in testWordAll[:100]:
+            print(f"Score: {fuzzyResult.score:4.1f}, {fuzzyResult.sortPenalty:1.2f} query: {query_str}, matchStr: {FuzzyMatch.debugUpperLetter(fuzzyResult.target_str, fuzzyResult.lt_iter)}")
+        print(f"End Test")
 
     def test_14_YAML_Parser(self):
         """Test to ensure yaml parser additions do not break things"""
@@ -625,6 +649,7 @@ class UtilsMethodTest(unittest.TestCase):
     def test_16_ComicFileTesting(self):
         "Test comicFile testing by building some from test directory"
 
+        # TODO: Replace files for testing
         folderPath = Path(r"test\Beyond Rubies")
         cf = ComicFolderFile(folderPath, 0)
         
@@ -687,6 +712,7 @@ class UtilsMethodTest(unittest.TestCase):
     def test_19_TorrentFileInfo(self):
         "Test information read from Torrent File"
 
+        # TODO: Replace with different torrent
         filepath = Path(r"D:\HGST\Licenses\(C77) [HI-PER PINCH] 0±0 (Love Plus) [English].zip.torrent")
         t = TorrentFileInfo(filepath)
         t.calcValues()

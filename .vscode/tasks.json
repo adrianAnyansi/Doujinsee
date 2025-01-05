@@ -36,6 +36,12 @@
             "type": "shell",
             "command": "python -m cProfile -o test/profiler_logs/${input:profileFileName}.pstats ./src/testSuite.py; python -m snakeviz test/profiler_logs/${input:profileFileName}.pstats",
             "problemMatcher": []
+        },
+        {
+            "label": "Profile main app",
+            "type": "shell",
+            "command": "python -m cProfile -o test/profiler_logs/${input:profileFileName}.pstats ./src/Doujinsee.py --root ./test/settings; python -m snakeviz test/profiler_logs/${input:profileFileName}.pstats",
+            "problemMatcher": []
         }
     ],
     "inputs": [
