@@ -322,20 +322,22 @@ class ReadableLibrary(QScrollArea):
     A Library displays all comics given to it as ComicPanels
     Might get changed slightly to accommodate Shelves
     """
-    # TODO: Add support for different view
+    # TODO: Add support for different views/layouts
 
     loadedPanels = pyqtSignal()
     openComicSignal:pyqtSignal = ReadableSignals.openComicSignal
     openAndReadComicSignal:pyqtSignal = ReadableSignals.openAndReadComicSignal
 
-    PANEL_TIME_PER_ITER = 20
+    # TODO: Revisit this logic and timing, some variables might not be used
+    # Slight testing shows no change in per panel load due to flashing
+    PANEL_TIME_PER_ITER = 200
     QUEUE_NOCOVER_TIME = 20
-    QUEUE_COVER_TIME = PANEL_TIME_PER_ITER//2000  # NOTE: Change when using visibility trick
+    QUEUE_COVER_TIME = PANEL_TIME_PER_ITER//20  # NOTE: Change when using visibility trick
     QUEUE_CHECK_INTERVAL = int(1000/10)
 
-    virtualFilter = SearchExp.Parse("virtualFlag = True")[0]
+    # VIRTUAL_FILTER = SearchExp.Parse("virtualFlag = True")[0]
     # TODO: I don't have filtering working on Volume details yet, but can check by id
-    volumeFilter = SearchExp("")
+    # volumeFilter = SearchExp("")
     
     def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, initReadableList:List[Readable]=None,
         shelfFilter:SearchExp=None):
@@ -352,11 +354,12 @@ class ReadableLibrary(QScrollArea):
         
         # Adding multiple widgets seems to have a rate-limiting effect, these numbers arent important
         # Also tested on a mid-CPU with a HDD
+        # no QUICK_LOAD takes around 36s, while other takes 1s
         # TODO: change properly when setting is flipped
         if AppSettings.QUICK_LOAD:  # Quick load library
             ReadableLibrary.QUEUE_COVER_TIME = 0 # load everything in one run
         else:
-            ReadableLibrary.QUEUE_COVER_TIME = ReadableLibrary.PANEL_TIME_PER_ITER / 8 # Dont know if this has any effect
+            ReadableLibrary.QUEUE_COVER_TIME = ReadableLibrary.PANEL_TIME_PER_ITER / 20 # Dont know if this has any effect
 
         # self.timing = AppTiming()
         self.loadComicPanelsTimer:PerfTimer = None # debug timer
@@ -379,7 +382,7 @@ class ReadableLibrary(QScrollArea):
         self.pauseComicQueueBool:bool = True
 
         # Default filters
-        self.virtualFilterBool = True
+        self.virtualFilterBool = False
         self.volumeFilterBool = False
 
         self.logger:logging.Logger = logging.getLogger("ReadableLibrary")
@@ -531,7 +534,7 @@ class ReadableLibrary(QScrollArea):
         self.fLayout.addWidget(comicPanel)
         
         # NOTE: Need to pre-filter some attributes
-        if not self.virtualCheckbox.isChecked() and comicPanel.readable.isVirtual:
+        if not self.virtualFilterBool and comicPanel.readable.isVirtual:
             FlowLayout.setHiddenFlag(comicPanel, True)
         # TODO: Volume check
 
@@ -594,11 +597,15 @@ class ReadableLibrary(QScrollArea):
         #     self.containerWidget.setVisible(True)
         # self.containerWidget.setUpdatesEnabled(True)
 
+        # queue is empty and pauseFlag is triggered
         if self.pauseComicQueueBool and not self.comicLoadQueue:
             self.comicLoadTimer.stop()
             self.logger.info(f"Finished library panels {self.loadComicPanelsTimer.readHStr()}")
+            self.dateSort() # Sort by download-date by default
             self.containerWidget.setVisible(True)
             GLOBAL_REF_OBJECT.status1.setText(f"{self.loadComicPanelsTimer.readHStr()}")
+            if self.comicTotalLabel:
+                self.comicTotalLabel.setText(f'{self.displayedFilterStatusTxt} {len(self.panelList)}')
         self.logger.log(logging.NOTSET, f"Comic queue was {len(self.comicLoadQueue)}")
     
     def startComicQueueTimer(self):
@@ -675,7 +682,11 @@ class ReadableLibrary(QScrollArea):
     def artistSort(self):
         self.fLayout.sortContents(lambda x: sorted(x.widget().readable.details.artists.strList))
 
+    def dateSort(self):
+        self.fLayout.sortContents(lambda item: item.widget().readable.downloadDate)
+
     # Aux functions
+    # ---------------------------------------------------------
 
     def scrollToEndHandler(self, down=True):
         scrollGoal = 1_000_000 if down else 0
@@ -685,6 +696,8 @@ class ReadableLibrary(QScrollArea):
     
     def setupSidebarBtns(self):
         "Setup widgets for sidebar in advance"
+
+        self.sideBarFrame = None
 
         self.comicTotalLabel = QLabel(self.displayedFilterStatusTxt)
         def delLabelRef ():
@@ -719,11 +732,15 @@ class ReadableLibrary(QScrollArea):
 
         self.virtualCheckbox = QCheckBox("Virtual")
         # self.virtualCheckbox.setFont(QFont('Candara', 6))
-        self.virtualCheckbox.stateChanged.connect(lambda: 
-            self.queueFilterThread(self.searchWidget.searchTextEdit.getEditablePlainText()))
+        # TODO: Set based on Shelf properties
+        def updateVirtualFlag():
+            self.virtualFilterBool = self.virtualCheckbox.isChecked()
+            self.queueFilterThread(self.searchWidget.searchTextEdit.getEditablePlainText())
+        self.virtualCheckbox.stateChanged.connect(updateVirtualFlag)
         self.virtualCheckbox.setStyleSheet(f"""
             {AppPalette.qcheckbox_stylesheet}""")
 
+        # NOTE: Currently disabled
         self.volumeCheckbox = QCheckBox("Volumes")
         self.volumeCheckbox.setFont(QFont('Candara', 6))
 
@@ -806,7 +823,7 @@ class ReadableLibrary(QScrollArea):
 
         # If virtualFlag on, pre-filter the list
         excludePanels = set()
-        if not self.virtualCheckbox.isChecked():
+        if not self.virtualFilterBool:
             for cmPanel in self.panelList:
                 # if cmPanel.readable.matchSearchChain(ReadableLibrary.virtualFilter):
                 if cmPanel.readable.isVirtual:
@@ -1482,7 +1499,9 @@ class ComicReader(QScrollArea):
         self.quickTagShortcut = QShortcut(
             QKeySequence(QKeyCombination(Qt.Modifier.CTRL, Qt.Key.Key_Slash)), self)
         self.quickTagShortcut.activated.connect(self.toggleQuickTag)
+        QShortcut(QKeySequence(Qt.Key.Key_Slash), self).activated.connect(self.toggleQuickTag)
 
+        # Disabled due to DetailPane & this sharing shortcuts
         # self.closePanel = QShortcut(Qt.Key.Key_Escape, self)
         # self.closePanel.activated.connect(self.closeAllPanels)
 
@@ -1616,7 +1635,11 @@ class ComicReader(QScrollArea):
                 self.detailPane.detailsCloseSgl.connect(self.toggleDetailPane)
 
             self.detailPane.show()
-            self.detailPane.setReadable(self.readable)
+            if isinstance(self.readable, Volume):
+                content = self.readable.getCurrentChapter(self.currPageIdx)[0]
+                self.detailPane.setReadable(content)
+            else:
+                self.detailPane.setReadable(self.readable)
 
             if self.detailPaneFocusEl:
                 self.detailPaneFocusEl.setFocus(Qt.FocusReason.PopupFocusReason)
@@ -1640,6 +1663,10 @@ class ComicReader(QScrollArea):
             self.quickTag.show()
             self.quickTag.setFocus(Qt.FocusReason.PopupFocusReason)
             self.quickTag.tagsTextBox.setFocus(Qt.FocusReason.PopupFocusReason)
+            # If Volume, update to chapter
+            if isinstance(self.readable, Volume):
+                self.quickTag.setReadable(self.readable.getCurrentChapter(self.currPageIdx)[0])
+            self.quickTag.refreshReadableTagList()
         else:
             self.quickTag.hide()
 

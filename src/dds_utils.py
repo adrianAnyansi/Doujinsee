@@ -16,7 +16,7 @@ from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
-VERSION = "0.1.6"
+VERSION = "0.2.0"
 NEWLINE = "\n"
 
 # TODO: Move this to UIWidget
@@ -915,3 +915,9 @@ def makeTextCharFormat(foreground:QColor, background:QColor):
         newTextCharFormat.setBackground(background)
     
     return newTextCharFormat
+
+def trunString(string:str, maxLength:int, postpend:str="..."):
+    "Truncate a string with ... if longer than maxLength"
+
+    return string if len(string) < maxLength else \
+        string[:maxLength] + postpend

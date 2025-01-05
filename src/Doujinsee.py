@@ -293,31 +293,31 @@ class MainWindow(QMainWindow):
         self.isw.move(0, 260)
 
 
-        self.pageEditor = PageEditor(parent=self.widgetBidget)
+        # self.pageEditor = PageEditor(parent=self.widgetBidget)
 
         
-        self.tagWidget:QFrame = uic.loadUi("designer_files/TagWidget.ui")
-        self.tagWidget.move(0, 500)
-        self.tagWidget.setStyleSheet(
-            """background-color: red; color: snow"""
-        )
-        self.tagWidget.tagName.setText("villian intro")
-        self.tagWidget.setParent(self.widgetBidget)
+        # self.tagWidget:QFrame = uic.loadUi("designer_files/TagWidget.ui")
+        # self.tagWidget.move(0, 500)
+        # self.tagWidget.setStyleSheet(
+        #     """background-color: red; color: snow"""
+        # )
+        # self.tagWidget.tagName.setText("villian intro")
+        # self.tagWidget.setParent(self.widgetBidget)
 
-        self.quickTag:QFrame = uic.loadUi("designer_files/quicktag.ui", None, "designer_files")
-        self.quickTag.move(700, 200)
-        # self.quickTag.inputFrame.layout().removeWidget(self.quickTag.inputFrame.input)
-        # QCustomTextEdit(self.quickTag.inputFrame, True)
-        self.quickTag.setParent(self.widgetBidget)
-        for tagText in [
-                        'tagA', 'tragB', 'asdfjklasd', 'fdgdfgklj', 'blah2', 'pool', 'kinetic',
-                        'momentum', 'flower', 'unknown', 'overlapping', 'platonic', 'negative', 'oh no this is a long tag why',
-                        'electric', 'interesting', 'lovely', 'context', 'kappa', 'common', 'balance',
-                        'gospel', 'annoying', 'critical', 'networked', 'shill', 'browser', 'mirror'
-        ]:
-            tag = uic.loadUi("designer_files/TagWidget.ui")
-            tag.tagName.setText(tagText)
-            self.quickTag.tagFrame.layout().addWidget(tag)
+        # self.quickTag:QFrame = uic.loadUi("designer_files/quicktag.ui", None, "designer_files")
+        # self.quickTag.move(700, 200)
+        # # self.quickTag.inputFrame.layout().removeWidget(self.quickTag.inputFrame.input)
+        # # QCustomTextEdit(self.quickTag.inputFrame, True)
+        # self.quickTag.setParent(self.widgetBidget)
+        # for tagText in [
+        #                 'tagA', 'tragB', 'asdfjklasd', 'fdgdfgklj', 'blah2', 'pool', 'kinetic',
+        #                 'momentum', 'flower', 'unknown', 'overlapping', 'platonic', 'negative', 'oh no this is a long tag why',
+        #                 'electric', 'interesting', 'lovely', 'context', 'kappa', 'common', 'balance',
+        #                 'gospel', 'annoying', 'critical', 'networked', 'shill', 'browser', 'mirror'
+        # ]:
+        #     tag = uic.loadUi("designer_files/TagWidget.ui")
+        #     tag.tagName.setText(tagText)
+        #     self.quickTag.tagFrame.layout().addWidget(tag)
         # self.quickTag.tagFrame.setMinimumWidth(300)
         # print(self.quickTag.inputFrame.layout().children())
         # self.quickTag.inputFrame.removeWidget(self.quickTag.inputFrame.input)
@@ -395,7 +395,7 @@ class MainWindow(QMainWindow):
         # self.libraryWidget.startComicQueueTimer()
         # self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
         self.logger.info("Set comicPanels")
-        self.leftSideBar.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
+        self.leftSideBar.comicTotalLabel.setText(self.dbDetailStr())
 
 
         # Start up multiple threads to load dir items
@@ -413,7 +413,7 @@ class MainWindow(QMainWindow):
 
         self.libraryWidget.loadedPanels.connect(self.mainLibraryLoadedSlot)        
         self.libraryWidget.stopComicQueueTimerWhenComplete() # Not expecting new comics now
-        self.leftSideBar.comicTotalLabel.setText(f'Total #{len(self.DB_Manager.comicObjList)}')
+        self.leftSideBar.comicTotalLabel.setText(self.dbDetailStr())
 
         # self.WAIT_FOR_INGEST = False
         DB_Manager.WAIT_FOR_ROOT_READ = False
@@ -425,8 +425,18 @@ class MainWindow(QMainWindow):
             self.postDBTestStuff()
 
         # self.logger.info(f'Comic ingest timer was is {self.timing.stopWatchMsStr("comic_thumbnail_scheduler")}')
+
+    def dbDetailStr(self):
+        "Helper function for DB details"
+        comicNum = len(self.DB_Manager.comicObjList)
+        virtualNum = len([comic for comic in self.DB_Manager.comicObjList if comic.virtualFlag])
+        volNum = len(self.DB_Manager.volumeObjList)
+        types = [comicNum, volNum]
+
+        return "\n".join([f"Total #{sum(types)}", f"Comics: {comicNum-virtualNum}", f"Virtual: {virtualNum}", f"Volumes: {volNum}"])
     
     def postDBTestStuff(self):
+        "This function is only for debug build, running testing/other functions after DB is built"
         
         # NOTE: Testing stuff
         pass
@@ -450,13 +460,13 @@ class MainWindow(QMainWindow):
 
         
         volumeDetailPane = DetailsPane(GLOBAL_REF_OBJECT.ISW_WIDGET, self.widgetBidget)
-        dummyVolume = Volume('v_test', [], {'title':'Dummy Volume'})
+        dummyVolume = DB_Manager.createEmptyVolume()
         [idxSet.validateIndexes() for idxSet in dummyVolume.details.indexList]
         volumeDetailPane.setReadable(dummyVolume)
         volumeDetailPane.move(200, 200)
 
-        self.pageEditor.updatePages(DB_Manager.comicObjList[0])
-        self.pageEditor.move(400, 0)
+        # self.pageEditor.updatePages(DB_Manager.comicObjList[0])
+        # self.pageEditor.move(400, 0)
 
     # ==========================================================================================
     #       Page load specific stuff
@@ -584,6 +594,9 @@ class MainWindow(QMainWindow):
                 self.statusBarLabel2nd.setText(f'Unloaded {comicReadable}')
                 comicReadable.unloadAllPages()
                 self.readableHistory.append(comicReadable)
+
+        if hasattr(tabWidget, 'unloadSidebar'):
+            tabWidget.unloadSidebar()
         
         if tab_idx == None or tab_idx == False:
             tab_idx = self.centerTabWidget.currentIndex()

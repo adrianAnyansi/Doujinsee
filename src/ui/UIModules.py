@@ -61,7 +61,7 @@ class MainSideBar(QFrame):
         self.setFixedWidth(MainSideBar.WIDTH)
         self.setContentsMargins(0,0,0,0)
         self.vLayout.setSpacing(10)
-        self.vLayout.setContentsMargins(10,0,0,10)
+        self.vLayout.setContentsMargins(10,0,10,0)
 
         font = QFont("Candara", 10, QFont.Weight.Bold)
 

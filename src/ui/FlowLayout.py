@@ -3,7 +3,7 @@
 from PyQt6.QtCore import *
 from PyQt6.QtWidgets import QLayout, QWidget, QLayoutItem, QStyle, QSizePolicy
 from PyQt6.QtGui import *
-from typing import Dict, Tuple, Set, List, Callable
+from typing import Dict, Tuple, Set, List, Callable, Any
 from dds_utils import PerfTimer
 import logging
 from random import shuffle
@@ -242,7 +242,7 @@ class FlowLayout(QLayout):
         self.update()
         # TODO: Do I need to emit a signal here?
 
-    def sortContents(self, sortLambda:Callable):
+    def sortContents(self, sortLambda:Callable[[QLayoutItem], Any]):
         "Sort contents using callable as sort function"
 
         self.itemList.sort(key=sortLambda)

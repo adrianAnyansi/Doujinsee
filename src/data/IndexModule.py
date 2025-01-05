@@ -246,6 +246,7 @@ class IndexSet(object):
                 comb_IndexSet.int_indexSet.add(indexT)
         
         comb_IndexSet.validateIndexes()
+        comb_IndexSet.updateStrList()
         return comb_IndexSet
 
 class IndexValidator(object):

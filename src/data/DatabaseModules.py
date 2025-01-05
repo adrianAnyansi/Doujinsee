@@ -621,6 +621,7 @@ class DB_Manager(object):
         for (CF, st_idx), vcomic in pgMapToVComic.items():
             vComicByCF.setdefault(CF, []).append(vcomic)
         # Generate/Remove v_comics from the DB
+        v_comic_index = 1
         for CF in CF_ForChp:
             chp_diff = CF_ForChp[CF]
 
@@ -633,6 +634,9 @@ class DB_Manager(object):
             while chp_diff < 0:
                 v_comic = DB_Manager.createEmptyComic(CF)
                 vComicByCF.setdefault(CF, []).append(v_comic)
+                # Set some defaults for v_comics generated this way
+                v_comic.details.title += f'_{v_comic_index}'
+                v_comic_index += 1
                 v_comic.virtualFlag = True
                 chp_diff += 1
                 

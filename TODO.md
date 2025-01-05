@@ -3,24 +3,29 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
+Thoughts as Volume gets cleaned up
 
-Lets finish the Volume testing
-Big thing next is to allow editing of virtual comics FROM
-  the DetailPane and from ComicReader
-Also how to handle the Volume level tags, how does that work
-  Would be nice to apply all tags to all comics, but its hard to diff that in the way tags work
-  use-case will also be pretty small
+UI clean-up on sidebar
+Remove Virtual count from Total in Library?
+SearchBar also needs visual improvement
+UI for switching DetailPanes in Volume
+  Simple logic, have Volume variable, can swap between or return to OG
+  using setReadable 
+Lock Volume Details editing
+  Volume level tags will be ignored for now, using live-testing to figure out what I need next
+Update the index colours, backgrounds & highlighting
+
+Library needs multi-select for changing virtual flag at least
+
+debug & optimize the comic search (its very slow right now)
+
+ComicPanel could move to the side when DetailPane is used in fullscreen (check if margins are big enough before change)
+
+Right-click to Delete from Library
+
 
 ## Cover Image 
   logic is broken for main database - but var is unused
-
-VolumeEditor (detailpane)
-  Validate indexes from detailPane
-  Add button to swap between different comics
-
-SuggestWidget
-  Test why title suggest is so slow
-  Update UI to put tag colour separate
 
 After that, volume will be in beta at least.
 
@@ -41,10 +46,9 @@ It will need a [comic,pg_idx] reference, which means hidden is now [comic,idx,pg
   ---
 
 # Goals
-  
-  0.2.0 or personal stable wants
-    - Volume
-    - Shelves?
+    - Volume [0.2.0]
+    - Shelves [0.2.1]
+    - Options & Index Manager [0.2.2]
     - UI??
 
   Volume needs battle-testing so likely I'll wrap up work in a few days.
@@ -69,8 +73,14 @@ PageEditor
     Also checked and the use-case is so small and unnecessary
     make sure to link the container ComicFile to volume to know which file to update
 
+  Shelves
+    Just add them and mock UI
+
+  
 
 # BIG BAD BUG LIST
+
+- Volumes do not trigger a detail update when the contentList has a detailUpdate
 
 - You can paste a huge line of text into the tagList and the program dies :(
 

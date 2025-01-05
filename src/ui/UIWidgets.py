@@ -301,7 +301,7 @@ class SuggestionWidget(QListWidget):
         # or 2) replace text and data for every item. So unless I hit a perf Im doing 1
         
         self.timing.startWatch('filterOptList')
-        scoredResults:List[FuzzyMatch.Result, int] = [(FuzzyMatch.EvalSingle(query_str, target_str, 1000), idx)
+        scoredResults:List[FuzzyMatch.Result, int] = [(FuzzyMatch.EvalSingle(query_str, target_str), idx)
                 for idx, target_str in enumerate(self.optionList)]
         scoredResults.sort(key=lambda sResult: sResult[0].score, reverse=True)
         self.logger.debug(f"FuzzyMatchSorted {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")

@@ -1045,8 +1045,18 @@ class Volume(Readable):
             return False
         else:
             return True
+        
+    @property
+    def downloadDate(self):
+        """
+        Return lowest downloadDate for 
+        """
 
-    # NOTE: Should define how (forgot my thought)
+        if self.contentList:
+            return min([rdb.downloadDate for rdb in self.contentList])
+        else:
+            # NOTE: Not sure what to do in this case, no downloadDate should be invalid
+            return None
 
     @staticmethod
     def Build(volume_id:str, contentList:List[Comic], volumeJSON:Dict) -> "Volume":

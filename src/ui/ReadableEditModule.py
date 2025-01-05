@@ -13,7 +13,7 @@ from data.DatabaseModules import DB_Manager
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from data.AppSettings import AppPalette
 from typing import List, Tuple, Dict, Union
-from dds_utils import getDataFile
+from dds_utils import getDataFile, trunString
 
 class QuickTagPanel(QFrame):
     """
@@ -34,9 +34,9 @@ class QuickTagPanel(QFrame):
         self.readable:Readable = readable
         self.logger:logging.Logger = logging.getLogger("QuickTagPanel")
         self.gblSuggestWdg:SuggestionWidget = gblSuggestWidget
-        self.rdbTagList:IndexSet = readable.details.tags
+        self.rdbTagSet:IndexSet = readable.details.tags
         # self.allTagsList =  # all tags
-        self.currTagList = list(DB_Manager.tagMasterIndexSet) # grab ref to all tags
+        self.currTagList = list(DB_Manager.tagMasterIndexSet) #TODO: grab ref to all tags, store set and use list in objlist func
         self.undoQueue:List[Tuple[str, bool]] = [] # Keep track of all actions and allow for undo
 
         self.setStyleSheet(
@@ -58,9 +58,9 @@ class QuickTagPanel(QFrame):
         title.setFont(QFont("Candara", 18, QFont.Weight.Bold))
         self.titleFrame.layout().addWidget(title)
         
-        comicDetail = QLabel(readable.details.title)
-        comicDetail.setFont(QFont("Candara", 10))
-        self.titleFrame.layout().addWidget(comicDetail)
+        self.comicDetail = QLabel(trunString(readable.details.title, 23))
+        self.comicDetail.setFont(QFont("Candara", 10))
+        self.titleFrame.layout().addWidget(self.comicDetail)
         centerLayout.addWidget(self.titleFrame)
 
         # Now there's a scrollarea for all tags that fills the middle
@@ -156,7 +156,7 @@ class QuickTagPanel(QFrame):
         # self.logger.info("changed remove state")
         
         if isChecked: # switch to removed
-            self.currTagList = list(self.rdbTagList)
+            self.currTagList = list(self.rdbTagSet)
             self.removeToggleBtn.setText('-')
         else:
             self.currTagList = list(DB_Manager.tagMasterIndexSet)
@@ -229,14 +229,14 @@ class QuickTagPanel(QFrame):
 
         # removeTag = self.removeToggleBtn.isChecked()
         
-        if (removeTag and modified_tag in self.rdbTagList.strList):
+        if (removeTag and modified_tag in self.rdbTagSet.strList):
             # check if in indexList, and remove if so
             self.logger.info(f"Removing tag {modified_tag}")
             removeIndexSet = set([IndexTerm(modified_tag, IndexTerm.Flag.TAG)])
             DB_Manager.updateReadableProperty(self.readable,
                     DB_Manager.tagIndexBook.indexPropName, remove_prop=removeIndexSet)
             self.undoQueue.append((modified_tag, removeTag))
-        elif not removeTag and modified_tag not in self.rdbTagList.strList:
+        elif not removeTag and modified_tag not in self.rdbTagSet.strList:
             # Add tag to readable
             self.logger.info(f"Adding tag {modified_tag}")
             addIndexSet = set([IndexTerm(modified_tag, IndexTerm.Flag.TAG)])
@@ -252,13 +252,19 @@ class QuickTagPanel(QFrame):
         self.refreshReadableTagList()
         # NOTE: Calling this to update the tags
         self.handleRemoveChanged(self.removeToggleBtn.isChecked())
+
+    def setReadable(self, readable):
+        "Helper function to set readable"
+
+        self.readable = readable
+        self.rdbTagSet = self.readable.details.tags
+        self.comicDetail.setText(trunString(self.readable.details.title, 23))
             
     def refreshReadableTagList(self):
         "Show tags in scrollbar"
-
-        # Get tag frame, sort tags
-
-        sortedTagList = list(self.rdbTagList.int_indexSet)
+        
+        # Get tag frame, sort tags alphabetatically
+        sortedTagList = list(self.rdbTagSet.int_indexSet)
         sortedTagList.sort(key= lambda idxTerm: idxTerm.displayStr)
         tagLayout = self.tagFrame.layout()
 

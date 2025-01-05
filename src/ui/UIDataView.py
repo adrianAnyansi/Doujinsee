@@ -146,7 +146,7 @@ class DatabaseView(QFrame):
         
         # Volume Header+Table
         self.Volume_Header:QLabel = QLabel(f"Volume [{len(self.DB_MAP.volume_Comic)}]")
-        self.VolumeTableWidget:QTableWidget = QTableWidget(0, 4, parent=None)
+        self.VolumeTableWidget:QTableWidget = QTableWidget(0, 3, parent=None)
 
         # Setup search bar
         self.setupSearchBar()
@@ -241,6 +241,8 @@ class DatabaseView(QFrame):
                 self.CFTableWidget.showRow(row_idx)
             for row_idx in range(self.ComicTableWidget.rowCount()):
                 self.ComicTableWidget.showRow(row_idx)
+            for row_idx in range(self.VolumeTableWidget.rowCount()):
+                self.VolumeTableWidget.showRow(row_idx)
             # TODO Add status
         else:
             searchTextInTable(search_txt, self.CFTableWidget)
@@ -316,7 +318,7 @@ class DatabaseView(QFrame):
         #     self.CFTableWidget, parent=self)
 
         self.CFTableWidget.setHorizontalHeaderLabels(
-            ['Filename', "Path", "PageCount", "Type", "Size (bytes)", "Missing", "Comics"])
+            ['Filename', "Path", "Page Count", "Type", "Size (bytes)", "Missing", "Comics"])
         self.setupBaseTableSettings(self.CFTableWidget)
 
     def resetComicFileTable(self):
@@ -426,7 +428,7 @@ class DatabaseView(QFrame):
         self.vLayout.addWidget(self.VolumeTableWidget, DatabaseView.TABLE_STRETCH)
         self.Volume_Header.mousePressEvent = partial(self.collapseContent, header=self.Volume_Header)
         self.VolumeTableWidget.setHorizontalHeaderLabels(
-            ['Title', "Content_Num", "PageCount"])
+            ['Title', "Num of Content", "Page Count"])
         self.setupBaseTableSettings(self.VolumeTableWidget)
 
     def resetVolumeTable(self):
@@ -442,7 +444,7 @@ class DatabaseView(QFrame):
             nameWgt.setData(Qt.ItemDataRole.UserRole, volume)
             nameWgt.setToolTip(volume.details.title) # TODO: Show comicfile filename
             self.VolumeTableWidget.setItem(row_idx, 0, nameWgt)
-            self.VolumeTableWidget.setItem(row_idx, 1, QTableWidgetItem(len(volume.contentList)))
+            self.VolumeTableWidget.setItem(row_idx, 1, QTableWidgetItem(str(len(volume.contentList))))
             self.VolumeTableWidget.setItem(row_idx, 2, QTableWidgetItem(str(volume.pageCount)))
     
         self.enableTableStuff(self.VolumeTableWidget)
