@@ -28,13 +28,13 @@
                 "cProfile",
                 "-o",
                 "test/profiler_logs/${input:profileFileName}.pstats",
-                "./src/testSuite.py"
+                "./src/testSuite2/test_fuzzy.py"
             ]
         },
         {
             "label": "Show SnakeViz from testSuite",
             "type": "shell",
-            "command": "python -m cProfile -o test/profiler_logs/${input:profileFileName}.pstats ./src/testSuite.py; python -m snakeviz test/profiler_logs/${input:profileFileName}.pstats",
+            "command": "python -m cProfile -o test/profiler_logs/${input:profileFileName}.pstats ./src/testSuite2/test_fuzzy.py; python -m snakeviz test/profiler_logs/${input:profileFileName}.pstats",
             "problemMatcher": []
         },
         {

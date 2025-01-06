@@ -13,14 +13,14 @@ from string import ascii_letters
 # from dds_utils import *
 from util.SearchExpModule import SearchExp
 from data.DatabaseModules import Comic
+from util.FuzzyMatchModule import FuzzyMatch, fuzzyMatchRecursive
 
 unittestLogger = logging.getLogger(__name__)
 
 class SearchNTest(unittest.TestCase):
     """
-    Testing SearchExp and Fuzzy Match in here
+    Testing SearchExp equations and output
     """
-
 
     def test_01_EqualsEquations(self):
         "Test simple equals comparisons"

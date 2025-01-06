@@ -662,7 +662,7 @@ def IS_DIGIT(char:str):
 #       complex. Glad I can use the easy one.
 # TODO: So... if I pause iteration of the string for the first index, I'll prob get back the speedups I lost
 
-
+# TODO: This shouldn't be here, move to file
 def pageSuffixSort(pageFilenames:List[str], retPageFn=False) -> List[int]:
     """
     Partially parse each page_number from the filname and group into suffixes.
