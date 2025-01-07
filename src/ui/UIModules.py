@@ -37,6 +37,7 @@ class MainSideBar(QFrame):
             QPushButton, QToolButton {
                 border: 0px;
                 padding: 4px;
+                font-size: 14px;
             }
             QPushButton:disabled, QToolButton:disabled {
                 background-color: %(disabled)s;
@@ -55,7 +56,7 @@ class MainSideBar(QFrame):
             "hover": AppPalette.widgetBG_hover_color,
             "font_color": AppPalette.font_color,
             "bg_color": AppPalette.widgetBG_dark_color,
-            "pressed": "red"
+            "pressed": AppPalette.widgetBG_pressed_color
         })
 
         self.setFixedWidth(MainSideBar.WIDTH)
@@ -78,7 +79,7 @@ class MainSideBar(QFrame):
         # TODO: This should be a collapseable widget
 
         self.db_viewerBtn = QPushButton("DB Manager")
-        self.db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
+        # self.db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
         # self.db_viewerBtn.setFlat(True)
         # self.db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
 

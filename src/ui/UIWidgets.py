@@ -20,6 +20,7 @@ from dds_utils import AppTiming, boolDipole, \
         getDataFile, GLOBAL_REF_OBJECT
 from util.FuzzyMatchModule import FuzzyMatch
 from util.SearchExpModule import SearchExp
+from data.AppSettings import AppPalette, IconLibrary
 
 UIWidgetLogger = logging.getLogger('UIWidget')
 
@@ -512,20 +513,25 @@ class SearchWidget(QFrame):
         
         self.setLayout(QHBoxLayout())
         self.setObjectName('SearchWidget')
+        #border: 1px dotted lightgray;
         self.setStyleSheet('''
             QFrame#SearchWidget {
-                border: 1px dotted black;
-                background: rgba(27, 62, 117, 70%);
+                background: %(search_wgt_bg_color)s;
                 padding: 2px 5px;
+                border-bottom: 1px solid snow;
+                border-left: 1px solid snow;
             }
-            ''')
+            ''' % {
+                "search_wgt_bg_color": AppPalette.search_wgt_blue_trans
+            })
         self.layout().setContentsMargins(0,0,0,0)
 
         self.searchTextEdit:QCustomTextEdit = QCustomTextEdit(singleLine=True)
         
         # TODO: Add X button and other options
-        self.closeBtn = QPushButton('X')
-        
+        self.closeBtn = QPushButton()
+        self.closeBtn.setIcon(QIcon(str(getDataFile(IconLibrary.exit, extra_path='icons').absolute())))
+        # self.closeBtn.setFlat(True)
         self.closeBtn.clicked.connect(self.closeSearchWidget)
         # escapeAction =  QAction()
         # escapeAction.setShortcut(QKeySequence.StandardKey.Cancel)
@@ -540,26 +546,40 @@ class SearchWidget(QFrame):
                     color: snow; 
                     font-weight: bold;
                     font-size: 12px;
+                    border: 2px solid transparent;
                 }
                 QPushButton:hover {
-                    background-color: rgba(112, 47, 49, 50%);
+                    background-color: %(btn_hover)s;
                 }
                 QPushButton:pressed {
-                    background-color: red;
+                    background-color: %(btn_pressed)s;
                 }
-                ''')
+                ''' % {
+                    "btn_hover": AppPalette.widgetBG_hover_color,
+                    "btn_pressed": AppPalette.widgetBG_pressed_color
+                })
         
         self.layout().addWidget(self.searchTextEdit)
         self.layout().addWidget(self.closeBtn)
         self.setFixedWidth(250)
         self.move(self.width()-self.width(), 0) # move this on resize
+        # fullRegion = QRegion(QRect(50, 0, 50, 100))
+        # self.setMask(fullRegion)
         
-        self.searchTextEdit.setStyleSheet('color: lightgray; background-color: rgba(70,20,20,70%)')
+        self.searchTextEdit.setStyleSheet(
+            '''color: snow; 
+            background-color: %(search_bg)s;
+            font-family: Arial;
+            font-weight: bold;
+            font-size: 12px;
+            '''
+            % {"search_bg": AppPalette.scroll_pink_color_trans})
         
         self.searchTextEdit.textChanged.connect(self.handleSearchTextChange)
         # self.searchTextEdit.cursorPositionChanged.connect(self.handleCursorPosChange)
         self.searchTextEdit.keyPressAfterEvent = self.keyCapture
         # self.searchTextEdit.keyPressEvent = self.handleSearchKeyPress
+        # self.searchTextEdit.setFixedHeight(26)
 
         self.type = None
         self.optObjList:List[Any] = optionList
@@ -1142,7 +1162,8 @@ class QCustomTextEdit(QTextEdit):
             else:
                 self.connectSuggestWidget(self.simpleSuggestAdd)
                 # TODO: Long queries will still freeze the program
-                self.suggestWidget.filterOptionList(edit_text_str[:30])
+                QTimer.singleShot(10, lambda:
+                    self.suggestWidget.filterOptionList(edit_text_str[:30]))
                 self.suggestWidget.repaintSuggestWidget()
                 self.showSuggestBelowCursor()
 
@@ -1176,7 +1197,8 @@ class QCustomTextEdit(QTextEdit):
             else:
                 self.connectSuggestWidget(customFunc)
                 # TODO: Long queries will still freeze the program
-                self.suggestWidget.filterOptionList(edit_text_str[:30])
+                QTimer.singleShot(10, lambda:
+                    self.suggestWidget.filterOptionList(edit_text_str[:30]))
                 self.suggestWidget.repaintSuggestWidget()
                 self.showSuggestBelowCursor()
 
@@ -1294,7 +1316,7 @@ class SettingsProperty(QWidget):
 
         self.dirtyFlagLabel = QPushButton()
         self.dirtyFlagLabel.setFlat(True)
-        self.dirtyFlagLabel.setIcon(QIcon(str(getDataFile('flag_draft.png', extra_path='icons').absolute())))
+        self.dirtyFlagLabel.setIcon(QIcon(str(getDataFile(IconLibrary.flag, extra_path='icons').absolute())))
         self.dirtyFlagLabel.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Maximum)
         self.dirtyFlagLabel.hide()
 
@@ -1434,7 +1456,8 @@ class SettingsProperty(QWidget):
                 self.textBox.suggestWidget.hide()
             else:
                 self.textBox.connectSuggestWidget(self.addIndexToText)
-                self.textBox.suggestWidget.filterOptionList(edit_text_str)
+                QTimer.singleShot(0, lambda:
+                    self.textBox.suggestWidget.filterOptionList(edit_text_str))
                 self.textBox.suggestWidget.repaintSuggestWidget()
                 self.textBox.showSuggestBelowCursor()
 
@@ -1601,6 +1624,7 @@ class TagWidget(QFrame):
     """
 
     closeTagSgl = pyqtSignal()
+    ICON_SIZE = 12
 
     def __init__(self, parent=None, closeBtn=True, text="<empty-tag>", background_color="red"):
         super(TagWidget, self).__init__(parent=parent)
@@ -1627,7 +1651,9 @@ class TagWidget(QFrame):
         self.tagLayout.addWidget(self.textWidget)
         
         if closeBtn:
-            self.closeBtn = QPushButton('X')
+            self.closeBtn = QPushButton()
+            self.closeBtn.setIcon(QIcon(str(getDataFile(IconLibrary.exit, extra_path='icons').absolute())))
+            self.closeBtn.setIconSize(QSize(TagWidget.ICON_SIZE, TagWidget.ICON_SIZE))
             self.closeBtn.setCursor(Qt.CursorShape.PointingHandCursor)
             self.closeBtn.setFixedWidth(30)
             self.closeBtn.setStyleSheet(
@@ -1671,3 +1697,7 @@ class TagWidget(QFrame):
                 "bg": bg_color
             }
         )
+
+    def getTag(self):
+        "Helper function: Retrieves text from tag"
+        return self.textWidget.text()

@@ -11,7 +11,7 @@ from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
 
 from data.DatabaseModules import DB_Manager
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
-from data.AppSettings import AppPalette
+from data.AppSettings import AppPalette, IconLibrary
 from typing import List, Tuple, Dict, Union
 from dds_utils import getDataFile, trunString
 
@@ -89,14 +89,17 @@ class QuickTagPanel(QFrame):
         lowerbox.setLayout(QHBoxLayout())
         lowerbox.layout().setContentsMargins(0,0,0,0)
 
-        self.removeToggleBtn = QToolButton()
+        self.addRemoveTagToggleBtn = QToolButton()
         # TODO: Use icons instead of text
-        self.removeToggleBtn.setCheckable(True)
-        self.removeToggleBtn.setToolTip("Click to toggle removing/adding tag to readable.\nUse Ctrl+Shift+Z to undo any action.")
+        self.addRemoveTagToggleBtn.setCheckable(True)
+        self.addRemoveTagToggleBtn.setToolTip("Click to toggle removing/adding tag to readable.\nUse Ctrl+Shift+Z to undo any action.")
+        self.minusIcon = QIcon(str(getDataFile(IconLibrary.minus, extra_path="icons")))
+        self.plusIcon = QIcon(str(getDataFile(IconLibrary.plus, extra_path="icons")))
         # self.removeToggleBtn.setflat(True)
-        self.removeToggleBtn.toggled.connect(self.handleRemoveChanged)
+        self.addRemoveTagToggleBtn.toggled.connect(self.handleRemoveChanged)
+        # self.removeToggleBtn.setIcon(self.plusIcon)
         # NOTE: The checked button has some gradient/dithering on it
-        self.removeToggleBtn.setStyleSheet("""
+        self.addRemoveTagToggleBtn.setStyleSheet("""
             QToolButton::checked { background-color: red}
             QToolButton {background-color: green; border: 0px}
                                            """)
@@ -119,13 +122,13 @@ class QuickTagPanel(QFrame):
         
         self.tagsTextBox.keyPressAfterEvent = self.handleKeyAfterEvent
 
-        lowerbox.layout().addWidget(self.removeToggleBtn)
+        lowerbox.layout().addWidget(self.addRemoveTagToggleBtn)
         lowerbox.layout().addWidget(self.tagsTextBox)
         centerLayout.addWidget(lowerbox)
 
         # Setting the toggle alone doesnt trigger this, so manually calling once
-        self.removeToggleBtn.setChecked(False)
-        self.handleRemoveChanged(self.removeToggleBtn.isChecked())
+        self.addRemoveTagToggleBtn.setChecked(False)
+        self.handleRemoveChanged(self.addRemoveTagToggleBtn.isChecked())
 
         # Setup undo action
         # QKeySequence.StandardKey.Undo
@@ -157,10 +160,12 @@ class QuickTagPanel(QFrame):
         
         if isChecked: # switch to removed
             self.currTagList = list(self.rdbTagSet)
-            self.removeToggleBtn.setText('-')
+            # self.addRemoveTagToggleBtn.setText('-')
+            self.addRemoveTagToggleBtn.setIcon(self.minusIcon)
         else:
             self.currTagList = list(DB_Manager.tagMasterIndexSet)
-            self.removeToggleBtn.setText('+')
+            # self.addRemoveTagToggleBtn.setText('+')
+            self.addRemoveTagToggleBtn.setIcon(self.plusIcon)
 
         self.tagsTextBox.updOptOBJList(self.currTagList, forceUpdate=True)
         
@@ -189,7 +194,7 @@ class QuickTagPanel(QFrame):
         """
         
         new_index_text = str(self.currTagList[item_idx])
-        self.updateReadableTagList(new_index_text, self.removeToggleBtn.isChecked())
+        self.updateReadableTagList(new_index_text, self.addRemoveTagToggleBtn.isChecked())
 
         if self.tagsTextBox.suggestWidget:
             self.tagsTextBox.suggestWidget.hide()
@@ -204,7 +209,7 @@ class QuickTagPanel(QFrame):
             self.tagsTextBox.getEditablePlainText().strip() == "":
             # Textbox is empty and - key is pressed, toggle remove checkbox
             minus_key = keyEvent.key() == Qt.Key.Key_Minus
-            self.removeToggleBtn.setChecked(minus_key)
+            self.addRemoveTagToggleBtn.setChecked(minus_key)
             # keyEvent is handled, do not put in textbox
             keyEvent.accept()
             return True
@@ -215,7 +220,7 @@ class QuickTagPanel(QFrame):
             if edit_str == "": # ignore empty string
                 return False
             
-            self.updateReadableTagList(edit_str, self.removeToggleBtn.isChecked())
+            self.updateReadableTagList(edit_str, self.addRemoveTagToggleBtn.isChecked())
             keyEvent.accept()
 
             if self.tagsTextBox.suggestWidget:
@@ -251,7 +256,7 @@ class QuickTagPanel(QFrame):
 
         self.refreshReadableTagList()
         # NOTE: Calling this to update the tags
-        self.handleRemoveChanged(self.removeToggleBtn.isChecked())
+        self.handleRemoveChanged(self.addRemoveTagToggleBtn.isChecked())
 
     def setReadable(self, readable):
         "Helper function to set readable"
@@ -273,6 +278,7 @@ class QuickTagPanel(QFrame):
 
         while tagLayout.count() < len(sortedTagList):
             new_tag = TagWidget()
+            new_tag.closeTagSgl.connect(lambda: self.updateReadableTagList(new_tag.getTag(), True))
             tagLayout.addWidget(new_tag)
             # tagLayout.setAlignment(new_tag, Qt.AlignmentFlag.AlignTop)
 
@@ -327,12 +333,13 @@ class PageEditorAdv(QFrame):
 
         self.setStyleSheet("""
             QFrame {
-                           background-color: %(bg_color)s;
-
-                           }
-                           """ % {
-                               "bg_color": AppPalette.popup_bg_color
-                           })
+                background-color: %(bg_color)s;
+                color: %(font_color)s;
+                }
+            """ % {
+                "bg_color": AppPalette.popup_bg_color,
+                "font_color": AppPalette.font_color
+            })
 
         headerFrame = QFrame()
         headerLayout = QHBoxLayout()
@@ -345,16 +352,19 @@ class PageEditorAdv(QFrame):
         redoPageMappingBtn = QPushButton("Reset Page Mapping")
         redoPageMappingBtn.setFont(QFont("Candara", 12, QFont.Weight.Bold))
         redoPageMappingBtn.clicked.connect(self.resetPageMapping)
+        redoPageMappingBtn.setStyleSheet(f'background: {AppPalette.context_menu_highlight}; color: {AppPalette.font_color}')
         headerLayout.addWidget(redoPageMappingBtn)
 
         exitBtn = QPushButton("Exit")
         exitBtn.setFont(QFont("Candara", 12, QFont.Weight.Bold))
+        exitBtn.setStyleSheet(f'background: {AppPalette.exit_color}; color: {AppPalette.font_color}')
         headerLayout.addWidget(exitBtn)
         exitBtn.clicked.connect(lambda: self.panelCloseSgl.emit())
 
         coverBtn = QPushButton("Set Cover Image")
         coverBtn.setFont(QFont("Candara", 12, QFont.Weight.Bold))
         coverBtn.clicked.connect(self.setCoverImage)
+        coverBtn.setStyleSheet(f'background: {AppPalette.blue_color}; color: {AppPalette.font_color}')
         headerLayout.addWidget(coverBtn)
 
         # Content section
@@ -388,11 +398,22 @@ class PageEditorAdv(QFrame):
             QTableWidget::item.hidden {
                 background-color: black;                             
             }
+            QHeaderView::section {
+                border-top: 0px solid %(header_color)s;
+                border-bottom: 1px solid %(header_color)s;
+                border-right: 1px solid %(header_color)s;
+                background: %(header_color)s;
+                color: %(font_color)s;
+            }
+            QTableCornerButton::section {
+                background-color: %(header_color)s;
+            }
             """ % {
                 "font_color": AppPalette.font_color,
                 "bg_color": AppPalette.popup_editable,
                 "bg_alt_color": AppPalette.popup_alt_color,
-                "bg_select_color": AppPalette.popup_select_color
+                "bg_select_color": AppPalette.popup_select_color,
+                "header_color": AppPalette.popup_dark_bg_color,
             })
 
         self.setTableFromFullPageMapping()
@@ -429,6 +450,7 @@ class PageEditorAdv(QFrame):
         saveBtn = QPushButton("Save")
         mainGridLayout.addWidget(saveBtn, 2, 3)
         saveBtn.clicked.connect(self.saveFullMapping)
+        saveBtn.setStyleSheet(f"background: {AppPalette.confirm_color}; color: {AppPalette.font_color}")
 
         self.cellChanged(0, 0, None, None)
 

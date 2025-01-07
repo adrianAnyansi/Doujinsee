@@ -5,7 +5,7 @@ from threading import Lock
 import sys
 from string import ascii_letters
 from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, \
-        Any, Callable, Sequence, Type
+        Any, Callable, Sequence, Type, TypeVar
 import logging, time
 from pathlib import Path
 from random import randint
@@ -312,14 +312,16 @@ class AppTiming(object):
 def CreateLinkedList(iterable:Iterable, circular=False) -> "LLNode":
     return LLNode.CreateLinkedList(iterable, circular)
 
+NodeValue = TypeVar("NodeValue")
+
 class LLNode(object):
     """
     Single Linked List (Node). 
     """
 
-    def CreateLinkedList(iterable:Iterable, circular:bool=False) -> "LLNode":
-        head = None
-        lastNode = None
+    def CreateLinkedList(iterable:Iterable[NodeValue], circular:bool=False) -> "LLNode":
+        head:LLNode = None
+        lastNode:LLNode = None
 
         for val in reversed(iterable):
             head = LLNode(val, head)
@@ -331,8 +333,8 @@ class LLNode(object):
         
         return head
 
-    def __init__(self, value, next:"LLNode"=None):
-        self.val = value
+    def __init__(self, value:NodeValue, next:"LLNode"=None):
+        self.val:NodeValue = value
         self.next:LLNode = next
     
     def transverseN(self, steps:int) -> "LLNode":

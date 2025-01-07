@@ -145,6 +145,7 @@ class MainWindow(QMainWindow):
 
             QTabBar::tab {
                 border-left: 5px solid transparent;
+                border-top: 2px solid %(doujinsee_bg)s;
                 border-bottom: 4px solid %(tabbar_bg_selected)s;
                 padding: 5px 7px;
                 background-color: %(tabbar_bg_inactive)s;
@@ -156,13 +157,15 @@ class MainWindow(QMainWindow):
             QTabBar::tab:selected {
                 background-color: %(tabbar_bg_selected)s;
                 border-bottom: 4px solid %(tabbar_bg_selected)s;
+                border-top: 2px solid %(tabbar_bg_selected)s;
                 font-size: 13px;
                 color: %(font_color)s;
             }
             """ % {
                 "font_color": AppPalette.font_color,
                 "tabbar_bg_selected": AppPalette.tabbar_bg_selected_color,
-                "tabbar_bg_inactive": AppPalette.tabbar_bg_inactive_color
+                "tabbar_bg_inactive": AppPalette.tabbar_bg_inactive_color,
+                "doujinsee_bg": AppPalette.doujinsee_bg_color
             })
         
         self.centerTabWidget.tabBar().setMovable(True)

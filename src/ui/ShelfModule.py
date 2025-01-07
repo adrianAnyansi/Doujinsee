@@ -1255,6 +1255,7 @@ class DetailsPane(QScrollArea):
             self.readable._antenna.detailChangedSgl.disconnect(self.refreshReadableDetails)
             DB_Manager.addNewReadableToDB(self.readable)
             self.readable._antenna.detailChangedSgl.connect(self.refreshReadableDetails)
+            self.saveChgBtn.setText('Save')
 
         dirtySettings:Set[SettingsProperty] = self.dirtyFlags.copy()
         # NOTE: Flags will be cleared when the values are reset
@@ -1356,6 +1357,8 @@ class ComicReader(QScrollArea):
         self.currPageIdx:int = initialPageIdx
         self.pageCount:int = readable.pageCount
 
+        self.buildActionControls() # Moved up here to supercede left/right mouse controls
+
         # UI Time
         # -------------------------------------------
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -1380,7 +1383,7 @@ class ComicReader(QScrollArea):
         self.hiddenVSB.valueChanged.connect(setScrollBarValue)
         self.hiddenVSB.rangeChanged.connect(setScrollBarRange)
 
-
+        # Pages widget
         self.stackPagesWidget:QStackedWidget = QStackedWidget()
         self.setWidget(self.stackPagesWidget)
         self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
@@ -1414,8 +1417,6 @@ class ComicReader(QScrollArea):
 
         # NOTE: Correct to start index
         self.currPageWidgetNode = self.currPageWidgetNode[initialPageIdx - pageRange[0]]
-
-        self.buildActionControls()
         
         self.debug:bool = False
         self.debugList:List[QWidget] = []
@@ -1465,7 +1466,7 @@ class ComicReader(QScrollArea):
 
         self.addActions([downAction, upAction])
         
-        # TODO: 0 goes to start, support going to a particular idx
+        # 0 goes to start
         self.goToStartAction = QAction(self)
         self.goToStartAction.setShortcuts([Qt.Key.Key_0])
         self.goToStartAction.triggered.connect(partial(self.goToPage, page_idx=0))
@@ -1629,11 +1630,12 @@ class ComicReader(QScrollArea):
                 sgtWidget = GLOBAL_REF_OBJECT.ISW_WIDGET
                 self.detailPane = DetailsPane(sgtWidget, self)
                 
-                self.detailPane.move(20,20)
+                # self.detailPane.move(20,20)
                 self.detailPane.setMinimumHeight(600)
                 self.detailPane.detailsCloseSgl.connect(self.toggleDetailPane)
 
             self.detailPane.show()
+            self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if isinstance(self.readable, Volume):
                 content = self.readable.getCurrentChapter(self.currPageIdx)[0]
                 self.detailPane.setReadable(content)
@@ -1645,6 +1647,7 @@ class ComicReader(QScrollArea):
         else:
             self.detailPaneFocusEl = self.detailPane.focusWidget()
             self.detailPane.hide()
+            self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
 
     def toggleQuickTag(self):
         "Show or hide QuickTag Pane"
@@ -1653,13 +1656,14 @@ class ComicReader(QScrollArea):
             sgtWidget = GLOBAL_REF_OBJECT.ISW_WIDGET
             self.quickTag = QuickTagPanel(sgtWidget, self.readable, self)
 
-            self.quickTag.move(20,30)
+            # self.quickTag.move(20,30)
             self.quickTag.panelCloseSgl.connect(self.toggleQuickTag)
             self.closePanel = QShortcut(Qt.Key.Key_Escape, self.quickTag)
             self.closePanel.activated.connect(lambda: self.quickTag.hide())
 
         if not self.quickTag.isVisible():
             self.quickTag.show()
+            self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.quickTag.setFocus(Qt.FocusReason.PopupFocusReason)
             self.quickTag.tagsTextBox.setFocus(Qt.FocusReason.PopupFocusReason)
             # If Volume, update to chapter
@@ -1668,6 +1672,7 @@ class ComicReader(QScrollArea):
             self.quickTag.refreshReadableTagList()
         else:
             self.quickTag.hide()
+            self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
 
     def closeAllPanels(self):
         "Close all open panels, does not trigger saves"

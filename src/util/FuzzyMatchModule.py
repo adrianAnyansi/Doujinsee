@@ -1124,8 +1124,6 @@ class FuzzyMatch(object):
             numUnMatched = len(target_str) - matchIdxNum
             score += FuzzyMatch.Scoring.LETTER_UNMATCH * numUnMatched
         
-        if (score > 0):
-            print(f"Scored:{score} mlen:{matchIdxNum} to str:{target_str}")
         return score
 
 

@@ -13,6 +13,12 @@ class AppPalette(object):
     font_color = "snow" # default text color
     font_disabled_color = "lightgray"
     font_highlight_color = "white"
+
+    scroll_pink_color = "#ec37bf"
+    scroll_pink_color_trans = f"#{int(255*0.45):=02x}" + scroll_pink_color[1:]
+    search_wgt_bg_color = "#383596"
+    # search_wgt_blueg_trans = "rgba(56, 53, 150, 25%)"
+    search_wgt_blue_trans = f"#{int(255*0.25):=02x}" + search_wgt_bg_color[1:]
     
     # Base widget BG and colors
     doujinsee_bg_color = "#240a2e" # Base app background
@@ -20,6 +26,7 @@ class AppPalette(object):
 
     widgetBG_disabled_color = '#371739' # disabled buttons
     widgetBG_hover_color = '#842ba2' # hover buttons
+    widgetBG_pressed_color = "#d524b6"
 
     # Tab library background colo
     tab_bg_color = "#3f1e6c" # used for library/shelf tab
@@ -30,6 +37,8 @@ class AppPalette(object):
     # Tooltips
     tooltip_bg = "#5e2565"
     tooltip_font = '11px "Roboto" yellow'
+
+    # buttons*
 
     # Context-Menu
     context_menu_highlight = "#566fe4"
@@ -53,8 +62,15 @@ class AppPalette(object):
     widgetBG_color = 'purple' # used only for database manager, TODO: Remove
     widgetBG_alt_color = '#7f3ab0' # used in db manager
 
+    confirm_color = "#008000" # green HTML
+    exit_color = "#FF0000" # red HTML
+    blue_color = "#4682B4" # Steel blue
 
+    btn_bg_color = "#8A2BE2"
     
+    table_header_color = "#4181C0"
+    table_bg_color = "#461469"
+
     
     # qmenu_hover_color = "#9130b3"
 
@@ -88,9 +104,20 @@ class AppPalette(object):
         QCheckBox::indicator:checked {
             image: url(%(checked_image_path)s);
         }
+
+        QCheckBox::indicator:disabled {
+            image: url(%(disabled_image_path)s);
+        }
+
+        QCheckBox::indicator:unchecked:disabled {
+            image: url(%(unchecked_disabled_image_path)s);
+        }
+        
     """ % {
         "unchecked_image_path": '/'.join(getDataFile('unchecked.png', extra_path="icons").relative_to(Path.cwd()).parts),
         "checked_image_path": '/'.join(getDataFile('checked.png', extra_path="icons").relative_to(Path.cwd()).parts),
+        "disabled_image_path": '/'.join(getDataFile('checked_disabled.png', extra_path="icons").relative_to(Path.cwd()).parts),
+        "unchecked_disabled_image_path": '/'.join(getDataFile('unchecked_disabled.png', extra_path="icons").relative_to(Path.cwd()).parts),
         "checkbox_size": checkbox_size
     }
 
@@ -113,6 +140,15 @@ class AppPalette(object):
         return (r,g,b,a)
 
     # TODO: Write function that replaces variables with .format
+
+# TODO: Move icons here instead of text files
+
+class IconLibrary(object):
+    
+    exit = 'exit.png'
+    flag = 'flag_draft.png'
+    plus = 'plus.png'
+    minus = 'minus.png'
 
 class YamlCfgDumper(yaml.Dumper):
     "Custom Dumper for more human-editable classes"
