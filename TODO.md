@@ -71,6 +71,14 @@ PageEditor
 
 # BIG BAD BUG LIST
 
+- Readable changing title does not retrigger the filter, meaning that new Volumes are added & filtered under under the old name
+Would need to trigger an individual filter for this Readable which would also override the virtualFlag
+
+- Opening a GIF in pageEditor crashes it as the GIF_Reference cannot be viewed
+
+- Clicking the Library tab when open deletes the side-tab 
+  Side-tab needs to be rethought 
+
 - Volumes do not trigger a detail update when the contentList has a detailUpdate
 
 - You can paste a huge line of text into the tagList and the program dies :(

@@ -756,7 +756,7 @@ class Volume(Readable):
     Supports Chapter Navigation and multiple Comics together
     """
 
-    volumeChapterListChangeSgl:pyqtSignal = pyqtSignal(Readable)
+    volumeContentListChangeSgl:pyqtSignal = pyqtSignal(Readable)
 
     class VolumeDetails(Readable.Details):
         """
@@ -765,7 +765,7 @@ class Volume(Readable):
         NOTE: Still not thread-safe; see super
         """
 
-        def __init__(self, title, chapterList:List[Comic], jpnTitle="", volumeTags=[], 
+        def __init__(self, title, contentList:List[Comic], jpnTitle="", volumeTags=[], 
                     createDate=None, **kwargs) -> None:
             """
             Create a detail object with title declared
@@ -774,7 +774,7 @@ class Volume(Readable):
             self.title:str = title
             self.jpnTitle:str = jpnTitle
 
-            self._chapterList:List[Comic] = chapterList
+            self._contentList:List[Comic] = contentList
 
             self.volumeTags:IndexSet = IndexSet(IndexTerm.Flag.TAG, strList=volumeTags)
             # NOTE: All non-tag indexes are computed from chapterList
@@ -786,19 +786,19 @@ class Volume(Readable):
         @property
         def artists(self):
             """Return computed artists from the chapterList"""
-            return IndexSet.concat([cpt.details.artists for cpt in self._chapterList], 
+            return IndexSet.concat([cpt.details.artists for cpt in self._contentList], 
                                        IndexTerm.Flag.ARTIST)
         
         @property
         def groups(self):
             """Return computed groups from the chapterList"""
-            return IndexSet.concat([cpt.details.groups for cpt in self._chapterList], 
+            return IndexSet.concat([cpt.details.groups for cpt in self._contentList], 
                                        IndexTerm.Flag.GROUP)
         
         @property
         def tags(self):
             """Return computed tags from the contentList + volumeTags"""
-            cpt_idxSetList = [cpt.details.tags for cpt in self._chapterList]
+            cpt_idxSetList = [cpt.details.tags for cpt in self._contentList]
             return IndexSet.concat([self.volumeTags]+cpt_idxSetList, IndexTerm.Flag.TAG)#
         
         def toJSON(self):
@@ -853,7 +853,7 @@ class Volume(Readable):
             volume_details = {
                 "title": "Vol:"+contentList[0].details.title
             }
-        self.details:Volume.VolumeDetails = Volume.VolumeDetails(**volume_details, chapterList=self.contentList)
+        self.details:Volume.VolumeDetails = Volume.VolumeDetails(**volume_details, contentList=self.contentList)
 
 
     # TODO: Cache this value? Signal tells me when this is changed - need to know when comics change as well
@@ -1120,9 +1120,10 @@ class Volume(Readable):
                 except KeyError as e:
                     self.logger.warning(f'Attempted to remove a VolumeLink from non-linked Comic {comic}')
         
-        self.contentList = newContentList
+        self.contentList.clear()
+        self.contentList.extend(newContentList)
         
-        for comic in newContentList:
+        for comic in self.contentList:
             comic.volumeLink.add(self)
             # NOTE: Emitting change just in case
             comic._antenna.detailChangedSgl.emit()

@@ -25,6 +25,7 @@ from pathlib import Path
 from math import ceil
 from threading import Lock
 import time
+from dataclasses import dataclass
 
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
@@ -1316,6 +1317,12 @@ class DetailsPane(QScrollArea):
             self.readable.virtualFlag = (checkState == Qt.CheckState.Checked)
             self.readable._antenna.detailChangedSgl.emit()
 
+@dataclass
+class ScrollKeyMap:
+    "Class to keep keydirection"
+    down: bool = False
+    up: bool = False
+
 class ComicReader(QScrollArea):
     """
     This is the main reader for comics/pictures. It takes up the 100% parent width and has 
@@ -1449,22 +1456,59 @@ class ComicReader(QScrollArea):
         # Key controls [Actions]
         self.nextPageAction = QAction(self)
         self.nextPageAction.setShortcuts([Qt.Key.Key_Period, Qt.Key.Key_Right]) #Qt.Key.Key_L, 
-        self.nextPageAction.triggered.connect(partial(self.changePage, forwards=True))
+        self.nextPageAction.triggered.connect(partial(self.changeOnePage, forwards=True))
         
         self.prevPageAction = QAction(self)
         self.prevPageAction.setShortcuts([Qt.Key.Key_Comma, Qt.Key.Key_Left])
-        self.prevPageAction.triggered.connect(partial(self.changePage, forwards=False))
+        self.prevPageAction.triggered.connect(partial(self.changeOnePage, forwards=False))
 
+        # Setup scroll actions [up/down]
         def scrollAmount(dist):
             self.verticalScrollBar().setValue(int(self.verticalScrollBar().value() - dist*0.8))
 
-        upAction, downAction = QAction(self), QAction(self)
-        upAction.setShortcuts([Qt.Key.Key_Up])
-        downAction.setShortcuts([Qt.Key.Key_Down])
-        upAction.triggered.connect(lambda: scrollAmount(50))
-        downAction.triggered.connect(lambda: scrollAmount(-50))
+        self.scrollMap:Dict[Qt.Key, bool] = {Qt.Key.Key_Down: False, Qt.Key.Key_Up:False}
+        self.scrollTimer = QTimer()
+        SCROLL_AMT = 25
+        def performScroll():
+            # NOTE: Down overrides up
+            amt = 0
+            if self.scrollMap[Qt.Key.Key_Down]:
+                amt = -SCROLL_AMT
+            elif self.scrollMap[Qt.Key.Key_Up]:
+                amt = SCROLL_AMT
+            if amt != 0:
+                scrollAmount(amt)
+        self.scrollTimer.timeout.connect(performScroll)
+        self.scrollTimer.start(1_000 // 60)
 
-        self.addActions([downAction, upAction])
+        def scrollKeyEvent(keyEvent:QKeyEvent, pressed:bool):
+            "Handle scrollKeyEvent"
+            
+            if keyEvent.key() in [Qt.Key.Key_Down, Qt.Key.Key_Up]:
+                self.scrollMap[keyEvent.key()] = pressed
+                keyEvent.accept()
+
+        self.keyPressEvent = partial(scrollKeyEvent, pressed=True)
+        self.keyReleaseEvent = partial(scrollKeyEvent, pressed=False)
+
+        def clearScrollMap(fe:QFocusEvent):
+            self.scrollMap[Qt.Key.Key_Down] = False
+            self.scrollMap[Qt.Key.Key_Up] = False
+            QScrollArea.focusOutEvent(self, fe)
+
+        self.focusOutEvent = clearScrollMap
+        # FIXME: Need to add an event filter on Qt.NonClientAreaMouseButtonPress to reset on drag
+        # Or with auto_repeat, I can disable the key_down after repeat time
+
+        # upAction, downAction = QAction(self), QAction(self)
+        # upAction.setShortcuts([Qt.Key.Key_Up])
+        # downAction.setShortcuts([Qt.Key.Key_Down])
+        # upAction.triggered.connect(lambda: self.setFocus())
+        # downAction.triggered.connect(lambda: self.setFocus())
+        # upAction.triggered.connect(lambda: scrollAmount(50))
+        # downAction.triggered.connect(lambda: scrollAmount(-50))
+
+        # self.addActions([downAction, upAction])
         
         # 0 goes to start
         self.goToStartAction = QAction(self)
@@ -1635,7 +1679,6 @@ class ComicReader(QScrollArea):
                 self.detailPane.detailsCloseSgl.connect(self.toggleDetailPane)
 
             self.detailPane.show()
-            self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             if isinstance(self.readable, Volume):
                 content = self.readable.getCurrentChapter(self.currPageIdx)[0]
                 self.detailPane.setReadable(content)
@@ -1647,7 +1690,9 @@ class ComicReader(QScrollArea):
         else:
             self.detailPaneFocusEl = self.detailPane.focusWidget()
             self.detailPane.hide()
-            self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
+            self.setFocus()
+        
+        self.shiftPageContent()
 
     def toggleQuickTag(self):
         "Show or hide QuickTag Pane"
@@ -1663,7 +1708,6 @@ class ComicReader(QScrollArea):
 
         if not self.quickTag.isVisible():
             self.quickTag.show()
-            self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.quickTag.setFocus(Qt.FocusReason.PopupFocusReason)
             self.quickTag.tagsTextBox.setFocus(Qt.FocusReason.PopupFocusReason)
             # If Volume, update to chapter
@@ -1672,6 +1716,17 @@ class ComicReader(QScrollArea):
             self.quickTag.refreshReadableTagList()
         else:
             self.quickTag.hide()
+            self.setFocus()
+
+        self.shiftPageContent()
+
+    def shiftPageContent(self):
+        "Shift page content to the right if DetailPane/QuickTag are open"
+
+        if (self.quickTag and self.quickTag.isVisible()) or \
+            (self.detailPane and self.detailPane.isVisible()):
+            self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        else:
             self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
 
     def closeAllPanels(self):
@@ -2011,6 +2066,20 @@ class ComicReader(QScrollArea):
         if self.debug:
             self.updateDebugMenu()
 
+    def changeOnePage(self, forwards:bool):
+        "Helper function to check bounds before changing pages with goToPage"
+
+        dir:int = 1 if forwards else -1
+        displayPageIdx:int = self.currPageIdx + dir
+
+        if displayPageIdx < 0 or displayPageIdx >= self.pageCount:
+            self.logger.debug(f"Page {displayPageIdx} out of range")
+            return
+        else:
+            self.logger.log(logging.NOTSET, f"Change page: {self.currPageIdx} {'->' if forwards else '-<'} {displayPageIdx}. ")
+
+        self.goToPage(displayPageIdx)
+
     def goToPage(self, page_idx:int):
         """
         Load page_idx, then load other pages in the background
@@ -2045,6 +2114,7 @@ class ComicReader(QScrollArea):
                 
                 self.currPageWidgetNode = self.currPageWidgetNode[offset]
         # Else there exist no overlaps, display page in currPage
+        oldCurrPageIdx = self.currPageIdx
         self.currPageIdx = page_idx
 
         # Load remaining pages
@@ -2060,6 +2130,15 @@ class ComicReader(QScrollArea):
         if self.debug:
             self.debugPageRange = list(pageRange)
             self.updateDebugMenu()
+
+        if isinstance(self.readable, Volume):
+            new_chp_bool, curr_content = self.readable.enteredNewChapter(page_idx, oldCurrPageIdx)
+            # curr_content, _idx = self.readable.getCurrentChapter(page_idx)
+            if new_chp_bool:
+                if self.detailPane:
+                    self.detailPane.setReadable(curr_content)
+                if self.quickTag:
+                    self.quickTag.setReadable(curr_content)
 
     def goToChapter(self, forwards:bool=True):
         if isinstance(self.readable, Volume):
@@ -2082,9 +2161,9 @@ class ComicReader(QScrollArea):
         """
         currPageIdx:int = self.currPageIdx if currPageIdx == None else currPageIdx
 
-        if currPageIdx - self.prefetchPageCount//2 < 0:
+        if (currPageIdx - self.prefetchPageCount//2) < 0:
             return range(0, min(self.prefetchPageCount, self.pageCount))
-        elif currPageIdx + self.prefetchPageCount//2 > self.pageCount:
+        elif (currPageIdx + self.prefetchPageCount//2) >= self.pageCount:
             return range(self.pageCount - self.prefetchPageCount, self.pageCount) # FIXME: wrong, first one is unbounded
         else:
             return range(currPageIdx-self.prefetchPageCount//2, currPageIdx + self.prefetchPageCount//2+1)

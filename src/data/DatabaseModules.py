@@ -447,7 +447,6 @@ class DB_Manager(object):
 
     def createVolumeWithDB(v_json) -> Volume:
         "Build Volume using Comics or VirtualComics in current DB"
-        # comicList:List[Comic] = [DB_Manager.retrieveComic(comic_json) for comic_json in v_json[Volume.JSONName.CHAPTER_LIST]]
         contentList:List[Comic] = [DB_Manager.getComicById(comic_id) for comic_id in v_json[Volume.JSONName.CONTENT_LIST]]
         return Volume.Build(v_json[Readable.JSONName.ID], contentList, v_json)
 

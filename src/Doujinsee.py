@@ -60,7 +60,7 @@ class MainWindow(QMainWindow):
         # Going to do tab management in MainWindow*
         
         self.buildUI()
-        self.testingTabStuff()
+        # self.testingTabStuff()
         self.startupDatabaseLoad()
         self.startImgLoadThread()
 
@@ -462,11 +462,11 @@ class MainWindow(QMainWindow):
         # self.collapseWgt.move(400, 0)
 
         
-        volumeDetailPane = DetailsPane(GLOBAL_REF_OBJECT.ISW_WIDGET, self.widgetBidget)
-        dummyVolume = DB_Manager.createEmptyVolume()
-        [idxSet.validateIndexes() for idxSet in dummyVolume.details.indexList]
-        volumeDetailPane.setReadable(dummyVolume)
-        volumeDetailPane.move(200, 200)
+        # volumeDetailPane = DetailsPane(GLOBAL_REF_OBJECT.ISW_WIDGET, self.widgetBidget)
+        # dummyVolume = DB_Manager.createEmptyVolume()
+        # [idxSet.validateIndexes() for idxSet in dummyVolume.details.indexList]
+        # volumeDetailPane.setReadable(dummyVolume)
+        # volumeDetailPane.move(200, 200)
 
         # self.pageEditor.updatePages(DB_Manager.comicObjList[0])
         # self.pageEditor.move(400, 0)

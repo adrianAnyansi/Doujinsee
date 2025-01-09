@@ -371,14 +371,14 @@ class FuzzyUnitTest(unittest.TestCase):
         
         print(f"testList is {len(testList)}")
 
-        testquery = 'volca'
+        testquery = 'asa'
 
         query_str = testquery
         # testWordAll:List[FuzzyMatch.Result] = [FuzzyMatch.EvalSingle(query_str, target_str)
         #         for _idx, target_str in enumerate(testList)]
         # testWordAll.sort(key=lambda sResult: sResult.score, reverse=True)
             
-        for i in range(1):
+        for i in range(10):
             testWordAll:List[FuzzyMatch.Result] = FuzzyMatch.Eval(query_str, testList)
             scoredResults = [(result, idx) for idx, result in enumerate(testWordAll)]
             scoredResults.sort(key=lambda sResult: sResult[0].score, reverse=True)

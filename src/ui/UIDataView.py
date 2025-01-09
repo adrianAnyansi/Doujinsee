@@ -345,6 +345,7 @@ class DatabaseView(QFrame):
             #     added = True
             #     for col_idx in range(self.CFTableWidget.columnCount()):
             #         self.CFTableWidget.setItem(row_idx, col_idx, QTableWidgetItem())
+            # FIXME: Must keep track of CF pageCount or calculate it before building
 
             if not self.CFTableWidget.item(row_idx, 0):
                 nameWgt:QTableWidgetItem = QTableWidgetItem(comicFile.filename)
