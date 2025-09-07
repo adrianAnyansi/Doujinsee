@@ -1,17 +1,22 @@
 from datetime import datetime, timedelta
-from typing import Any, Sequence, Type, Sequence, Iterable, Tuple, List, Union, Set, Dict
+from typing import (Any, Sequence, Type, Sequence, 
+                    Iterable, Tuple, List, Union, 
+                    Set, Dict, Type)
 import yaml
 from util.FuzzyMatchModule import FuzzyMatch
-from enum import Enum
+from enum import Enum, StrEnum, nonmember
 from dds_utils import skipSpaces, makeTextCharFormat
 import logging
 from PyQt6.QtGui import QColor
 from string import digits as STRING_DIGITS
+from warnings import deprecated
 
 class SearchExp(object):
     """
     Object to contain a search expression. Does not have to be complete/valid.
-    Search Term is an enum of keywords/values
+    Search Term is an enum of keywords/values.
+
+    A chain is a linked-list of SearchExps that chain together for multiple Searches.
     """
 
     # Illegal WIN filename chars, < > : " / \ | ? *
@@ -25,8 +30,8 @@ class SearchExp(object):
 
         """
 
-        class SearchObject(object):
-            "Case-insentive enum for "
+        class SearchObject(StrEnum):
+            "Case-insentive enum for Readable properties"
             Comic = 'comic'
             VirtualComic = 'virtualComic'
             AllComics = 'allComic'
@@ -34,7 +39,7 @@ class SearchExp(object):
             Shelf = 'shelf'
             Readable = 'readable' # This is default/None
 
-        class Operator(object):
+        class CmpOp(StrEnum):
             "Operators to compare values"
 
             # General comparisons
@@ -48,19 +53,40 @@ class SearchExp(object):
             GreaterEquals = '>='
             LessThan = '<'
             LessEquals = '<='
+            # Numeric Ranges
+            Range = '<>' # Between 2 values in a sequence.
+            RangeLE = '<=>' # TODO: Gotta think of a better operator
+            RangeGE = '<>='
+            RangeLGE = '<=>='
             
             # Sequence 
             Has = '#'       # Can be individual or subset of list
             NotHas = '!#'    # Opposite of Has
-            # HasEquals = '#=' # HasEquals has to be the same list # Isnt this better for 
-            
+            # HasNone = '#*'  # Has none of the items in the list
+
+            # HasEquals = '#=' # HasEquals has to be the same list # better to use = for this since # = contains now
             # OrHas = <# # This could be a shortcut to say: artist is one of these [A,B,C,...]
             # LengthCast = #* # This implicit casts seq & strs to numbers for numeric comparisons
+
+            # Grouped subsets
+            SEQUENCE_COMPARISON = nonmember(set([Has, NotHas]))
+            EQUAL_ALL = nonmember(set([Equals]))
+            DIRECT_COMPARISON = nonmember(set([Equals, NotEquals]))
+            NEAR_DIRECT_COMPARISON = nonmember(set([Equals, NotEquals, Approx ]))
+            NUMERIC_COMPARISON = nonmember(set([GreaterEquals, 
+                                                GreaterThan, LessEquals, LessThan]))
             
-            # SearchExp comparisons
+            ALL = nonmember(set.union(EQUAL_ALL, NEAR_DIRECT_COMPARISON, NUMERIC_COMPARISON, SEQUENCE_COMPARISON))
+            LT_OF_COMPARISON = set(''.join(ALL)) # NOTE: Clunky but single line
+            
+        # SearchExp logic chaining
+        class LogicOp(StrEnum):
             And = '&'       # SearchExp AND SearchExp
             Or = '|'        # SearchExp OR SearchExp
 
+            ALL = nonmember(set([And, Or]))
+
+        class OtherOp(StrEnum):
             # Ordering Operators
             # NOTE: Brackets here until I use them
             Bracket_Open = '('  
@@ -68,35 +94,16 @@ class SearchExp(object):
 
             # NOT operator
             # NOTE: Not implemented until Parser rewrite
-            NotBracket = '!('
-            
-            
-            # All comparisons
-            LOGICAL = set([And, Or])
-            
-            # Subsets 
-            SEQUENCE_COMPARISON = set([Has, NotHas])
-            EQUAL_ALL = set([Equals])
-            DIRECT_COMPARISON = set([Equals, NotEquals])
-            NEAR_DIRECT_COMPARISON = set([Equals, NotEquals, Approx ])
-            NUMERIC_COMPARISON = set([GreaterEquals, GreaterThan, LessEquals, LessThan])
+            NotBracket = '!('        
 
-            LENGTH_CAST_COMPARISON = set()
-
-            # All comparisons
-            COMPARISON = set.union(EQUAL_ALL, NEAR_DIRECT_COMPARISON, NUMERIC_COMPARISON, SEQUENCE_COMPARISON)
-            LT_OF_COMPARISON = set(''.join(COMPARISON)) # NOTE: Clunky but single line
-
-            # All the possible operators
-            ALL = set.union(COMPARISON, LOGICAL)
+        # All the possible operators
+        ALL_OPS = set.union(CmpOp.ALL, LogicOp.ALL)
 
         # TODO: Think about how this is handled
         DOUBLE_QUOTE = '"' # TODO: Handle brackets and quotes
         PERIOD = '.'
         SPACE = ' '
         COMMA = ','
-        OPEN_SQ_BRACKET = '['
-        CLOSE_SQ_BRACKET = ']'
         BACK_SLASH = '/'
 
     def __init__(self, search_str:str=None) -> None:
@@ -105,9 +112,9 @@ class SearchExp(object):
         Creates a SearchExp object for comparison
         """
 
-        self.obj:str = None         # str of comic/volume/etc
+        self.obj:str = None         # str of comic/volume/etc, readable type
         self.prop:str = None        # Needs to be string for getattr
-        self.compareOp:str = None   # Could be 
+        self.compareOp:str = None   # Operator
         self.value:str = None       # String representation of Python object
         self.calcValue:Any = None
 
@@ -119,29 +126,28 @@ class SearchExp(object):
             self.compareOp = searchExpChain[0].searchExp.compareOp
             self.value = searchExpChain[0].searchExp.value
 
+    UseYAMLValueParser = True
     
     def preCalcValue(self, force=False) -> Any:
         """Pre-calculate YAML values+types for this value"""
         if force or self.calcValue == None:
             if self.value != None:
-                self.calcValue = SearchExp.parseYAMLValue(self.value)
-                # self.calcValue = SearchExp.parseUserValue(self.value)
+                self.calcValue = SearchExp.parseUnknownValue(self.value)
         return self.calcValue
-        
+
+    @staticmethod
+    def parseUnknownValue(value_str:str):
+        if SearchExp.UseYAMLValueParser:
+            return SearchExp.parseWithYAMLParser(value_str)
+        else:
+            return SearchExp.parseWUserParser(value_str)
 
     @property
     def valid(self):
         return bool(self.prop) and bool(self.compareOp) and bool(self.value)
 
-    # Class object    
-    # TODO: Remove references to this
-    attrStrings = ['obj', 'prop', 'compareOp', 'value']
-
-    # @property
-    # def attrOrder(self):
-    #     return [self.obj, self.prop, self.compareOp, self.value]
-
     def __repr__(self) -> str:
+        "Human readable repr of search expression"
         if self.obj:
             fullProp = f"{self.obj}.{self.prop}"
         else:
@@ -156,7 +162,7 @@ class SearchExp(object):
 
     DT_APPROX = timedelta(weeks=1)
 
-    EMPTY_ITERABLE = "EMPTY_ITERABLE"
+    EMPTY_ITERABLE = "EMPTY_ITERABLE" # Used as a keyword to compare empty [] instead of None
 
     class Chain(object):
         """
@@ -164,16 +170,24 @@ class SearchExp(object):
         Allows linear parsing of an entire SearchExp
         """
 
-        def __init__(self, searchExp:"SearchExp" = None, logicOp:"SearchExp.Term.Operator" = None) -> None:
+        class Type(Enum):
+            SEARCH_EXP = 'SearchExp'
+            LOGICAL_OP = 'LogicalOperator'
+            BRACKET_OPEN = 'Bracket_Open'
+            BRACKET_CLOSE = 'Bracket_Close'
+
+        def __init__(self, searchExp:"SearchExp" = None, logicOp:"SearchExp.Term.CmpOp" = None) -> None:
             "Inits a searchExpChain"
 
             self.searchExp:SearchExp = searchExp or None 
             # self.calcValue:Any = None
 
-            self.logicOp:SearchExp.Term.Operator = logicOp if not searchExp and logicOp else None
+            self.logicOp:SearchExp.Term.CmpOp = logicOp if not searchExp and logicOp else None
+
+            self.chainType:"SearchExp.Chain.Type" = None
 
             self.next:"SearchExp.Chain" = None
-            self.prev:"SearchExp.Chain" = None # NOTE: Double-linked prob unneeded # NOTE: Actually parser likey
+            self.prev:"SearchExp.Chain" = None
 
         def isSearchExp(self) -> bool:
             """
@@ -241,6 +255,7 @@ class SearchExp(object):
                     break
             return currChain
         
+        @deprecated("Unused")
         def nextSearchType(self, searchTypeFlag:bool=True) -> "SearchExp.Chain":
             """
             Return the next searchType Chain
@@ -308,19 +323,21 @@ class SearchExp(object):
         OPERATOR        = makeTextCharFormat(QColor("White"), None)
         KeyError        = makeTextCharFormat(QColor("DarkRed"), None)
 
-    class ValueType(Enum):
-        # TODO: Turn into a Enum
-        NUMBER = 1
-        ABSTRACT_DATE = 2
-        STRING = 3
-        SEQUENCE = 4
-        EMPTY_SEQ = 5
-        BOOL = 6
-
     class CmpObj(object):
+        "Contains a valid parsed object from user input value"
 
-        def __init__(self, val, forceType=None) -> None:
-            self.valType = forceType # Type of the value
+        class ValueType(Enum):
+            "Defines what type a compare object is"
+            UNKNOWN = 0
+            NUMBER = 1
+            ABSTRACT_DATE = 2
+            STRING = 3
+            SEQUENCE = 4
+            EMPTY_SEQ = 5
+            BOOL = 6
+
+        def __init__(self, val, forceType:"SearchExp.CmpObj.ValueType"=None) -> None:
+            self.valType = forceType or SearchExp.CmpObj.ValueType.UNKNOWN # Type of the value
             # True if sequence (list, tuple, set, etc) but NOT str
             self.isSeq = isinstance(val, Sequence) and not isinstance(val, str) # True if value is a list or set but not a string
             self.isEmptySeq = None # True if value is an empty List or Set (but not empty str)
@@ -329,23 +346,24 @@ class SearchExp(object):
             if self.isSeq:
                 self.isEmptySeq = len(val) == 0
                 if self.isEmptySeq:
-                    self.valType = SearchExp.ValueType.EMPTY_SEQ
+                    self.valType = SearchExp.CmpObj.ValueType.EMPTY_SEQ
                 elif forceType == None:
-                    self.castType(type(val[0]))
+                    self.castType(type(val[0])) # infer type from first value
             else:
                 self.castType(type(val))
 
 
-        def castType(self, pythonType):
+        def castType(self, pythonType:Type):
+            "Cast compare object type from Python type"
             if pythonType == str:
-                self.valType = SearchExp.ValueType.STRING
+                self.valType = SearchExp.CmpObj.ValueType.STRING
             elif pythonType in [int, float]:
-                self.valType = SearchExp.ValueType.NUMBER
+                self.valType = SearchExp.CmpObj.ValueType.NUMBER
             # TODO: Abstract Date
 
         def convertToLowerIfNecessary(self) -> bool:
             "Convert string values to lower for comparisons"
-            if self.valType == SearchExp.ValueType.STRING:
+            if self.valType == SearchExp.CmpObj.ValueType.STRING:
                 if self.isSeq:
                     self.val = [str_val.lower() for str_val in self.val]
                 else:
@@ -374,7 +392,7 @@ class SearchExp(object):
         2. absolute date - represented with datetime
         """
 
-        class DateUnit(object):
+        class Unit(object):
             """
             These are the units available for relative dates.
             h = hours
@@ -390,9 +408,9 @@ class SearchExp(object):
             MONTHS = 'm'
             YEARS = 'y'
 
-            POSTFIX_SET = set('hdwmy')
+            POSTFIX_SET = set(HOURS+DAYS+WEEKS+MONTHS+YEARS)
 
-        def __init__(self, date_list:List[int], abstract_val:int, abstract_unit:DateUnit) -> None:
+        def __init__(self, date_list:List[int], abstract_val:int, abstract_unit:Unit) -> None:
             """
             Build a date from input.
             Date_List is a list of valid integers 
@@ -443,6 +461,7 @@ class SearchExp(object):
 
     
     @staticmethod
+    @deprecated("CmpObj now does type check and casting")
     def DetermineVariableType(compValue:Any) -> Type:
         "Helper function to find a type from arbitary compValue"
 
@@ -456,11 +475,12 @@ class SearchExp(object):
             return type(compValue)
 
     @staticmethod
+    @deprecated("CmpObj now does type check and casting")
     def IsNonStrIterable(value:Any) -> Type:
         return not isinstance(value, str) and isinstance(value, Iterable)
 
     @staticmethod
-    def parseYAMLValue(value:str) -> Any:
+    def parseWithYAMLParser(value:str) -> Any:
         "Parse a SearchExp value to Python object (str, int, float or sequence of the previous)"
         # TODO: Writing a subset of YAML will make parsing much faster
         # However that might be days, and then I have to test it against YAML and it might be slow
@@ -470,12 +490,18 @@ class SearchExp(object):
         # except:
         #     SearchExp.classLogger.warning(f"Failed to parse YAML value {value}")
         #     return None
+
+    class Parser(object):
+        "Parsers strings to SearchExp and parsers user values to valid cmpObj objects"
+
+        OPEN_SQ_BRACKET = '['
+        CLOSE_SQ_BRACKET = ']'
         
     # DIGIT_CHAR = set('1234567890')
     NUMERIC_CHAR = set('1234567890.-')
     DATESTR_CHAR = set('1234567890') # 12/04/23
     DATESTR_CONTROL = set('/:')
-    R_DATESTR_TYPE = set('hdwmy')
+    # R_DATESTR_TYPE = set('hdwmy')
     STR_NUM_MAPPING = {str(digit):digit for digit in range(0,10)}
 
     @staticmethod
@@ -483,7 +509,7 @@ class SearchExp(object):
         return SearchExp.STR_NUM_MAPPING[lt]
 
     @staticmethod
-    def parseUserValue(value_str:str) -> Any:
+    def parseWUserParser(value_str:str) -> Any:
         """
         Parse user-input to value (in order)
         int, float => num
@@ -532,7 +558,7 @@ class SearchExp(object):
 
         # TODO: Incremental creation for a_date is necessary since the evaluation can be checked early
         
-        def addEvalValue(st_pt, ls_pt):
+        def addEvalValue(st_pt:int, ls_pt:int):
             nonlocal isNumber, fraction_loc, numValue
             currStr = value_str[st_pt:ls_pt]
             if currStr == '': return
@@ -748,7 +774,7 @@ class SearchExp(object):
 
         evalBuffer:List[bool] = []
         compareValueCopy:List[Any] = compValues.copy() # shallow copy
-        logicOp:SearchExp.Term.Operator = None
+        logicOp:SearchExp.Term.CmpOp = None
         currChain:SearchExp.Chain = searchExpChain
 
         while currChain:
@@ -766,8 +792,8 @@ class SearchExp(object):
                 compareValueCopy.pop(0)
                 # NOTE: If brackets are added, simply recurse when bracket found and return answer
 
-                if logicOp == SearchExp.Term.Operator.Or and evalBuffer[-1] == True or \
-                    logicOp == SearchExp.Term.Operator.And and evalBuffer[-1] == False:
+                if logicOp == SearchExp.Term.LogicOp.Or and evalBuffer[-1] == True or \
+                    logicOp == SearchExp.Term.LogicOp.And and evalBuffer[-1] == False:
                     # Shortcut, skip the next searchExp 
                     logicOp = None
                     if currChain.next.isSearchExp():
@@ -781,9 +807,9 @@ class SearchExp(object):
                 ans:bool = None
                 val1:bool = evalBuffer.pop(-1)
                 val2:bool = evalBuffer.pop(-1)
-                if logicOp == SearchExp.Term.Operator.And:
+                if logicOp == SearchExp.Term.LogicOp.And:
                     ans = val1 and val2
-                elif logicOp == SearchExp.Term.Operator.Or:
+                elif logicOp == SearchExp.Term.LogicOp.Or:
                     ans = val1 or val2
                 logicOp = None
                 evalBuffer.append(ans)
@@ -797,6 +823,7 @@ class SearchExp(object):
             raise Exception(f"Failed to parse SearchExp.Chain, final buffer{evalBuffer}")
 
     @staticmethod
+    @deprecated("Use EvalSearchExp2 instead, this uses old compare functions")
     def EvalSearchExp(compValue:Any, searchExp:"SearchExp") -> bool:
         """
         Deprecated; This uses the older eval system & old comparison functions
@@ -809,7 +836,7 @@ class SearchExp(object):
         See Implement Notes for more details.
         """
 
-        searchCompOp:"SearchExp.Term.Operator" = searchExp.compareOp
+        searchCompOp:"SearchExp.Term.CmpOp" = searchExp.compareOp
 
         if compValue == None: # NOTE: Having None (YAML null) = never matches
             return False
@@ -817,7 +844,7 @@ class SearchExp(object):
         compIsList:bool = SearchExp.IsNonStrIterable(compValue)
         compType:Type = SearchExp.DetermineVariableType(compValue)
 
-        if searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
+        if searchCompOp in SearchExp.Term.CmpOp.NUMERIC_COMPARISON:
             # TODO: When datetime, dont do this
             if compIsList: # NOTE: Convert into list.length comparsion
                 compValue = len(compValue)
@@ -836,13 +863,13 @@ class SearchExp(object):
         evalType:Type = SearchExp.DetermineVariableType(searchValue)
 
         # Cannot do seq has/not_has has if neither val is a sequence
-        if searchCompOp in SearchExp.Term.Operator.SEQUENCE_COMPARISON and \
+        if searchCompOp in SearchExp.Term.CmpOp.SEQUENCE_COMPARISON and \
             (not compIsList and not evalIsList):
             raise ValueError(f"For the comparison {searchCompOp}, the either {searchValue} or {compValue} is not a sequence.")
         
         # If [...] = N (number), return len([..]) = N
-        if compIsList and evalType in SearchExp.NUMERIC_TYPES and searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
-            return SearchExp.CompareValue(SearchExp.Term.Operator.Equals, len(compValue), searchValue)
+        if compIsList and evalType in SearchExp.NUMERIC_TYPES and searchCompOp in SearchExp.Term.CmpOp.EQUAL_ALL:
+            return SearchExp.CompareValue(SearchExp.Term.CmpOp.Equals, len(compValue), searchValue)
 
         # If types do not match, return False
         if SearchExp.EMPTY_ITERABLE not in [evalType, compType] and \
@@ -860,17 +887,17 @@ class SearchExp(object):
             return SearchExp.CompareValue(searchCompOp, compValue, searchValue)
 
         elif compIsList and not evalIsList:
-            if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.Has, compValue, searchValue)
-            elif searchCompOp == SearchExp.Term.Operator.NotEquals:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.NotHas, compValue, searchValue)
+            if searchCompOp in SearchExp.Term.CmpOp.EQUAL_ALL:
+                return SearchExp.CompareValue(SearchExp.Term.CmpOp.Has, compValue, searchValue)
+            elif searchCompOp == SearchExp.Term.CmpOp.NotEquals:
+                return SearchExp.CompareValue(SearchExp.Term.CmpOp.NotHas, compValue, searchValue)
             
-            elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
+            elif searchCompOp in SearchExp.Term.CmpOp.NUMERIC_COMPARISON:
                 return SearchExp.SeqCompareValue(compValue, searchValue, searchCompOp)
                 
-            elif searchCompOp == SearchExp.Term.Operator.Has:
+            elif searchCompOp == SearchExp.Term.CmpOp.Has:
                 return SearchExp.SeqCompareValue(compValue, searchValue)
-            elif searchCompOp == SearchExp.Term.Operator.NotHas:
+            elif searchCompOp == SearchExp.Term.CmpOp.NotHas:
                 return not SearchExp.SeqCompareValue(compValue, searchValue)
 
             raise NotImplemented("This operation is not handled by the eval")
@@ -878,24 +905,24 @@ class SearchExp(object):
         
         elif not compIsList and evalIsList:
             # Swap check of equals all
-            if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.Has, searchValue, compValue)
-            elif searchCompOp in SearchExp.Term.Operator.NotEquals:
-                return SearchExp.CompareValue(SearchExp.Term.Operator.NotHas, searchValue, compValue)
+            if searchCompOp in SearchExp.Term.CmpOp.EQUAL_ALL:
+                return SearchExp.CompareValue(SearchExp.Term.CmpOp.Has, searchValue, compValue)
+            elif searchCompOp in SearchExp.Term.CmpOp.NotEquals:
+                return SearchExp.CompareValue(SearchExp.Term.CmpOp.NotHas, searchValue, compValue)
 
-            elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
+            elif searchCompOp in SearchExp.Term.CmpOp.NUMERIC_COMPARISON:
                 raise ValueError(f"Cannot use numeric op {searchCompOp} on Type op Sequence")
         
         elif evalIsList and compIsList:
-            if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL or \
-                searchCompOp in SearchExp.Term.Operator.NotEquals:
+            if searchCompOp in SearchExp.Term.CmpOp.EQUAL_ALL or \
+                searchCompOp in SearchExp.Term.CmpOp.NotEquals:
                 return SearchExp.CompareValue(searchCompOp, searchValue, compValue)
             
             # elif searchCompOp == SearchExp.Term.Operator.HasEquals:
             #     return SearchExp.SeqSetContains(compValue, searchValue)
             else:
                 raise ValueError(f"Cannot make a comparison check for 2 sequences of the operator {searchCompOp}")
-            
+
     @staticmethod
     def EvalSearchExp2(propValue:Any, searchExp:"SearchExp") -> bool:
         """
@@ -904,7 +931,7 @@ class SearchExp(object):
         See Implementation Notes for exact comparisons
         """
         
-        searchCompOp:"SearchExp.Term.Operator" = searchExp.compareOp
+        searchCompOp:"SearchExp.Term.CmpOp" = searchExp.compareOp
 
         propCmpObj:SearchExp.CmpObj = SearchExp.CmpObj(propValue)
         compCmpObj:SearchExp.CmpObj = SearchExp.CmpObj(searchExp.preCalcValue())
@@ -912,25 +939,27 @@ class SearchExp(object):
         # if propCmpObj.isSeq and not compCmpObj.isSeq and searchCompOp in SearchExp.Term.Operator
 
         # Take the operator, determine valid comparisons
-        if searchCompOp in SearchExp.Term.Operator.DIRECT_COMPARISON:
+        if searchCompOp in SearchExp.Term.CmpOp.DIRECT_COMPARISON:
             # TODO: A_dt needs its own comparison operator
             retVal = SearchExp.EqualsComparisonHandler(propCmpObj, compCmpObj)
-            if searchCompOp == SearchExp.Term.Operator.NotEquals:
+            if searchCompOp == SearchExp.Term.CmpOp.NotEquals:
                 retVal = not retVal
             return retVal
         
-        elif searchCompOp == SearchExp.Term.Operator.Approx:
+        elif searchCompOp == SearchExp.Term.CmpOp.Approx:
             return SearchExp.ApproxComparisonHandler(propCmpObj, compCmpObj)
         
-        elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
+        elif searchCompOp in SearchExp.Term.CmpOp.NUMERIC_COMPARISON:
             return SearchExp.NumericComparisonHandler(propCmpObj, compCmpObj, searchCompOp)
         
-        elif searchCompOp in SearchExp.Term.Operator.SEQUENCE_COMPARISON:
+        elif searchCompOp == SearchExp.Term.CmpOp.Range:
+            return SearchExp.RangeComparisonHandler(propCmpObj, compCmpObj, searchCompOp)
+        
+        elif searchCompOp in SearchExp.Term.CmpOp.SEQUENCE_COMPARISON:
             retVal = SearchExp.SequenceComparisonHandler(propCmpObj, compCmpObj)
-            if searchCompOp == SearchExp.Term.Operator.NotHas:
+            if searchCompOp == SearchExp.Term.CmpOp.NotHas:
                 retVal = not retVal
             return retVal
-            
 
     @staticmethod
     def EqualsComparisonHandler(lCmpObj:"SearchExp.CmpObj", rCmpObj:"SearchExp.CmpObj"):
@@ -940,14 +969,14 @@ class SearchExp(object):
         
         if lCmpObj.valType == rCmpObj.valType: # Valid comparison
             # If string turn to lower, if seq, turn to set
-            if lCmpObj.valType == SearchExp.ValueType.STRING or \
-            lCmpObj.valType == SearchExp.ValueType.SEQUENCE:
+            if lCmpObj.valType == SearchExp.CmpObj.ValueType.STRING or \
+            lCmpObj.valType == SearchExp.CmpObj.ValueType.SEQUENCE:
                 lCmpObj.normalize()
                 rCmpObj.normalize()
             
             return lCmpObj.val == rCmpObj.val
-        elif rCmpObj.valType == SearchExp.ValueType.NUMBER:
-            if lCmpObj.isSeq: # or lCmpObj.valType == SearchExp.ValueType.STRING:
+        elif rCmpObj.valType == SearchExp.CmpObj.ValueType.NUMBER:
+            if lCmpObj.isSeq: # or lCmpObj.valType == SearchExp.CmpObj.ValueType.STRING:
                 return len(lCmpObj.val) == rCmpObj.val
             else:
                 return False
@@ -965,22 +994,22 @@ class SearchExp(object):
             return False
         
         # Compare values with type-specific resolution
-        if propValType.valType == SearchExp.ValueType.STRING:
+        if propValType.valType == SearchExp.CmpObj.ValueType.STRING:
             # TODO: Fuzzy match with a % leftSide match (leven distance maybe?)
             # Shares N amount of letters?
             return SearchExp.StringApproxComparisonHandler(propValType.val, compValType.val)
         
-        elif propValType.valType == SearchExp.ValueType.NUMBER:
+        elif propValType.valType == SearchExp.CmpObj.ValueType.NUMBER:
             high_num = compValType.val * (1+SearchExp.NUMERIC_APPROX)
             low_num = compValType.val * (1-SearchExp.NUMERIC_APPROX)
-            return high_num > propValType.val > low_num # this is valid Python btw
+            return high_num > propValType.val > low_num # this is valid Python btw, hype
         
         # TODO: a_dt comparison
         
         # elif propValType.isEmptySeq:   # TODO: Review
         #     return True
         
-        elif propValType.valType == SearchExp.ValueType.SEQUENCE:
+        elif propValType.valType == SearchExp.CmpObj.ValueType.SEQUENCE:
             # PropValSeq shares >90% of compValSeq
             propValType.normalize()
             compValType.normalize()
@@ -1023,8 +1052,8 @@ class SearchExp(object):
         compCmpObj.normalize()
         
         if not propCmpObj.isSeq and not compCmpObj.isSeq and \
-        propCmpObj.valType == SearchExp.ValueType.STRING and \
-        compCmpObj.valType == SearchExp.ValueType.STRING:
+        propCmpObj.valType == SearchExp.CmpObj.ValueType.STRING and \
+        compCmpObj.valType == SearchExp.CmpObj.ValueType.STRING:
             return compCmpObj.val in propCmpObj.val # string includes
 
         elif propCmpObj.isSeq and compCmpObj.isSeq:
@@ -1037,45 +1066,64 @@ class SearchExp(object):
             return propCmpObj.val in compCmpObj.val
         
         # TODO: Implement abstract date thingy
-        elif propCmpObj.valType in [SearchExp.ValueType.ABSTRACT_DATE]:
+        elif propCmpObj.valType in [SearchExp.CmpObj.ValueType.ABSTRACT_DATE]:
             pass
 
         raise Exception(f'Invalid sequence has comparison')
 
     @staticmethod
-    def NumericComparisonHandler(propCmpObj:"SearchExp.CmpObj", compCmpObj:"SearchExp.CmpObj", numOp:"SearchExp.Term.Operator"):
+    def RangeComparisonHandler(propCmpObj:"SearchExp.CmpObj", compCmpObj:"SearchExp.CmpObj") -> bool:
+        """
+        Compare propVal <> [compValLow, compValHigh]
+        becoming compValLow <= propVal <= compValHigh 
+        """
+        if (compCmpObj.valType != SearchExp.CmpObj.ValueType.NUMBER 
+            or not compCmpObj.isSeq 
+            or len(compCmpObj.val) != 2):
+            raise Exception(f"Invalid value was used in comparison operator {compCmpObj.val}")
+        if propCmpObj.valType != SearchExp.CmpObj.ValueType.NUMBER:
+            raise Exception(f"PropCmpObj for range operator must be a number")
+        
+        sortedVals = compCmpObj.val.sort()
+        # TODO: Need to compare the actual string for the 
+        return sortedVals[0] < propCmpObj.val < sortedVals[1]
+        # raise NotImplemented("Not implemented yet, wait for brackets")
+
+    @staticmethod
+    def NumericComparisonHandler(propCmpObj:"SearchExp.CmpObj", compCmpObj:"SearchExp.CmpObj", numOp:"SearchExp.Term.CmpOp"):
         """
         Compare propVal * compVal.
         Here * can be >, <, >=, <=
         """
 
-        # Left-hand operand must be a number.
-        if compCmpObj.valType != SearchExp.ValueType.NUMBER:
+        # Right-hand operand must be a number.
+        if compCmpObj.valType != SearchExp.CmpObj.ValueType.NUMBER:
             return False
 
         # If seq or str, cast to length
-        if propCmpObj.isSeq or propCmpObj.valType == SearchExp.ValueType.STRING:
+        if propCmpObj.isSeq or propCmpObj.valType == SearchExp.CmpObj.ValueType.STRING:
             propCmpObj.val = len(propCmpObj.val)
-        elif propCmpObj.valType != SearchExp.ValueType.NUMBER:
+        elif propCmpObj.valType != SearchExp.CmpObj.ValueType.NUMBER:
             raise Exception(f"Prop value {propCmpObj.val} is not a valid sequence or number")
         
         return SearchExp.NumericEquation(propCmpObj.val, compCmpObj.val, numOp)
 
     @staticmethod
-    def NumericEquation(leftVal, rightVal, numOp):
+    def NumericEquation(leftVal:Tuple[int|float], rightVal:Tuple[int|float], numOp:"SearchExp.Term.CmpOp") -> bool:
         "Do left * right & etc"
-        if numOp == SearchExp.Term.Operator.GreaterEquals:
+        if numOp == SearchExp.Term.CmpOp.GreaterEquals:
             return leftVal >= rightVal
-        elif numOp == SearchExp.Term.Operator.GreaterThan:
+        elif numOp == SearchExp.Term.CmpOp.GreaterThan:
             return leftVal >  rightVal
-        elif numOp == SearchExp.Term.Operator.LessEquals:
+        elif numOp == SearchExp.Term.CmpOp.LessEquals:
             return leftVal <= rightVal
-        elif numOp == SearchExp.Term.Operator.LessThan:
+        elif numOp == SearchExp.Term.CmpOp.LessThan:
             return leftVal <  rightVal
         
         raise Exception(f"Wrong operand sent {numOp}")
     
     @staticmethod
+    @deprecated("Used for testing purposes only")
     def TestValueCompare(val1, val2, cmp):
         """
         Test function for quick Python variable comparisons
@@ -1088,8 +1136,9 @@ class SearchExp(object):
     ## --------------------- old comparisons -------------
 
     @staticmethod
-    def SeqCompareValue(leftSeq:Any, rightVal:Any, compOp:Term.Operator=Term.Operator.Equals) -> bool:
-        """Deprecated: Improved by SequenceComparisonHandler
+    @deprecated("Use SequenceComparisonHandler")
+    def SeqCompareValue(leftSeq:Any, rightVal:Any, compOp:Term.CmpOp=Term.CmpOp.Equals) -> bool:
+        """
         Check through sequence and determine if rightVal is within sequence"""
 
         # NOTE: Only equals/not equals/approx comparisons
@@ -1099,10 +1148,9 @@ class SearchExp(object):
         return False
     
     @staticmethod
+    @deprecated("CompareVal object can natively compare any types within a set or sequence")
     def SeqSetContains(leftSeq:Any, rightSeq:Any):
         """
-        Deprecated: CompareVal object can natively compare any types within a set or sequence
-        
         Check if rightSeq is a subset of leftSeq
         """
 
@@ -1119,10 +1167,9 @@ class SearchExp(object):
         return size == len(leftSet)
         
     @staticmethod
-    def CompareValue(searchCompOp:"SearchExp.Term.Operator", leftVal:Any, rightVal:Any) -> bool:
+    @deprecated("Comparisons are managed per operator instead of 1 big function")
+    def CompareValue(searchCompOp:"SearchExp.Term.CmpOp", leftVal:Any, rightVal:Any) -> bool:
         """
-        Deprecated: Splitting comparison by Operator is much better than a large function
-        
         Compare 2 values using an operator. 
         Assumptions is values are type-checked and operating well
         """
@@ -1136,12 +1183,12 @@ class SearchExp(object):
             rightVal = rightVal.lower().strip()
 
         
-        if searchCompOp in SearchExp.Term.Operator.EQUAL_ALL:
+        if searchCompOp in SearchExp.Term.CmpOp.EQUAL_ALL:
             return leftVal == rightVal
-        elif searchCompOp == SearchExp.Term.Operator.NotEquals:
+        elif searchCompOp == SearchExp.Term.CmpOp.NotEquals:
             return leftVal != rightVal
         
-        elif searchCompOp == SearchExp.Term.Operator.Approx:
+        elif searchCompOp == SearchExp.Term.CmpOp.Approx:
             if isinstance(leftVal, str):
                 # NOTE: Deprecated rn
                 fuzzyResult:FuzzyMatch.Result = FuzzyMatch.Eval(rightVal, [leftVal])
@@ -1154,13 +1201,13 @@ class SearchExp(object):
                 return leftVal > (rightVal-SearchExp.DT_APPROX) \
                         and leftVal < (rightVal+SearchExp.DT_APPROX)
             
-        elif searchCompOp in SearchExp.Term.Operator.NUMERIC_COMPARISON:
+        elif searchCompOp in SearchExp.Term.CmpOp.NUMERIC_COMPARISON:
             parseString:str = f"{leftVal} {searchCompOp} {rightVal}"
             return eval(parseString, None) # NOTE: has no access to global variables
 
-        elif searchCompOp == SearchExp.Term.Operator.Has:
+        elif searchCompOp == SearchExp.Term.CmpOp.Has:
             return rightVal in leftVal
-        elif searchCompOp == SearchExp.Term.Operator.NotHas:
+        elif searchCompOp == SearchExp.Term.CmpOp.NotHas:
             return rightVal not in leftVal        
     
 
@@ -1187,11 +1234,11 @@ class SearchExp(object):
     @staticmethod
     def Parse(search_string:str, includeTypeHint=False) -> Tuple["SearchExp.Chain", List[Union[int,int]]]:
         """
-        Search String parser, returns a Tuple of SearchExpressions
+        SearchExp String parser, returns a Tuple of SearchExps
         Also returns a type-hint so the string can be styled
         """
         # Oh look, another parser
-        # TODO: Brackets, Double Quotes, edge cases are not supported
+        # TODO: Brackets, Double Quotes, edge cases are not supported currently
         # Search string returns best match and will ignore failures
 
         if len(search_string) == 0:
@@ -1236,12 +1283,12 @@ class SearchExp(object):
             # Looking for prop or value
             if readMode in [SearchExp.ReadMode.Pre_Prop, SearchExp.ReadMode.Pre_Value]: 
                 
-                if s_lt in SearchExp.Term.Operator.LT_OF_COMPARISON: # Found comparison operator before finding next word
+                if s_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON: # Found comparison operator before finding next word
                     if not currChain.isEmpty() and not currChain.isSearchExp(): # Skipping Value|Prop to new SearchExp
                         currChain = currChain.link(SearchExp.Chain(searchExp=SearchExp())) # Create a new chain separating it from operator
                     changeMode(SearchExp.ReadMode.Comparison)
                 
-                elif s_lt in SearchExp.Term.Operator.LOGICAL: # Change to logical mode, didn't find prop/value
+                elif s_lt in SearchExp.Term.LOGICAL: # Change to logical mode, didn't find prop/value
                     changeMode(SearchExp.ReadMode.Logical)
 
                 elif s_lt != SearchExp.Term.SPACE: # word found, change to Prop/Value readMode
@@ -1262,7 +1309,7 @@ class SearchExp(object):
                     track_pt = skipSpaces(search_string, lt_pt+1) # no defer flag and skip period char
                     # Stay in prop mode until COMPARISON is hit
 
-                elif s_lt==EOL or s_lt in SearchExp.Term.Operator.LT_OF_COMPARISON: # Prop found, save value
+                elif s_lt==EOL or s_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON: # Prop found, save value
                     # FIXME: This logic is bad.
                     # FIXME: This can still fail since ! individually is not valid
                     # So I might add not lol
@@ -1275,7 +1322,7 @@ class SearchExp(object):
             
             # Get Comparison Operator
             elif readMode == SearchExp.ReadMode.Comparison: 
-                if s_lt==EOL or s_lt not in SearchExp.Term.Operator.LT_OF_COMPARISON:
+                if s_lt==EOL or s_lt not in SearchExp.Term.CmpOp.LT_OF_COMPARISON:
                     compareOp:str = search_string[track_pt:op_end] # TODO: Use Enum or class?
                     currChain.searchExp.compareOp = compareOp
 
@@ -1286,7 +1333,7 @@ class SearchExp(object):
 
             # Get value
             elif readMode == SearchExp.ReadMode.Value: # Value 
-                if s_lt==EOL or s_lt in SearchExp.Term.Operator.LOGICAL:
+                if s_lt==EOL or s_lt in SearchExp.Term.LOGICAL:
                     currChain.searchExp.value = search_string[track_pt:str_end]
 
                     if includeTypeHint:
@@ -1295,7 +1342,7 @@ class SearchExp(object):
 
             # Logical operator
             elif readMode == SearchExp.ReadMode.Logical: 
-                if s_lt==EOL or s_lt not in SearchExp.Term.Operator.LOGICAL:
+                if s_lt==EOL or s_lt not in SearchExp.Term.LOGICAL:
                     logicOp = search_string[track_pt:op_end]
                     
                     if currChain.isEmpty():

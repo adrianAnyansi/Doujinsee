@@ -607,7 +607,8 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.removeTab(tab_idx)
         tabWidget.destroy() # destroys all aspects of the widget
         #TODO: Do details cleanup via overriding
-        self.centerTabWidget.currentWidget().setFocus()
+        if (self.centerTabWidget.count() > 1):
+            self.centerTabWidget.currentWidget().setFocus()
 
     def reopenTabHandler(self):
         "Re-open tab shortcut was called"

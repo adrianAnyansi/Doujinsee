@@ -3,7 +3,15 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
+  Small fixes
+  Add UI close btn for QuickTag? (dont need rn)
+  Add Numpad buttons for comic traversal
+  Add function to split based on cursor for titles
+  Partial for SearchExp
   UI mocking and then more work
+  Add shortcut to moving pages in PageEditor
+
+  Move SearchExp parser into class
 
 # Misc
 
@@ -20,8 +28,6 @@ Disclaimer
 
 - debug & optimize the comic search (its very slow right now)
 
-- ComicPanel could move to the side when DetailPane is used in fullscreen (check if margins are big enough before change)
-
 - Right-click to Delete from Library, or just add a menu in general
 
 ## Cover Image 
@@ -36,8 +42,22 @@ Disclaimer
 
   ---
 
+  I really, really kinda want to re-write SearchExp.
+
+  Just a little bit.
+  Hear me out.
+
+  The parser logic is messy, and the last time I re-wrote it helped break out the different comparison stuff and made a much better & extendable. I learned a lot about parsers and even though its my 4th rewrite, after re-reading it after a year; it needs cleanup at least.
+
+  SearchChain is a good idea, but having logicOp & searchExp in the same object is not smart, it should just be a pointer + type value.
+  I also need containers for brackets, so that needs to happen within chain.
+  To check if the most valid chain, I need to check the whole chain, doesn't need a new object
+
+  Is there any situation where grouping brackets will be used in a searchExp?
+
+  ---
+
 # Goals
-    - Volume [0.2.0]
     - Shelves [0.2.1]
     - Options & Index Manager [0.2.2]
     - UI??

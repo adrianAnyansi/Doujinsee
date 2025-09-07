@@ -1312,6 +1312,10 @@ class SettingsProperty(QWidget):
         self.titleLabel.setToolTip(desc)
         
         self.titleHLayout.addWidget(self.titleLabel)
+        self.titleInnerBox = QWidget()
+        self.titleInnerLayout = QHBoxLayout() # Add inner layout for extra buttons/text
+        self.titleInnerBox.setLayout(self.titleInnerLayout)
+        self.titleHLayout.addWidget(self.titleInnerBox)
         # self.vLayout.addWidget(self.titleLabel)
 
         self.dirtyFlagLabel = QPushButton()
@@ -1593,6 +1597,15 @@ class SettingsProperty(QWidget):
             self.dirtyFlagLabel.hide()
         self.isValueDiffSgl.emit(self, isValueDiff)
 
+    def getSelectedText(self) -> Tuple[str, Tuple[int, int]]:
+        "Helper function to get current text selection"
+        idxes = (self.textBox.textCursor().selectionStart(), self.textBox.textCursor().selectionEnd())
+        return (self.textBox.textCursor().selectedText(), idxes)
+    
+    def addHeaderButton(self, buttonWidget:QWidget):
+        """Add widget to button of this SettingProperty.
+        Be careful not to keep a reference after freeing """
+        self.titleInnerLayout.addWidget(buttonWidget)
 
 class ComicTabBar(QTabBar):
 

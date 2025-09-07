@@ -924,8 +924,6 @@ class DetailsPane(QScrollArea):
     """
 
     backgroundColor = 'rgba(97, 58, 153, 100%)'
-    bgDisabledColor = '#40226b'
-    color = 'snow'
 
     MAX_HEIGHT = 800
 
@@ -949,7 +947,7 @@ class DetailsPane(QScrollArea):
         self.containerWidget.setLayout(self.contnLayout)
         
         self.setWidget(self.containerWidget)
-        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, bg_color=DetailsPane.backgroundColor))
+        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, bg_color=AppPalette.scroll_pink_color))
         # self.verticalScrollBar()
         # TODO: Size should be editable via style sheet
         # TODO: Disable horizontal, should never be larger than main window
@@ -1042,6 +1040,7 @@ class DetailsPane(QScrollArea):
         self.buttonContnr.layout().addWidget(self.saveChgBtn)
         self.buttonContnr.layout().addWidget(self.exitBtn) 
         self.buttonContnr.layout().addWidget(self.openPageEditor) 
+        # self.buttonContnr.layout().addWidget(self.cursorSplitBtn)
         
         self.header.layout().addWidget(self.dragBtn)
         # self.header.layout().addWidget(self.exitBtn)
@@ -1054,6 +1053,23 @@ class DetailsPane(QScrollArea):
         self.titleStng = SettingsProperty(title='Title', 
             desc='Default Readable title, usually in English or Romanji', 
             type=SettingsProperty.Type.STRING, value='title here')
+        
+        self.cursorSplitBtn = QPushButton("TitleSplit")
+        self.cursorSplitBtn.clicked.connect(self.splitTitle)
+        # TODO: Would love this btn to be where the dirtyFlag is
+        self.titleStng.addHeaderButton(self.cursorSplitBtn)
+        
+        # TODO: Change icon when text is selected
+        def updateCursorSplitIcon():
+            text = ("SplitRight" 
+                    if self.titleStng.textBox.textCursor().selectedText() == '' 
+                    else "SplitSelect")
+            self.cursorSplitBtn.setText(text)
+
+        self.titleStng.textBox.selectionChanged.connect(
+            updateCursorSplitIcon
+        )
+        # -------------------------------------------------
         
         self.jpnTitleStng = SettingsProperty(title='JpnTitle',
             desc='Japanese title, Romanji or Kanji', 
@@ -1170,7 +1186,7 @@ class DetailsPane(QScrollArea):
         # while not isinstance(self.focusWidget(), QCustomTextEdit):
         #     self.logger.info(f"Skip")
         #     self.focusNextPrevChild(focusNext)
-        self.logger.info(f"{self.focusWidget()}")
+        self.logger.info(f"{self.focusWidget()} in DetailPane")
 
     def setReadable(self, readable:Readable):
         """
@@ -1314,6 +1330,20 @@ class DetailsPane(QScrollArea):
         checkBool = checkState == Qt.CheckState.Checked
         DB_Manager.updateReadableVirtualState(self.readable, checkBool)
 
+    def splitTitle(self):
+        """Split the title of the Readable between English & Japanese"""
+
+        title = self.titleStng.value
+        jpn_title, selection_idxes = self.titleStng.getSelectedText()
+
+        # if selection is None, right side of cursor is english name
+        if (jpn_title == ''):
+            cursor_loc = self.titleStng.textBox.textCursor().anchor()
+            jpn_title, title = title[:cursor_loc], title[cursor_loc:]
+
+        self.titleStng.setValue(title.strip())
+        self.jpnTitleStng.setValue(jpn_title.strip())
+
 @dataclass
 class ScrollKeyMap:
     "Class to keep keydirection"
@@ -1451,12 +1481,15 @@ class ComicReader(QScrollArea):
         self.mouseLeftControl.wheelEvent = mouseControlWheelHandler
 
         # Key controls [Actions]
+        # Page move actions [left/right]
         self.nextPageAction = QAction(self)
-        self.nextPageAction.setShortcuts([Qt.Key.Key_Period, Qt.Key.Key_Right]) #Qt.Key.Key_L, 
+        self.nextPageAction.setShortcuts([Qt.Key.Key_Period, Qt.Key.Key_Right, 
+                QKeySequence(QKeyCombination(Qt.KeyboardModifier.ControlModifier, Qt.Key.Key_Period))]) #Qt.Key.Key_L, 
         self.nextPageAction.triggered.connect(partial(self.changeOnePage, forwards=True))
         
         self.prevPageAction = QAction(self)
-        self.prevPageAction.setShortcuts([Qt.Key.Key_Comma, Qt.Key.Key_Left])
+        self.prevPageAction.setShortcuts([Qt.Key.Key_Comma, Qt.Key.Key_Left
+            , QKeySequence(QKeyCombination(Qt.KeyboardModifier.ControlModifier, Qt.Key.Key_Comma))])
         self.prevPageAction.triggered.connect(partial(self.changeOnePage, forwards=False))
 
         # Setup scroll actions [up/down]
@@ -1494,18 +1527,7 @@ class ComicReader(QScrollArea):
             QScrollArea.focusOutEvent(self, fe)
 
         self.focusOutEvent = clearScrollMap
-        # FIXME: Need to add an event filter on Qt.NonClientAreaMouseButtonPress to reset on drag
-        # Or with auto_repeat, I can disable the key_down after repeat time
-
-        # upAction, downAction = QAction(self), QAction(self)
-        # upAction.setShortcuts([Qt.Key.Key_Up])
-        # downAction.setShortcuts([Qt.Key.Key_Down])
-        # upAction.triggered.connect(lambda: self.setFocus())
-        # downAction.triggered.connect(lambda: self.setFocus())
-        # upAction.triggered.connect(lambda: scrollAmount(50))
-        # downAction.triggered.connect(lambda: scrollAmount(-50))
-
-        # self.addActions([downAction, upAction])
+        # FIXME: Need to add an event filter on Qt.NonClientAreaMouseButtonPress to reset on drag        
         
         # 0 goes to start
         self.goToStartAction = QAction(self)

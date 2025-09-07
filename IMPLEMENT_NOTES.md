@@ -130,9 +130,10 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 - `=`/`!=`: exactly equals (case-insentisive) or doesn't equal
 - `~`: approximately equals (string). For integers this is +- (10%+5) 
 - `>`/`<`/`>=`/`<=`: typical number comparisons (date/int/float) only
+- `<>`/`<=>`/`<>=`/`<=>=`: range check with sequence
 
 #### Sequences
-- `#` / `^`: Find/Exclude a single object within a sequence
+- `#` / `!#`: Find/Exclude a single object or subset within a sequence
 - `#=` : Sequence contains sub sequence
 
 #### Logical statements (operators)
@@ -220,6 +221,7 @@ str = NON str   |     INVALID, False
 seq = NON seq   |     INVALID, False
 seq = str       |     Apparently I had a thought that seq = val is seq # val, but I think that's not what equals is for. Either do seq # val or seq = [val] to be specific
 seq = num       |     Length check
+<!-- str = num       |     Length check, strs are sequences -->
 num = NON num   |     INVALID, False
 a_dstr = NON a_dstr |   INVALID, False
 
@@ -250,7 +252,7 @@ seq  * num       |      [].length * num; do logic with the length of the sequenc
 seq * seq       |       UNSURE, maybe compare the two sequence lengths?
 str * ANY       |       str.length * num; do logic with length
 a_d * a_d       |       treat as range + comparison. say from ABC, B is the day range of 10-02. AB matches <= 10-02 and A matches < 10-02
-a_d * ANY       |       INVALID, makes no sense
+a_d * not a_d       |       INVALID, makes no sense
 
 
 
