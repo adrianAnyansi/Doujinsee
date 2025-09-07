@@ -210,14 +210,15 @@ class MainWindow(QMainWindow):
 
         self.cycleFwdAction = QAction("Go Next Tab")
         self.cycleBackAction = QAction("Go Prev Tab")
-        self.cycleFwdAction.setShortcuts([QKeySequence('Ctrl+1'), QKeySequence('Alt+1'), QKeySequence('Forward')])
-        self.cycleBackAction.setShortcuts([QKeySequence('Ctrl+2'), QKeySequence('Alt+2'), QKeySequence('Back')])
+        self.cycleFwdAction.setShortcuts([QKeySequence('Ctrl+1'), QKeySequence('Alt+1'), QKeySequence('Alt+Left')])
+        self.cycleBackAction.setShortcuts([QKeySequence('Ctrl+2'), QKeySequence('Alt+2'), QKeySequence('Alt+Right')])
         self.cycleFwdAction.triggered.connect(self.cycleTabs)
         self.cycleBackAction.triggered.connect(partial(self.cycleTabs, True))
 
         self.reopenTabAction = QAction("Reopen Tab")
         self.reopenTabAction.setShortcut(QKeySequence("Ctrl+Shift+T"))
         self.reopenTabAction.triggered.connect(self.reopenTabHandler)
+        # TODO: Re-open in order?
 
         self.centerTabWidget.addActions([self.closeTabAction, self.reopenTabAction,
             self.cycleFwdAction, self.cycleBackAction])
@@ -606,6 +607,7 @@ class MainWindow(QMainWindow):
         self.centerTabWidget.removeTab(tab_idx)
         tabWidget.destroy() # destroys all aspects of the widget
         #TODO: Do details cleanup via overriding
+        self.centerTabWidget.currentWidget().setFocus()
 
     def reopenTabHandler(self):
         "Re-open tab shortcut was called"

@@ -29,7 +29,7 @@ There are other options like Codex/Comictagger/Comixed and ThreeTwo/Komga/Kavita
 
     - 4) Being linked to a browser for editing and viewing files means file-access is very limited, so a native app is needed to that access.
 
-- Most of them are designed around ComicInfo (used by ComicVine) schema. This lends itself to modifying a lot of comic files/locations which contradicts seeding. 
+- Most of them are designed around ComicInfo (used by ComicVine) schema. This lends itself to modifying a lot of comic files/locations which contradicts torrent seeding. 
 
     This also uses metadata formats and limited tagging. External tagging is non-optional and quickly filling out other information is helpful with a better custom GUI.
     Supports Tagging: Komga, Kavita

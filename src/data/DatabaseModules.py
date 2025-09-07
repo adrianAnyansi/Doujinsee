@@ -560,6 +560,16 @@ class DB_Manager(object):
                 indexRef.setdefault(indexTerm, set()).add(readable) # add to index ref
                 dtlIndexSet.add(indexTerm)
 
+    def updateReadableVirtualState(readable:Readable, new_virtual_state:bool):
+        "Update readable virtual flag, throwing an error if invalid"
+
+        # NOTE: Only available for comics
+        if (readable.isComic):
+            if (readable.virtualFlag != new_virtual_state):
+                readable.virtualFlag = new_virtual_state
+                readable._antenna.detailChangedSgl.emit()
+                DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Virtual flag changed")
+
     def updateContentMappingFromFullMapping(volume:Volume, fullContentMapping:Volume.ContentMapping):
         """
         Update a Volume based on the contentMapping from PageEditor

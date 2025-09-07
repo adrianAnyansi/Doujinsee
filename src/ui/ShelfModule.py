@@ -1306,16 +1306,13 @@ class DetailsPane(QScrollArea):
         self.readable._antenna.detailChangedSgl.emit()
         # NOTE: If wasNew, close this
 
-    def updateVirtualState(self, checkState):
+    def updateVirtualState(self, checkState:int):
         """
         Change the virtual flag of this Readable. Will be ignored for Volumes
         """
 
-        # self.readable.
-        # TODO: Only works for Comics right now
-        if (self.readable.isComic):
-            self.readable.virtualFlag = (checkState == Qt.CheckState.Checked)
-            self.readable._antenna.detailChangedSgl.emit()
+        checkBool = checkState == Qt.CheckState.Checked
+        DB_Manager.updateReadableVirtualState(self.readable, checkBool)
 
 @dataclass
 class ScrollKeyMap:
@@ -1704,7 +1701,7 @@ class ComicReader(QScrollArea):
             # self.quickTag.move(20,30)
             self.quickTag.panelCloseSgl.connect(self.toggleQuickTag)
             self.closePanel = QShortcut(Qt.Key.Key_Escape, self.quickTag)
-            self.closePanel.activated.connect(lambda: self.quickTag.hide())
+            self.closePanel.activated.connect(self.toggleQuickTag)
 
         if not self.quickTag.isVisible():
             self.quickTag.show()
@@ -2139,6 +2136,7 @@ class ComicReader(QScrollArea):
                     self.detailPane.setReadable(curr_content)
                 if self.quickTag:
                     self.quickTag.setReadable(curr_content)
+                    self.quickTag.refreshReadableTagList()
 
     def goToChapter(self, forwards:bool=True):
         if isinstance(self.readable, Volume):
