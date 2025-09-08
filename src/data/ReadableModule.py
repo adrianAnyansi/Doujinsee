@@ -336,7 +336,7 @@ class Readable(object):
         
         chain = searchChain
         while chain:
-            val:Any = self.getPropValue(chain.searchExp.prop) if chain.isSearchExp() else None
+            val:Any = self.getPropValue(chain.searchExp.prop) if chain.isSearchExp else None
             propValues.append(val)
             oneNonNone |= (val != None)
             chain = chain.next

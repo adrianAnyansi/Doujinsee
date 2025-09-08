@@ -54,6 +54,7 @@ Disclaimer
   To check if the most valid chain, I need to check the whole chain, doesn't need a new object
 
   Is there any situation where grouping brackets will be used in a searchExp?
+  Well for range operator I might, but i can add a diff operator to ignore this like {}
 
   ---
 

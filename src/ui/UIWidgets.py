@@ -642,12 +642,6 @@ class SearchWidget(QFrame):
         propFmt = QTextCharFormat()
         propFmt.setForeground(QBrush(QColor('orange')))
         hint_pt = 0
-        # linkFmt = {
-        #     'obj': SearchWidget.operatorFmt,
-        #     'prop': SearchWidget.propFmt,
-        #     'value': SearchWidget.valueFmt,
-        #     'compareOp': SearchWidget.compareFmt
-        # }
 
         # self.logger.info(f'string text is {search_string}')
 
@@ -655,7 +649,7 @@ class SearchWidget(QFrame):
 
         currChain = searchChain
         while currChain:
-            if currChain.isSearchExp():
+            if currChain.isSearchExp:
                 for attr in SearchExp.attrStrings:
                     if not getattr(currChain.searchExp, attr, None): continue
                     if hint_pt >= len(textHintArr):
@@ -713,7 +707,7 @@ class SearchWidget(QFrame):
         searchChain, _ = SearchExp.Parse(text_str, includeTypeHint=False)
         
         # TODO: Finish iterating
-        if searchChain and not searchChain.isValid(): # NOTE: If invalid, try showing the titles
+        if searchChain and not searchChain.isChainValid(): # NOTE: If invalid, try showing the titles
             # General search, if at end of string give suggestion
             pass
             # TODO: Need to review this completely, haven't tested in a while

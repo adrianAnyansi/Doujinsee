@@ -841,7 +841,7 @@ class ReadableLibrary(QScrollArea):
             passedFilter:int = 0
             searchFlag:str = 'Gnr'
 
-            if searchChain.isValid():
+            if searchChain.isChainValid():
                 searchFlag = 'S.Exp'
                 try:
                     p_timer:PerfTimer = PerfTimer('searchExpParsing')

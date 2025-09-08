@@ -5,7 +5,7 @@ import unittest
 # import os.path as os_path
 # sys.path.append(os_path.dirname(os_path.dirname(__file__)))
 
-from random import randint, random, shuffle
+from random import randint, random, shuffle, choice
 # from random import choice as randchoice
 import logging
 from string import ascii_letters
@@ -106,31 +106,34 @@ class SearchNTest(unittest.TestCase):
         self.assertFalse(setContains(strA, strC))
         self.assertFalse(setContains(strC, strA))
 
-        list1 = [1,2,3]
-        list2 = [1,2,3,4,5]
-        list3 = [6,2,3,4]
-        num1 = 3
-        num2 = 4
+        list1_3 = [1,2,3]
+        list1_5 = [1,2,3,4,5]
+        list2_6_no5 = [6,2,3,4]
+        num3 = 3
+        num4 = 4
 
-        self.assertTrue(setContains(list2, list1))
-        self.assertFalse(setContains(list1, list2))
-        self.assertFalse(setContains(list2, list3))
+        # list contains list2 as subset
+        self.assertTrue(setContains(list1_5, list1_3))
+        self.assertFalse(setContains(list1_3, list1_5))
+        self.assertFalse(setContains(list1_5, list2_6_no5))
 
-        self.assertTrue(setContains(list2, num1))
-        self.assertTrue(setContains(list3, num1))
-        self.assertTrue(setContains(list1, num1))
-        self.assertTrue(setContains(num1, list1))
+        # list contains number
+        self.assertTrue(setContains(list1_5, num3))
+        self.assertTrue(setContains(list2_6_no5, num3))
+        self.assertTrue(setContains(list1_3, num3))
+        self.assertFalse(setContains(list1_3, num4))
+        self.assertTrue(setContains(list1_5, num4))
+        self.assertTrue(setContains(list2_6_no5, num4))
 
-        self.assertTrue(setContains(list2, num2))
-        self.assertTrue(setContains(list3, num2))
-        self.assertFalse(setContains(list1, num2))
-        self.assertFalse(setContains(num2, list1))
-        self.assertTrue(setContains(num2, list2))
+        # if num # [...], reverse to check [...] contains num
+        self.assertTrue(setContains(num3, list1_3))
+        self.assertFalse(setContains(num4, list1_3))
+        self.assertTrue(setContains(num4, list1_5))
 
-        # TODO: Not-Has comparisons
+        # NOTE: Not-Has is just the negation of this bool
 
     def test_04_numericComp(self):
-        "Number stuff"
+        "Number compare func checks"
 
         def numCompare(val1, val2, numOp):
             return SearchExp.NumericComparisonHandler(
@@ -154,7 +157,7 @@ class SearchNTest(unittest.TestCase):
 
     def test_05_parseSE(self):
         """
-        Tests evaluating SearchExpressions
+        Tests evaluating SearchExpressions and operators
         """
 
         self.assertTrue(SearchExp.TestValueCompare(5, 5, '='))
@@ -174,54 +177,53 @@ class SearchNTest(unittest.TestCase):
         Testing user value evaluation
         """
 
-        self.assertEqual(SearchExp.parseUserValue('simple string'), 'simple string')
-        self.assertEqual(SearchExp.parseUserValue('543'), 543)
-        self.assertEqual(SearchExp.parseUserValue('12.345'), 12.345)
-        self.assertEqual(SearchExp.parseUserValue('.345'), 0.345)
+        self.assertEqual(SearchExp.parseWUserParser('simple string'), 'simple string')
+        self.assertEqual(SearchExp.parseWUserParser('543'), 543)
+        self.assertEqual(SearchExp.parseWUserParser('12.345'), 12.345)
+        self.assertEqual(SearchExp.parseWUserParser('.345'), 0.345)
 
-        self.assertEqual(SearchExp.parseUserValue('[543]'), [543])
-        self.assertEqual(SearchExp.parseUserValue('[5,4,3]'), [5,4,3])
-        self.assertEqual(SearchExp.parseUserValue('[ 5 , 4 , 3 ]'), [5,4,3])
-        self.assertEqual(SearchExp.parseUserValue('[5,0.4,3]'), [5, 0.4, 3])
+        self.assertEqual(SearchExp.parseWUserParser('[543]'), [543])
+        self.assertEqual(SearchExp.parseWUserParser('[5,4,3]'), [5,4,3])
+        self.assertEqual(SearchExp.parseWUserParser('[ 5 , 4 , 3 ]'), [5,4,3])
+        self.assertEqual(SearchExp.parseWUserParser('[5,0.4,3]'), [5, 0.4, 3])
 
-        self.assertEqual(SearchExp.parseUserValue('[blah,fun,danger]'), ["blah","fun","danger"])
-        self.assertEqual(SearchExp.parseUserValue('["blah","fun","danger"]'), ["blah","fun","danger"])
+        self.assertEqual(SearchExp.parseWUserParser('[blah,fun,danger]'), ["blah","fun","danger"])
+        self.assertEqual(SearchExp.parseWUserParser('["blah","fun","danger"]'), ["blah","fun","danger"])
 
-        self.assertEqual(SearchExp.parseUserValue('"[blah]"'), "[blah]")
-        self.assertEqual(SearchExp.parseUserValue('"[blah"'), "[blah")
-        self.assertEqual(SearchExp.parseUserValue('["[blah]"]'), ["[blah]"])
-        self.assertEqual(SearchExp.parseUserValue('"[["blah"]]"'), "[[blah]]")
+        self.assertEqual(SearchExp.parseWUserParser('"[blah]"'), "[blah]")
+        self.assertEqual(SearchExp.parseWUserParser('"[blah"'), "[blah")
+        self.assertEqual(SearchExp.parseWUserParser('["[blah]"]'), ["[blah]"])
+        self.assertEqual(SearchExp.parseWUserParser('"[["blah"]]"'), "[[blah]]")
         
 
-    @unittest.skip("Performance")
-    def test_07_userValueParser(self):
+    @unittest.skip("Performance check")
+    def test_06_5_userValueParserPerf(self):
         """
         Performance test of float/num/seq parser
         """
+        # About a x10 increase in parse speed
+        use_yaml = False
+        parse_func = (SearchExp.parseWithYAMLParser 
+                      if use_yaml else SearchExp.parseWUserParser)
+                      
         for i in range(10_000):
-            SearchExp.parseYAMLValue("0.444")
-            SearchExp.parseYAMLValue("7685")
-            SearchExp.parseYAMLValue("string")
-            SearchExp.parseYAMLValue("[1,2,3]")
-
-        # for i in range(10_000):
-        #     SearchExp.parseUserValue('0.4444')
-        #     SearchExp.parseUserValue("7685")
-        #     SearchExp.parseUserValue("string")
-        #     SearchExp.parseUserValue("[1,2,3]")
-        #     SearchExp.parseUserValue('["blah","fun","danger"]')
+            parse_func("0.444")
+            parse_func("7685")
+            parse_func("string")
+            parse_func("[1,2,3]")
+            parse_func('["blah","fun","danger"]')
+        
 
     # ------------- SearchExp Parser -----------------
     def test_07_searchParser(self):
         "Test search parser"
 
-        
         test_dict = {
             "obj" : 'lol',
             "prop" : 'maker',
             "compareOp" : '>',
             "value" : '23',
-            "logc" : '&'
+            "logc" : SearchExp.Term.LogicOp.And
         }
         obj = test_dict['obj']
         prop = test_dict['prop']
@@ -229,12 +231,14 @@ class SearchNTest(unittest.TestCase):
         value = test_dict['value']
         logc = test_dict['logc']
 
+        # 1. Regular order test
         searchString = f"{prop} {compr} {value}"
         searchChain, _ = SearchExp.Parse(searchString, includeTypeHint=False)
 
         for attr in ['compareOp', 'prop', 'value']:
             self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
 
+        # 2. No spaces
         searchString = f"{prop}{compr}{value}   "
         searchChain, typeHint = SearchExp.Parse(searchString)
 
@@ -242,6 +246,7 @@ class SearchNTest(unittest.TestCase):
             self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
 
         # Case-insentivity test
+        rSpcs = lambda: ' '*randint(0,5)
         for n in range(100):
             searchString = f"{' '*randint(0,5)}{obj}{' '*randint(0,5)}.{' '*randint(0,5)}{prop}{' '*randint(0,5)}{compr}{' '*randint(0,5)}{value}{' '*randint(0,5)}"
             searchChain, _ = SearchExp.Parse(searchString)
@@ -271,7 +276,7 @@ class SearchNTest(unittest.TestCase):
 
         self.assertEqual(searchExp1.obj, 'comic')
         self.assertEqual(searchExp1.prop, 'artists')
-        self.assertEqual(searchExp1.compareOp, SearchExp.Term.Operator.Equals)
+        self.assertEqual(searchExp1.compareOp, SearchExp.Term.CmpOp.Equals)
         self.assertEqual(searchExp1.value, '[]')
 
         comic_details_test = {
@@ -291,28 +296,28 @@ class SearchNTest(unittest.TestCase):
         self.assertEqual(readable.matchSearchChain(searchExpList), True)
         
         searchExp1.prop = 'artists'
-        searchExp1.compareOp = SearchExp.Term.Operator.Has
+        searchExp1.compareOp = SearchExp.Term.CmpOp.Has
         searchExp1.value = 'talent artist 1'
         searchExp1.calcValue = None
         self.assertEqual(readable.matchSearchChain(searchExpList), True)
 
-        searchExp1.compareOp = SearchExp.Term.Operator.Equals
+        searchExp1.compareOp = SearchExp.Term.CmpOp.Equals
         searchExp1.value = 'talent artist 1'
         searchExp1.calcValue = None
         self.assertEqual(readable.matchSearchChain(searchExpList), False)
 
-        searchExp1.compareOp = SearchExp.Term.Operator.NotHas
+        searchExp1.compareOp = SearchExp.Term.CmpOp.NotHas
         searchExp1.value = 'talent artist 1'
         searchExp1.calcValue = None
         self.assertEqual(readable.matchSearchChain(searchExpList), False)
 
-        searchExp1.compareOp = SearchExp.Term.Operator.Has
+        searchExp1.compareOp = SearchExp.Term.CmpOp.Has
         searchExp1.value = 'bad artist'
         searchExp1.calcValue = None
         self.assertEqual(readable.matchSearchChain(searchExpList), False)
 
         searchExp1.prop = 'tg'
-        searchExp1.compareOp = SearchExp.Term.Operator.Has
+        searchExp1.compareOp = SearchExp.Term.CmpOp.Has
         searchExp1.value = 'unique'
         searchExp1.calcValue = None
         self.assertEqual(readable.matchSearchChain(searchExpList), True)
@@ -377,8 +382,8 @@ class SearchNTest(unittest.TestCase):
         "Testing bad search parser strings"
 
         # Testing all the edge cases in the manual
-        list_comp = list(SearchExp.Term.Operator.COMPARISON)
-        list_log = list(SearchExp.Term.Operator.LOGICAL)
+        list_comp = list(SearchExp.Term.CmpOp.ALL)
+        list_log = list(SearchExp.Term.LogicOp.ALL)
 
         test_dicts = [{
             'obj':   ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(7)),
@@ -434,8 +439,8 @@ class SearchNTest(unittest.TestCase):
     def test_09_typeHintTesting(self):
         "Validating type hint stuff"
 
-        list_comp = list(SearchExp.Term.Operator.COMPARISON)
-        list_log = list(SearchExp.Term.Operator.LOGICAL)
+        list_comp = list(SearchExp.Term.CmpOp.ALL)
+        list_log = list(SearchExp.Term.LogicOp.ALL)
 
         test_dicts = [{
             'obj':   ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(7)),
@@ -458,13 +463,13 @@ class SearchNTest(unittest.TestCase):
             hint_pt = 0
             currChain = searchChain
             while currChain:
-                if currChain.isSearchExp():
+                if currChain.isSearchExp:
                     for attr in SearchExp.attrStrings:
                         if getattr(currChain.searchExp, attr, None):
                             typeHint = typeHintArr[hint_pt]
                             self.assertEqual(getattr(currChain.searchExp, attr), searchString[typeHint[0]:typeHint[1]])
                             hint_pt += 1
-                elif not currChain.isSearchExp():
+                elif not currChain.isSearchExp:
                     typeHint = typeHintArr[hint_pt]
                     self.assertEqual(currChain.logicOp, searchString[typeHint[0]:typeHint[1]])
                     hint_pt += 1
@@ -483,6 +488,26 @@ class SearchNTest(unittest.TestCase):
             #         typeHint = typeHintArr[hint_pt]
             #         self.assertEqual(searchTerm.term, searchString[typeHint[0]:typeHint[1]])
             #         hint_pt += 1
+
+
+    def test_extra1_set_string_perf(self):
+        "Check how fast list to set conversion is to searching"
+
+        ex_list = "the quick brown fox leaped over the red fence".split()
+        exempt_list = "the quick orange mink leaped into a purple burrow".split()
+
+        test_set = True
+        pre_set = set(ex_list)
+        # if set is cached, perf is about equal
+        # if set is not cached, perf is about x1.7
+
+        for i in range(1_000_000):
+            test_word = choice(exempt_list)
+            if test_set:
+                test_word = test_word in pre_set
+            else:
+                test_result = test_word in ex_list
+            
 
 
 if __name__ == '__main__':

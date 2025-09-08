@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from typing import (Any, Sequence, Type, Sequence, 
+from typing import (Any, Self, Sequence, Type, Sequence, 
                     Iterable, Tuple, List, Union, 
                     Set, Dict, Type)
 import yaml
@@ -9,7 +9,7 @@ from dds_utils import skipSpaces, makeTextCharFormat
 import logging
 from PyQt6.QtGui import QColor
 from string import digits as STRING_DIGITS
-from warnings import deprecated
+# from warnings import deprecated
 
 class SearchExp(object):
     """
@@ -77,7 +77,7 @@ class SearchExp(object):
                                                 GreaterThan, LessEquals, LessThan]))
             
             ALL = nonmember(set.union(EQUAL_ALL, NEAR_DIRECT_COMPARISON, NUMERIC_COMPARISON, SEQUENCE_COMPARISON))
-            LT_OF_COMPARISON = set(''.join(ALL)) # NOTE: Clunky but single line
+            LT_OF_COMPARISON = nonmember(set(''.join(ALL))) # NOTE: Clunky but single line
             
         # SearchExp logic chaining
         class LogicOp(StrEnum):
@@ -99,12 +99,13 @@ class SearchExp(object):
         # All the possible operators
         ALL_OPS = set.union(CmpOp.ALL, LogicOp.ALL)
 
-        # TODO: Think about how this is handled
-        DOUBLE_QUOTE = '"' # TODO: Handle brackets and quotes
-        PERIOD = '.'
-        SPACE = ' '
-        COMMA = ','
-        BACK_SLASH = '/'
+        class ParseOp(StrEnum):
+            # TODO: Think about how this is handled
+            DOUBLE_QUOTE = '"' # TODO: Handle brackets and quotes
+            PERIOD = '.'
+            SPACE = ' '
+            COMMA = ','
+            BACK_SLASH = '/'
 
     def __init__(self, search_str:str=None) -> None:
         """
@@ -114,7 +115,7 @@ class SearchExp(object):
 
         self.obj:str = None         # str of comic/volume/etc, readable type
         self.prop:str = None        # Needs to be string for getattr
-        self.compareOp:str = None   # Operator
+        self.compareOp:"SearchExp.Term.CmpOp" = None   # Operator
         self.value:str = None       # String representation of Python object
         self.calcValue:Any = None
 
@@ -138,9 +139,9 @@ class SearchExp(object):
     @staticmethod
     def parseUnknownValue(value_str:str):
         if SearchExp.UseYAMLValueParser:
-            return SearchExp.parseWithYAMLParser(value_str)
+            return SearchExp.Parser.parseWithYAMLParser(value_str)
         else:
-            return SearchExp.parseWUserParser(value_str)
+            return SearchExp.Parser.parseWUserParser(value_str)
 
     @property
     def valid(self):
@@ -164,6 +165,8 @@ class SearchExp(object):
 
     EMPTY_ITERABLE = "EMPTY_ITERABLE" # Used as a keyword to compare empty [] instead of None
 
+    ValidChainObj = Term.LogicOp | Self
+
     class Chain(object):
         """
         This is a Double-Linked-List* of SearchExp <-> logical operator <-> SearchExp ...
@@ -176,28 +179,76 @@ class SearchExp(object):
             BRACKET_OPEN = 'Bracket_Open'
             BRACKET_CLOSE = 'Bracket_Close'
 
-        def __init__(self, searchExp:"SearchExp" = None, logicOp:"SearchExp.Term.CmpOp" = None) -> None:
-            "Inits a searchExpChain"
+        # def __init__(self, searchExp:"SearchExp" = None, logicOp:"SearchExp.Term.CmpOp" = None) -> None:
+        def __init__(self, chainVal:"SearchExp.ValidChainObj" = None, chainType:"SearchExp.Chain.Type" = None) -> None:
+            "Creates a SearchExpChain"
+            self.obj:"SearchExp.ValidChainObj" = chainVal
+            # self.searchExp:SearchExp = searchExp or None
+            # self.logicOp:SearchExp.Term.CmpOp = logicOp if not searchExp and logicOp else None
 
-            self.searchExp:SearchExp = searchExp or None 
-            # self.calcValue:Any = None
-
-            self.logicOp:SearchExp.Term.CmpOp = logicOp if not searchExp and logicOp else None
-
-            self.chainType:"SearchExp.Chain.Type" = None
+            self.type:"SearchExp.Chain.Type" = chainType
 
             self.next:"SearchExp.Chain" = None
             self.prev:"SearchExp.Chain" = None
 
-        def isSearchExp(self) -> bool:
-            """
-            Return True if this SearchExp.Chain is a SearchExp
-            """
-            return self.searchExp != None and self.logicOp == None
+        @staticmethod
+        def CreateSearchExp(searchExp:"SearchExp" = None):
+            return SearchExp.Chain(searchExp or SearchExp(), SearchExp.Chain.Type.SEARCH_EXP)
         
+        @staticmethod
+        def CreateLogicOp(logicalOp:"SearchExp.Term.LogicOp" = None):
+            return SearchExp.Chain(logicalOp, SearchExp.Chain.Type.LOGICAL_OP)
+
+        @property
+        def searchExp(self) -> "SearchExp":
+            """Return obj if SearchExp type link. 
+                Will create init SearchExp if None"""
+            if self.type == None:
+                self.searchExp = SearchExp()
+            
+            if self.isSearchExp:
+                return self.obj
+            
+        @searchExp.setter
+        def searchExp(self, se:"SearchExp"):
+            if self.type == None:
+                self.type = SearchExp.Chain.Type.SEARCH_EXP
+            
+            if self.isSearchExp:
+                self.obj = se
+            else:
+                raise Exception(f"Setting searchExp on invalid chain type {self.type}")
+        
+        @property
+        def logicOp(self) -> "SearchExp.Term.LogicOp":
+            if self.isLogicOp:
+                return self.obj
+
+        @logicOp.setter
+        def logicOp(self, logicOp:"SearchExp.Term.LogicOp"):
+            if self.type == None:
+                self.type = SearchExp.Chain.Type.LOGICAL_OP
+            
+            if self.isLogicOp:
+                self.obj = logicOp
+            else:
+                raise Exception(f"Setting logicOp on invalid chain type {self.type}")
+
+        @property
+        def isSearchExp(self) -> bool:
+            "Return true if this chain is a SearchExp"
+            return self.type == SearchExp.Chain.Type.SEARCH_EXP
+        
+        @property
+        def isLogicOp(self) -> bool:
+            "Return true if this chain is a logic operator"
+            return self.type == SearchExp.Chain.Type.LOGICAL_OP
+        
+        @property
         def isEmpty(self) -> bool:
             "Return True if uninitialized"
-            return self.searchExp == None and self.logicOp == None
+            # return self.searchExp == None and self.logicOp == None
+            return self.obj == None
 
         def link(self, nextChain:"SearchExp.Chain") -> "SearchExp.Chain":
             """
@@ -213,11 +264,12 @@ class SearchExp(object):
             return nextChain
         
         def preCalcValues(self) -> None:
-            """Pre-calculate YAML values+types in the searchExp Chain"""
+            """Pre-calculate values+types in the searchExp Chain"""
             currChain = self
             while currChain:
-                if currChain.isSearchExp():
-                    currChain.searchExp.preCalcValue()
+                if currChain.isSearchExp:
+                    currChain.obj.preCalcValue()
+                    # currChain.searchExp.preCalcValue()
                 currChain = currChain.next
 
         # NOTE: This might be asking for trouble, you shouldn't need to iterate like this to evaluate it
@@ -230,7 +282,7 @@ class SearchExp(object):
                 return self._transverseN(num)
             
         def __bool__(self) -> None:
-            return not self.isEmpty()
+            return not self.isEmpty
         
         def __len__(self) -> None:
             raise Exception("Calling length on a linked list")
@@ -255,14 +307,14 @@ class SearchExp(object):
                     break
             return currChain
         
-        @deprecated("Unused")
+        # @deprecated("Unused")
         def nextSearchType(self, searchTypeFlag:bool=True) -> "SearchExp.Chain":
             """
             Return the next searchType Chain
             Changing the searchTypeFlag will get an Operator Chain
             """
             currChain = self.next
-            while currChain and (not currChain.isSearchExp() if searchTypeFlag else currChain.isSearchExp()):
+            while currChain and (not currChain.isSearchExp if searchTypeFlag else currChain.isSearchExp):
                 currChain = currChain.next
             return currChain
         
@@ -270,15 +322,15 @@ class SearchExp(object):
             """
             Check if THIS link/chain is valid. Used by isValid chains
             """
-            if self.isEmpty():
+            if self.isEmpty:
                 return False
-            elif self.isSearchExp() and not self.searchExp.valid:
-                return False
-            elif not self.isSearchExp() and self.logicOp == None:
-                return False
-            return True
+            if self.isLogicOp:
+                return True
+            
+            if self.isSearchExp:
+                return self.obj.valid
         
-        def isValid(self) -> bool:
+        def isChainValid(self) -> bool:
             "Return True if all links in the chain are valid"
             # TODO: Check operator links, update for brackets 
             currChain = self
@@ -292,7 +344,7 @@ class SearchExp(object):
             "Return True if Chain contains at least 1 valid SearchExp"
             currChain = self
             while currChain:
-                if currChain.isSearchExp() and currChain.searchExp.valid:
+                if currChain.isSearchExp and currChain.obj.valid:
                     return True
                 currChain = currChain.next
             return False
@@ -324,7 +376,9 @@ class SearchExp(object):
         KeyError        = makeTextCharFormat(QColor("DarkRed"), None)
 
     class CmpObj(object):
-        "Contains a valid parsed object from user input value"
+        """Contains a valid parsed object from user input value.
+        This contains the expected parsed value, not the raw string
+        """
 
         class ValueType(Enum):
             "Defines what type a compare object is"
@@ -336,11 +390,11 @@ class SearchExp(object):
             EMPTY_SEQ = 5
             BOOL = 6
 
-        def __init__(self, val, forceType:"SearchExp.CmpObj.ValueType"=None) -> None:
+        def __init__(self, val:Any, forceType:"SearchExp.CmpObj.ValueType"=None) -> None:
             self.valType = forceType or SearchExp.CmpObj.ValueType.UNKNOWN # Type of the value
             # True if sequence (list, tuple, set, etc) but NOT str
             self.isSeq = isinstance(val, Sequence) and not isinstance(val, str) # True if value is a list or set but not a string
-            self.isEmptySeq = None # True if value is an empty List or Set (but not empty str)
+            self.isEmptySeq:bool = None # True if value is an empty List or Set (but not empty str)
             self.val = val
 
             if self.isSeq:
@@ -354,12 +408,12 @@ class SearchExp(object):
 
 
         def castType(self, pythonType:Type):
-            "Cast compare object type from Python type"
+            """Cast compare object type from Python type"""
             if pythonType == str:
                 self.valType = SearchExp.CmpObj.ValueType.STRING
             elif pythonType in [int, float]:
                 self.valType = SearchExp.CmpObj.ValueType.NUMBER
-            # TODO: Abstract Date
+            # TODO: Abstract Date - needs a parser function linked here
 
         def convertToLowerIfNecessary(self) -> bool:
             "Convert string values to lower for comparisons"
@@ -374,12 +428,13 @@ class SearchExp(object):
         def convertToSetIfNecessary(self) -> bool:
             "Convert sequences to set if necessary"
             # TODO: Certain comparisons could be faster without set conversion
-            if self.isSeq:
+            if self.isSeq: # and len(self.val) > 10:
                 self.val = set(self.val)
                 return True
             return False
         
         def normalize(self) -> None:
+            "Convert values to easily compared values"
             self.convertToLowerIfNecessary()
             self.convertToSetIfNecessary()
 
@@ -392,7 +447,7 @@ class SearchExp(object):
         2. absolute date - represented with datetime
         """
 
-        class Unit(object):
+        class Unit(StrEnum):
             """
             These are the units available for relative dates.
             h = hours
@@ -408,7 +463,7 @@ class SearchExp(object):
             MONTHS = 'm'
             YEARS = 'y'
 
-            POSTFIX_SET = set(HOURS+DAYS+WEEKS+MONTHS+YEARS)
+            POSTFIX_SET = nonmember(set(HOURS+DAYS+WEEKS+MONTHS+YEARS))
 
         def __init__(self, date_list:List[int], abstract_val:int, abstract_unit:Unit) -> None:
             """
@@ -461,7 +516,7 @@ class SearchExp(object):
 
     
     @staticmethod
-    @deprecated("CmpObj now does type check and casting")
+    # @deprecated("CmpObj now does type check and casting")
     def DetermineVariableType(compValue:Any) -> Type:
         "Helper function to find a type from arbitary compValue"
 
@@ -475,21 +530,9 @@ class SearchExp(object):
             return type(compValue)
 
     @staticmethod
-    @deprecated("CmpObj now does type check and casting")
+    # @deprecated("CmpObj now does type check and casting")
     def IsNonStrIterable(value:Any) -> Type:
         return not isinstance(value, str) and isinstance(value, Iterable)
-
-    @staticmethod
-    def parseWithYAMLParser(value:str) -> Any:
-        "Parse a SearchExp value to Python object (str, int, float or sequence of the previous)"
-        # TODO: Writing a subset of YAML will make parsing much faster
-        # However that might be days, and then I have to test it against YAML and it might be slow
-        return yaml.load(value, Loader=yaml.SafeLoader)
-        # try:
-        #     # unsafe YAML parse
-        # except:
-        #     SearchExp.classLogger.warning(f"Failed to parse YAML value {value}")
-        #     return None
 
     class Parser(object):
         "Parsers strings to SearchExp and parsers user values to valid cmpObj objects"
@@ -497,262 +540,275 @@ class SearchExp(object):
         OPEN_SQ_BRACKET = '['
         CLOSE_SQ_BRACKET = ']'
         
-    # DIGIT_CHAR = set('1234567890')
-    NUMERIC_CHAR = set('1234567890.-')
-    DATESTR_CHAR = set('1234567890') # 12/04/23
-    DATESTR_CONTROL = set('/:')
-    # R_DATESTR_TYPE = set('hdwmy')
-    STR_NUM_MAPPING = {str(digit):digit for digit in range(0,10)}
+        # DIGIT_CHAR = set('1234567890')
+        NUMERIC_CHAR = set('1234567890.-')
+        DATESTR_CHAR = set('1234567890') # 12/04/23
+        DATESTR_CONTROL = set('/:')
+        # R_DATESTR_TYPE = set('hdwmy')
+        STR_NUM_MAPPING = {str(digit):digit for digit in range(0,10)}
 
-    @staticmethod
-    def castSingleDigit(lt:str):
-        return SearchExp.STR_NUM_MAPPING[lt]
-
-    @staticmethod
-    def parseWUserParser(value_str:str) -> Any:
-        """
-        Parse user-input to value (in order)
-        int, float => num
-        bool
-        a_date or r_date
-        str
-        Sequence of [the above]
-
-        dbl-quotes "" are only recognized at the start+end of string values.
-        commas & square-brackets are control chars
-
-        NOTE: I'm trying not to parse digits during the iteration but my brain 
-        really disagrees so I'm doing it
-
-        TODO: This requires more work than I want to do today.
-        """
-
-        if value_str == None:
-            return None
-        elif value_str == '':
-            return ''
+        @staticmethod
+        def castSingleDigit(lt:str):
+            return SearchExp.Parser.STR_NUM_MAPPING[lt]
         
-        DBL_QUOTE_flag:bool = False # State for string-only
-        
-        WITHIN_SEQ:bool = False     # State for sequences
-        IS_SEQ:bool = False         # sequence exists
-        
-        isValue:bool = False        # Non-empty value has been parsed
-        parseNumeric:bool = True    # Parse digits of number
-        isNumber:bool = True        # Parse int/float
-        isDateStr:bool = True       # Parse date-str
-        isBool:bool = True          # Parsing bool string*
+        @staticmethod
+        def parseWithYAMLParser(value:str) -> Any:
+            "Parse a SearchExp value to Python object (str, int, float or sequence of the previous)"
+            # TODO: Writing a subset of YAML will make parsing much faster
+            # However that might be days, and then I have to test it against YAML and it might be slow
+            return yaml.load(value, Loader=yaml.SafeLoader)
+            # try:
+            #     # unsafe YAML parse
+            # except:
+            #     SearchExp.classLogger.warning(f"Failed to parse YAML value {value}")
+            #     return None
 
-        trailingSpaces:int = 0 # Remove trailing spaces for value eval
-        
-        numValue:int = None # All integers are stored here during evaluation
-        fraction_loc:int = None # TODO: Don't do division until the return value
-
-        dateValue:List[int] = None # date is stored here during evaluation
-
-        retVal:List[str] = []   # Return value
-        st_pt:int = 0   # Start pointer
-        lt_pt:int = 0   # End pointer
-
-        # TODO: I can also return the types for CmpObj from evaluation
-
-        # TODO: Incremental creation for a_date is necessary since the evaluation can be checked early
-        
-        def addEvalValue(st_pt:int, ls_pt:int):
-            nonlocal isNumber, fraction_loc, numValue
-            currStr = value_str[st_pt:ls_pt]
-            if currStr == '': return
-
-            if isNumber:
-                if fraction_loc != None:
-                    numValue /= (10 ** fraction_loc)
-                retVal.append(numValue)
-            # elif isDateStr:
-            #     retVal.append(currStr) # TODO: Datestr object creation
-            else:
-                # remove leading quotes
-                currStr = currStr.strip()
-                retVal.append(currStr.strip(SearchExp.Term.DOUBLE_QUOTE))
-
-            # Reset parser values
-            isNumber = True
-            numValue = None
-            fraction_loc = None
-        
-        def iterInt(int_char:str, currNum:int=0):
+        @staticmethod
+        def parseWUserParser(value_str:str) -> Any:
             """
-            Parse int/float from string. Exits if invalid
+            Parse user-input to value (in order)
+            int, float => num
+            bool
+            a_date or r_date
+            str
+            Sequence of [the above]
+
+            dbl-quotes "" are only recognized at the start+end of string values.
+            commas & square-brackets are control chars
+
+            NOTE: I'm trying not to parse digits during the iteration but my brain 
+            really disagrees so I'm doing it
+
+            TODO: This requires more work than I want to do today.
             """
-            numValue = 0
-            # for lt in int_char:
-            if int_char not in SearchExp.NUMERIC_CHAR:
+
+            if value_str == None:
                 return None
-            numValue = numValue * 10 + SearchExp.castSingleDigit(int_char)
-            return numValue
-        
-        def parseDate(date_str) -> SearchExp.CmpDate:
-            """
-            Parse Date (relative or absolute) from string
-            """
-            class date_state(Enum):
-                DEFAULT = 0
-                DAY_MONTH = 1 # Unknown if num is a hour or month
-                MIN = 2
-                HOUR = 3
-                DAY = 4
-                MONTH = 5
-                YEAR = 6
-
-            curr_state:date_state = date_state.DEFAULT
-            hold_num:int = 0
-            retVal:List[int] = [0,0,None, None, None]
-            parse_flow:Dict[date_state,date_state] = {
-                date_state.MIN: date_state.HOUR,
-                date_state.HOUR: date_state.DAY,
-                date_state.DAY: date_state.MONTH,
-                date_state.MONTH: date_state.YEAR,
-            }
-            save_loc:Dict[date_state,int] = {
-                date_state.MIN: 0,
-                date_state.HOUR: 1,
-                date_state.DAY: 2,
-                date_state.MONTH: 3,
-                date_state.YEAR: 4,
-            }
-
-            curr_dt = datetime.now()
-
-            for lt in date_str:
-                if lt in STRING_DIGITS:
-                    hold_num = iterInt(lt, hold_num)
-                
-                # State change is occurring
-                if curr_state is date_state.DEFAULT:
-                    if lt in [':', '/', ' ']:
-                        if lt == ':':
-                            curr_state = date_state.MIN
-                        elif lt == ' ':
-                            curr_state = date_state.HOUR
-                        elif lt == '/':
-                            curr_state = date_state.DAY_MONTH if hold_num <= 12 else date_state.DAY
-                            retVal[save_loc[date_state.DAY]] = hold_num
-                            continue
-                    else:
-                        return None # Failed parsing
-                
-                if curr_state is date_state.DAY_MONTH:
-                    # Unclear if this is a day or month representation
-                    if (hold_num <= 12):    # Assume its dd/mm by default
-                        retVal[save_loc[date_state.MONTH]] = hold_num
-                        return retVal
-                    else: # its mm/yy or mm/yyyy
-                        retVal[save_loc[date_state.MONTH]] = retVal[save_loc[date_state.DAY]]
-                        retVal[save_loc[date_state.DAY]] = 1
-                        if hold_num < 999:
-                            year_off = curr_dt.year % 1000 * 1000
-                            if (year_off + hold_num > curr_dt.year):
-                                year_off -= 1000
-                            retVal[save_loc[date_state.YEAR]] = hold_num + year_off
-                        else:
-                            retVal[save_loc[date_state.YEAR]] = hold_num
-                else:
-                    if lt in [':', '/', ' ']:
-                        retVal[save_loc[curr_state]] = hold_num
-                        hold_num = 0 # reset
-                        curr_state = parse_flow[curr_state]
-                    else:
-                        return None
-                    
-            # Wait a sec- how did I get wrapped up in writing a date parser
-            # Am I a fool?
-            # Im letting datetime tell me when things are out of scope- cause 
-            # I don't know why I'd code validating each min:hour day/month
-            # TODO: Just say that date (full) is invalid and don't care why
-
-
-        # -----
-        # Full value parser
-        # -----
-        while (lt_pt < len(value_str)):
-            curr_lt = value_str[lt_pt]
+            elif value_str == '':
+                return ''
             
-            # Control characters
-            # ---
-            if curr_lt == SearchExp.Term.DOUBLE_QUOTE:
-                if not DBL_QUOTE_flag:
-                    isNumber = False
-                    isBool = False
-                    isDateStr = False
-                DBL_QUOTE_flag = not DBL_QUOTE_flag # flip flag
+            DBL_QUOTE_flag:bool = False # State for string-only
+            
+            WITHIN_SEQ:bool = False     # State for sequences
+            IS_SEQ:bool = False         # sequence exists
+            
+            isValue:bool = False        # Non-empty value has been parsed
+            parseNumeric:bool = True    # Parse digits of number
+            isNumber:bool = True        # Parse int/float
+            isDateStr:bool = True       # Parse date-str
+            isBool:bool = True          # Parsing bool string*
 
-            elif DBL_QUOTE_flag:
-                isValue = True # every char is a value in quotes
-                pass # ignore all processing, count as string
+            trailingSpaces:int = 0 # Remove trailing spaces for value eval
+            
+            numValue:int = None # All integers are stored here during evaluation
+            fraction_loc:int = None # TODO: Don't do division until the return value
 
-            elif curr_lt == SearchExp.Term.SPACE and st_pt == lt_pt:
-                st_pt += 1          # skip leading spaces
-            elif curr_lt == SearchExp.Term.SPACE and st_pt != lt_pt:
-                trailingSpaces += 1 # hold on trailing spaces
+            dateValue:List[int] = None # date is stored here during evaluation
 
-            elif curr_lt == SearchExp.Term.OPEN_SQ_BRACKET:
-                WITHIN_SEQ = True
-                IS_SEQ = True
-                st_pt = lt_pt+1
+            retVal:List[str] = []   # Return value
+            st_pt:int = 0   # Start pointer
+            lt_pt:int = 0   # End pointer
 
-            elif WITHIN_SEQ and curr_lt in [SearchExp.Term.CLOSE_SQ_BRACKET, SearchExp.Term.COMMA]:
-                # SEQ_flag = False # TODO: Should be end of string
-                addEvalValue(st_pt, lt_pt)
-                st_pt = lt_pt+1 # skip ] & ,
+            # TODO: I can also return the types for CmpObj from evaluation
 
-            # elif WITHIN_SEQ and curr_lt == SearchExp.Term.COMMA:
-            #     addEvalValue(st_pt, lt_pt)
-            #     st_pt = lt_pt+1 # skip ,
+            # TODO: Incremental creation for a_date is necessary since the evaluation can be checked early
+            
+            def addEvalValue(st_pt:int, ls_pt:int):
+                nonlocal isNumber, fraction_loc, numValue
+                currStr = value_str[st_pt:ls_pt]
+                if currStr == '': return
 
-            else: # Value Processing
-
-                # If its a bool, turn off number processing
-                # If a number/date, allow number processing
-                isValue = True
-                noBetweenSpace = not (trailingSpaces > 0)
-                ltIsDigit = curr_lt in STRING_DIGITS
-
-                # if numeric, add to numValue
-                if ltIsDigit and (isNumber or isDateStr):
-                    numValue = 0 if numValue == None else numValue
-                    numValue = numValue * 10 + SearchExp.castSingleDigit(curr_lt)
+                if isNumber:
                     if fraction_loc != None:
-                        fraction_loc += 1
+                        numValue /= (10 ** fraction_loc)
+                    retVal.append(numValue)
+                # elif isDateStr:
+                #     retVal.append(currStr) # TODO: Datestr object creation
+                else:
+                    # remove leading quotes
+                    currStr = currStr.strip()
+                    retVal.append(currStr.strip(SearchExp.Term.ParseOp.DOUBLE_QUOTE))
 
-                # Numeric Evaluation for decimal
-                isNumber &= noBetweenSpace and curr_lt in SearchExp.NUMERIC_CHAR
-                if (curr_lt == SearchExp.Term.PERIOD):
-                    if fraction_loc != None:
-                        isNumber = False
-                    fraction_loc = 0
+                # Reset parser values
+                isNumber = True
+                numValue = None
+                fraction_loc = None
+            
+            def iterInt(int_char:str, currNum:int=0):
+                """
+                Parse int/float from string. Exits if invalid
+                """
+                numValue = 0
+                # for lt in int_char:
+                if int_char not in SearchExp.NUMERIC_CHAR:
+                    return None
+                numValue = numValue * 10 + SearchExp.castSingleDigit(int_char)
+                return numValue
+            
+            def parseDate(date_str) -> SearchExp.CmpDate:
+                """
+                Parse Date (relative or absolute) from string
+                """
+                class date_state(Enum):
+                    DEFAULT = 0
+                    DAY_MONTH = 1 # Unknown if num is a hour or month
+                    MIN = 2
+                    HOUR = 3
+                    DAY = 4
+                    MONTH = 5
+                    YEAR = 6
+
+                curr_state:date_state = date_state.DEFAULT
+                hold_num:int = 0
+                retVal:List[int] = [0,0,None, None, None]
+                parse_flow:Dict[date_state,date_state] = {
+                    date_state.MIN: date_state.HOUR,
+                    date_state.HOUR: date_state.DAY,
+                    date_state.DAY: date_state.MONTH,
+                    date_state.MONTH: date_state.YEAR,
+                }
+                save_loc:Dict[date_state,int] = {
+                    date_state.MIN: 0,
+                    date_state.HOUR: 1,
+                    date_state.DAY: 2,
+                    date_state.MONTH: 3,
+                    date_state.YEAR: 4,
+                }
+
+                curr_dt = datetime.now()
+
+                for lt in date_str:
+                    if lt in STRING_DIGITS:
+                        hold_num = iterInt(lt, hold_num)
+                    
+                    # State change is occurring
+                    if curr_state is date_state.DEFAULT:
+                        if lt in [':', '/', ' ']:
+                            if lt == ':':
+                                curr_state = date_state.MIN
+                            elif lt == ' ':
+                                curr_state = date_state.HOUR
+                            elif lt == '/':
+                                curr_state = date_state.DAY_MONTH if hold_num <= 12 else date_state.DAY
+                                retVal[save_loc[date_state.DAY]] = hold_num
+                                continue
+                        else:
+                            return None # Failed parsing
+                    
+                    if curr_state is date_state.DAY_MONTH:
+                        # Unclear if this is a day or month representation
+                        # TODO: Base on user locale and don't check
+                        if (hold_num <= 12):    # Assume its dd/mm by default
+                            retVal[save_loc[date_state.MONTH]] = hold_num
+                            return retVal
+                        else: # its mm/yy or mm/yyyy
+                            retVal[save_loc[date_state.MONTH]] = retVal[save_loc[date_state.DAY]]
+                            retVal[save_loc[date_state.DAY]] = 1
+                            if hold_num < 999:
+                                year_off = curr_dt.year % 1000 * 1000
+                                if (year_off + hold_num > curr_dt.year):
+                                    year_off -= 1000
+                                retVal[save_loc[date_state.YEAR]] = hold_num + year_off
+                            else:
+                                retVal[save_loc[date_state.YEAR]] = hold_num
+                    else:
+                        if lt in [':', '/', ' ']:
+                            retVal[save_loc[curr_state]] = hold_num
+                            hold_num = 0 # reset
+                            curr_state = parse_flow[curr_state]
+                        else:
+                            return None
+                        
+                # Wait a sec- how did I get wrapped up in writing a date parser
+                # Am I a fool?
+                # Im letting datetime tell me when things are out of scope- cause 
+                # I don't know why I'd code validating each min:hour day/month
+                # TODO: Just say that date (full) is invalid and don't care why
+
+
+            # -----
+            # Full value parser
+            # -----
+            while (lt_pt < len(value_str)):
+                curr_lt = value_str[lt_pt]
                 
-                # if isNumber and curr_lt != SearchExp.Term.PERIOD:
-                #     numValue = 0 if numValue == None else numValue
-                #     numValue = numValue * 10 + SearchExp.castSingleDigit(curr_lt)
-                #     if fraction_loc != None:
-                #         fraction_loc += 1
+                # Control characters
+                # ---
+                if curr_lt == SearchExp.Term.ParseOp.DOUBLE_QUOTE:
+                    if not DBL_QUOTE_flag:
+                        isNumber = False
+                        isBool = False
+                        isDateStr = False
+                    DBL_QUOTE_flag = not DBL_QUOTE_flag # flip flag
 
-                # Date Evaluation
-                # NOTE: 
-                isDateStr &= noBetweenSpace and curr_lt in SearchExp.DATESTR_CONTROL
-                if (curr_lt == SearchExp.Term.BACK_SLASH):
-                    # TODO: consume number, check for validality
-                    pass
+                elif DBL_QUOTE_flag:
+                    isValue = True # every char is a value in quotes
+                    pass # ignore all processing, count as string
+
+                elif curr_lt == SearchExp.Term.ParseOp.SPACE and st_pt == lt_pt:
+                    st_pt += 1          # skip leading spaces
+                elif curr_lt == SearchExp.Term.ParseOp.SPACE and st_pt != lt_pt:
+                    trailingSpaces += 1 # hold on trailing spaces
+
+                elif curr_lt == SearchExp.Term.ParseOp.OPEN_SQ_BRACKET:
+                    WITHIN_SEQ = True
+                    IS_SEQ = True
+                    st_pt = lt_pt+1
+
+                elif WITHIN_SEQ and curr_lt in [SearchExp.Term.ParseOp.CLOSE_SQ_BRACKET, SearchExp.Term.ParseOp.COMMA]:
+                    # SEQ_flag = False # TODO: Should be end of string
+                    addEvalValue(st_pt, lt_pt)
+                    st_pt = lt_pt+1 # skip ] & ,
+
+                # elif WITHIN_SEQ and curr_lt == SearchExp.Term.COMMA:
+                #     addEvalValue(st_pt, lt_pt)
+                #     st_pt = lt_pt+1 # skip ,
+
+                else: # Value Processing
+
+                    # If its a bool, turn off number processing
+                    # If a number/date, allow number processing
+                    isValue = True
+                    noBetweenSpace = not (trailingSpaces > 0)
+                    ltIsDigit = curr_lt in STRING_DIGITS
+
+                    # if numeric, add to numValue
+                    if ltIsDigit and (isNumber or isDateStr):
+                        numValue = 0 if numValue == None else numValue
+                        numValue = numValue * 10 + SearchExp.castSingleDigit(curr_lt)
+                        if fraction_loc != None:
+                            fraction_loc += 1
+
+                    # Numeric Evaluation for decimal
+                    isNumber &= noBetweenSpace and curr_lt in SearchExp.NUMERIC_CHAR
+                    if (curr_lt == SearchExp.Term.ParseOp.PERIOD):
+                        if fraction_loc != None:
+                            isNumber = False
+                        fraction_loc = 0
+                    
+                    # if isNumber and curr_lt != SearchExp.Term.PERIOD:
+                    #     numValue = 0 if numValue == None else numValue
+                    #     numValue = numValue * 10 + SearchExp.castSingleDigit(curr_lt)
+                    #     if fraction_loc != None:
+                    #         fraction_loc += 1
+
+                    # Date Evaluation
+                    # NOTE: 
+                    isDateStr &= noBetweenSpace and curr_lt in SearchExp.DATESTR_CONTROL
+                    if (curr_lt == SearchExp.Term.BACK_SLASH):
+                        # TODO: consume number, check for validality
+                        pass
 
 
-            lt_pt += 1
-        
-        addEvalValue(st_pt, lt_pt) # Add final value
-        
-        # Check if a sequence was found
-        if len(retVal) == 1 and not WITHIN_SEQ:
-            return retVal[0] # Incomplete
-        else:
-            return retVal
+                lt_pt += 1
+            
+            addEvalValue(st_pt, lt_pt) # Add final value
+            
+            # Check if a sequence was found
+            if len(retVal) == 1 and not WITHIN_SEQ:
+                return retVal[0] # Incomplete
+            else:
+                return retVal
 
 
     # =======================================
@@ -764,8 +820,8 @@ class SearchExp(object):
         """
         Evaluate an entire SearchExp Chain comparing each value from a stack
         Returns bool if the SearchExpChain matches all values.
-        Fails fast with AND logic operators. Succeeds fast with OR logic.
-        NOTE: Parser doesn't handle brackets or NOT
+        Fails fast with AND logic operators. Returns fast with OR logic.
+        NOTE: Parser doesn't handle brackets or NOT brackets
 
         compValues is a List of values to compare vs each SearchExp in the chain
         searchExpChain is the chain to eval
@@ -778,17 +834,17 @@ class SearchExp(object):
         currChain:SearchExp.Chain = searchExpChain
 
         while currChain:
-            if currChain.isSearchExp():
+            if currChain.isSearchExp:
                 if currChain.isSingleLinkValid():
-                    currChain.searchExp.preCalcValue()
-                    evalBuffer.append(SearchExp.EvalSearchExp2(compareValueCopy.pop(0), currChain.searchExp))
+                    currChain.obj.preCalcValue()
+                    evalBuffer.append(SearchExp.EvalSearchExp2(compareValueCopy.pop(0), currChain.obj))
                 elif not discardInvalid:
                     evalBuffer.append(False)
                 else:
                     logicOp = None # Pop logicOp, treat first as empty
-            else:
+            elif currChain.isLogicOp:
                 # TODO: Check logicOp is empty before overwrite
-                logicOp = currChain.logicOp
+                logicOp = currChain.obj
                 compareValueCopy.pop(0)
                 # NOTE: If brackets are added, simply recurse when bracket found and return answer
 
@@ -796,13 +852,17 @@ class SearchExp(object):
                     logicOp == SearchExp.Term.LogicOp.And and evalBuffer[-1] == False:
                     # Shortcut, skip the next searchExp 
                     logicOp = None
-                    if currChain.next.isSearchExp():
+                    # TODO: Why is the previous value not popped? 
+                    if currChain.next.isSearchExp:
                         currChain = currChain.next
                         if currChain: 
                             currChain = currChain.next # Skip to next chain
                         continue
+            else:
+                raise Exception(f"Invalid chainType {currChain.type} detected, exiting")
             
-            # Evaluate Logic OP, VAL1 OP VAL2 and reduce
+            # Evaluate VAL1 logic_OP VAL2 and reduce
+            # TODO: With brackets, recurse
             if logicOp and len(evalBuffer) > 1:
                 ans:bool = None
                 val1:bool = evalBuffer.pop(-1)
@@ -820,10 +880,10 @@ class SearchExp(object):
         if len(evalBuffer) == 1:
             return evalBuffer[-1]
         else:
-            raise Exception(f"Failed to parse SearchExp.Chain, final buffer{evalBuffer}")
+            raise Exception(f"Failed to parse SearchExp.Chain, final buffer {evalBuffer}")
 
     @staticmethod
-    @deprecated("Use EvalSearchExp2 instead, this uses old compare functions")
+    # @deprecated("Use EvalSearchExp2 instead, this uses old compare functions")
     def EvalSearchExp(compValue:Any, searchExp:"SearchExp") -> bool:
         """
         Deprecated; This uses the older eval system & old comparison functions
@@ -931,7 +991,7 @@ class SearchExp(object):
         See Implementation Notes for exact comparisons
         """
         
-        searchCompOp:"SearchExp.Term.CmpOp" = searchExp.compareOp
+        searchCompOp:SearchExp.Term.CmpOp = searchExp.compareOp
 
         propCmpObj:SearchExp.CmpObj = SearchExp.CmpObj(propValue)
         compCmpObj:SearchExp.CmpObj = SearchExp.CmpObj(searchExp.preCalcValue())
@@ -1123,7 +1183,7 @@ class SearchExp(object):
         raise Exception(f"Wrong operand sent {numOp}")
     
     @staticmethod
-    @deprecated("Used for testing purposes only")
+    # @deprecated("Used for testing purposes only")
     def TestValueCompare(val1, val2, cmp):
         """
         Test function for quick Python variable comparisons
@@ -1131,12 +1191,12 @@ class SearchExp(object):
         # valObj = SearchExp.CmpObj(val1)
         # val2Obj = SearchExp.CmpObj(val2)
         se = SearchExp.ParseText(f'prop {cmp} {val2}')
-        return SearchExp.EvalSearchExp2(val1, se.searchExp)
+        return SearchExp.EvalSearchExp2(val1, se.obj)
     
     ## --------------------- old comparisons -------------
 
     @staticmethod
-    @deprecated("Use SequenceComparisonHandler")
+    # @deprecated("Use SequenceComparisonHandler")
     def SeqCompareValue(leftSeq:Any, rightVal:Any, compOp:Term.CmpOp=Term.CmpOp.Equals) -> bool:
         """
         Check through sequence and determine if rightVal is within sequence"""
@@ -1148,7 +1208,7 @@ class SearchExp(object):
         return False
     
     @staticmethod
-    @deprecated("CompareVal object can natively compare any types within a set or sequence")
+    # @deprecated("CompareVal object can natively compare any types within a set or sequence")
     def SeqSetContains(leftSeq:Any, rightSeq:Any):
         """
         Check if rightSeq is a subset of leftSeq
@@ -1167,7 +1227,7 @@ class SearchExp(object):
         return size == len(leftSet)
         
     @staticmethod
-    @deprecated("Comparisons are managed per operator instead of 1 big function")
+    # @deprecated("Comparisons are managed per operator instead of 1 big function")
     def CompareValue(searchCompOp:"SearchExp.Term.CmpOp", leftVal:Any, rightVal:Any) -> bool:
         """
         Compare 2 values using an operator. 
@@ -1209,8 +1269,6 @@ class SearchExp(object):
             return rightVal in leftVal
         elif searchCompOp == SearchExp.Term.CmpOp.NotHas:
             return rightVal not in leftVal        
-    
-
 
     # =============================================
     # Parser
@@ -1234,8 +1292,18 @@ class SearchExp(object):
     @staticmethod
     def Parse(search_string:str, includeTypeHint=False) -> Tuple["SearchExp.Chain", List[Union[int,int]]]:
         """
-        SearchExp String parser, returns a Tuple of SearchExps
-        Also returns a type-hint so the string can be styled
+        SearchExp String parser
+
+        Logic is as follows
+        1. Consume all letters until a PERIOD or CMP_OP
+        2. Once a space or non-cmp_op letter is reached, check if it is valid.
+            If not, assume its malformed and continue
+        3. All letters are consumed as 1 cmp value until LOGIC_OP is reached
+        4. Consume OP like cmp_op, then continue until non-logic is found.
+        
+        Returns 
+        1. a Tuple of SearchExps Chains
+        2. type-hint of indexes so the string can be styled
         """
         # Oh look, another parser
         # TODO: Brackets, Double Quotes, edge cases are not supported currently
@@ -1264,8 +1332,8 @@ class SearchExp(object):
             nonlocal readMode, deferLetterMovement, spaceOffset, track_pt, lt_pt
             readMode = rm
 
-            if currChain.isEmpty() and readMode != SearchExp.ReadMode.Logical: # Create new chain for prop
-                currChain.searchExp = SearchExp()
+            if currChain.isEmpty and readMode != SearchExp.ReadMode.Logical: # Create new chain for prop
+                currChain.obj = SearchExp.Chain.CreateSearchExp()
 
             deferLetterMovement = True
             # spaceOffset = 0
@@ -1275,8 +1343,8 @@ class SearchExp(object):
             s_lt:str = search_string[lt_pt] if lt_pt < string_len else EOL # current string being parsed
             # NOTE: Python treats 0 as falsy
             
-            str_end:str = lt_pt  - spaceOffset  # end of parsed word with trailing spaces removed
-            op_end:str = lt_pt                  # end of parsed word
+            str_end:int = lt_pt  - spaceOffset  # end of parsed word with trailing spaces removed
+            op_end:int = lt_pt                  # end of parsed word
             # op= lt_pt or lt_pt+buffer (lt is always excluded)
             # non-char= lt_pt-space or lt_pt-space+buffer
 
@@ -1284,24 +1352,24 @@ class SearchExp(object):
             if readMode in [SearchExp.ReadMode.Pre_Prop, SearchExp.ReadMode.Pre_Value]: 
                 
                 if s_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON: # Found comparison operator before finding next word
-                    if not currChain.isEmpty() and not currChain.isSearchExp(): # Skipping Value|Prop to new SearchExp
-                        currChain = currChain.link(SearchExp.Chain(searchExp=SearchExp())) # Create a new chain separating it from operator
+                    if not currChain.isEmpty and not currChain.isSearchExp: # Skipping Value|Prop to new SearchExp
+                        currChain = currChain.link(SearchExp.Chain.CreateSearchExp()) # Create a new chain separating it from operator
                     changeMode(SearchExp.ReadMode.Comparison)
                 
-                elif s_lt in SearchExp.Term.LOGICAL: # Change to logical mode, didn't find prop/value
+                elif s_lt in SearchExp.Term.LogicOp.ALL: # Change to logical mode, didn't find prop/value
                     changeMode(SearchExp.ReadMode.Logical)
 
-                elif s_lt != SearchExp.Term.SPACE: # word found, change to Prop/Value readMode
+                elif s_lt != SearchExp.Term.ParseOp.SPACE: # word found, change to Prop/Value readMode
                     if readMode == SearchExp.ReadMode.Pre_Prop:
-                        if not currChain.isEmpty() and not currChain.isSearchExp(): # separating it from last operator/searchExp
-                            currChain = currChain.link(SearchExp.Chain(searchExp=SearchExp()))
+                        if not currChain.isEmpty and not currChain.isSearchExp: # separating it from last operator/searchExp
+                            currChain = currChain.link(SearchExp.Chain.CreateSearchExp())
                     nextStringReadMode:SearchExp.ReadMode = \
                         SearchExp.ReadMode.Prop if (readMode == SearchExp.ReadMode.Pre_Prop) else SearchExp.ReadMode.Value
                     changeMode(nextStringReadMode)
 
             # Object + Property retrieval
             elif readMode == SearchExp.ReadMode.Prop: 
-                if s_lt == SearchExp.Term.PERIOD: # Get obj
+                if s_lt == SearchExp.Term.ParseOp.PERIOD: # Get obj
                     if lt_pt-track_pt > 0: # only add if object str > 0
                         currChain.searchExp.obj = search_string[track_pt:str_end] # exclude period
                         if includeTypeHint:
@@ -1333,7 +1401,7 @@ class SearchExp(object):
 
             # Get value
             elif readMode == SearchExp.ReadMode.Value: # Value 
-                if s_lt==EOL or s_lt in SearchExp.Term.LOGICAL:
+                if s_lt==EOL or s_lt in SearchExp.Term.LogicOp.ALL:
                     currChain.searchExp.value = search_string[track_pt:str_end]
 
                     if includeTypeHint:
@@ -1342,13 +1410,13 @@ class SearchExp(object):
 
             # Logical operator
             elif readMode == SearchExp.ReadMode.Logical: 
-                if s_lt==EOL or s_lt not in SearchExp.Term.LOGICAL:
+                if s_lt==EOL or s_lt not in SearchExp.Term.LogicOp.ALL:
                     logicOp = search_string[track_pt:op_end]
                     
-                    if currChain.isEmpty():
-                        currChain.logicOp=logicOp
+                    if currChain.isEmpty:
+                        currChain.obj = logicOp
                     else:
-                        currChain = currChain.link(SearchExp.Chain(logicOp=logicOp))
+                        currChain = currChain.link(SearchExp.Chain.CreateLogicOp(logicOp))
                     
                     if includeTypeHint:
                         typeHint.append([track_pt, op_end])
@@ -1356,7 +1424,7 @@ class SearchExp(object):
                     lt_pt = skipSpaces(search_string, lt_pt)
                     changeMode(SearchExp.ReadMode.Pre_Prop)
 
-            if s_lt == SearchExp.Term.SPACE:
+            if s_lt == SearchExp.Term.ParseOp.SPACE:
                 spaceOffset += 1
             else:
                 spaceOffset = 0
