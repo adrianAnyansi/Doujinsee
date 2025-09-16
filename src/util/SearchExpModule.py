@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from typing import (Any, Self, Sequence, Type, Sequence, 
                     Iterable, Tuple, List, Union, 
-                    Set, Dict, Type)
+                    Set, Dict, Type, TypeAlias)
 import yaml
 from util.FuzzyMatchModule import FuzzyMatch
 from enum import Enum, StrEnum, nonmember
@@ -9,6 +9,7 @@ from dds_utils import skipSpaces, makeTextCharFormat
 import logging
 from PyQt6.QtGui import QColor
 from string import digits as STRING_DIGITS
+from string import ascii_letters
 # from warnings import deprecated
 
 class SearchExp(object):
@@ -106,6 +107,8 @@ class SearchExp(object):
             SPACE = ' '
             COMMA = ','
             BACK_SLASH = '/'
+            OPEN_SQ_BRACKET = '['
+            CLOSE_SQ_BRACKET = ']'
 
     def __init__(self, search_str:str=None) -> None:
         """
@@ -537,13 +540,11 @@ class SearchExp(object):
     class Parser(object):
         "Parsers strings to SearchExp and parsers user values to valid cmpObj objects"
 
-        OPEN_SQ_BRACKET = '['
-        CLOSE_SQ_BRACKET = ']'
-        
         # DIGIT_CHAR = set('1234567890')
         NUMERIC_CHAR = set('1234567890.-')
         DATESTR_CHAR = set('1234567890') # 12/04/23
         DATESTR_CONTROL = set('/:')
+        ALPHA_PERIOD = set(ascii_letters+'.')
         # R_DATESTR_TYPE = set('hdwmy')
         STR_NUM_MAPPING = {str(digit):digit for digit in range(0,10)}
 
@@ -587,7 +588,7 @@ class SearchExp(object):
             elif value_str == '':
                 return ''
             
-            DBL_QUOTE_flag:bool = False # State for string-only
+            IN_DBL_QUOTE_flag:bool = False # State for string-only
             
             WITHIN_SEQ:bool = False     # State for sequences
             IS_SEQ:bool = False         # sequence exists
@@ -640,9 +641,9 @@ class SearchExp(object):
                 """
                 numValue = 0
                 # for lt in int_char:
-                if int_char not in SearchExp.NUMERIC_CHAR:
+                if int_char not in SearchExp.Parser.NUMERIC_CHAR:
                     return None
-                numValue = numValue * 10 + SearchExp.castSingleDigit(int_char)
+                numValue = numValue * 10 + SearchExp.Parser.castSingleDigit(int_char)
                 return numValue
             
             def parseDate(date_str) -> SearchExp.CmpDate:
@@ -735,13 +736,13 @@ class SearchExp(object):
                 # Control characters
                 # ---
                 if curr_lt == SearchExp.Term.ParseOp.DOUBLE_QUOTE:
-                    if not DBL_QUOTE_flag:
+                    if not IN_DBL_QUOTE_flag:
                         isNumber = False
                         isBool = False
                         isDateStr = False
-                    DBL_QUOTE_flag = not DBL_QUOTE_flag # flip flag
+                    IN_DBL_QUOTE_flag = not IN_DBL_QUOTE_flag # flip flag
 
-                elif DBL_QUOTE_flag:
+                elif IN_DBL_QUOTE_flag:
                     isValue = True # every char is a value in quotes
                     pass # ignore all processing, count as string
 
@@ -760,10 +761,6 @@ class SearchExp(object):
                     addEvalValue(st_pt, lt_pt)
                     st_pt = lt_pt+1 # skip ] & ,
 
-                # elif WITHIN_SEQ and curr_lt == SearchExp.Term.COMMA:
-                #     addEvalValue(st_pt, lt_pt)
-                #     st_pt = lt_pt+1 # skip ,
-
                 else: # Value Processing
 
                     # If its a bool, turn off number processing
@@ -775,12 +772,12 @@ class SearchExp(object):
                     # if numeric, add to numValue
                     if ltIsDigit and (isNumber or isDateStr):
                         numValue = 0 if numValue == None else numValue
-                        numValue = numValue * 10 + SearchExp.castSingleDigit(curr_lt)
+                        numValue = numValue * 10 + SearchExp.Parser.castSingleDigit(curr_lt)
                         if fraction_loc != None:
                             fraction_loc += 1
 
                     # Numeric Evaluation for decimal
-                    isNumber &= noBetweenSpace and curr_lt in SearchExp.NUMERIC_CHAR
+                    isNumber &= noBetweenSpace and curr_lt in SearchExp.Parser.NUMERIC_CHAR
                     if (curr_lt == SearchExp.Term.ParseOp.PERIOD):
                         if fraction_loc != None:
                             isNumber = False
@@ -794,8 +791,8 @@ class SearchExp(object):
 
                     # Date Evaluation
                     # NOTE: 
-                    isDateStr &= noBetweenSpace and curr_lt in SearchExp.DATESTR_CONTROL
-                    if (curr_lt == SearchExp.Term.BACK_SLASH):
+                    isDateStr &= noBetweenSpace and curr_lt in SearchExp.Parser.DATESTR_CONTROL
+                    if (curr_lt == SearchExp.Term.ParseOp.BACK_SLASH):
                         # TODO: consume number, check for validality
                         pass
 
@@ -809,6 +806,133 @@ class SearchExp(object):
                 return retVal[0] # Incomplete
             else:
                 return retVal
+
+        class TypeHint(object):
+            type: str
+            start: int
+            end: int
+            
+            class Type(StrEnum):
+                Obj = "ReadableObject"
+                Prop = "ReadableProperty"
+                Cmp = "ComparisonOperator"
+                Val = "CompareValue"
+                Lgc = "LogicalOperator"
+                Bck = "Bracket"
+                Err = "KeyError"
+
+        TypeHintType:TypeAlias = TypeHint.Type
+
+        class State(object):
+            class Mode(Enum):
+                Prop_Obj = 1
+                Comparison = 2
+                Value = 3
+                Logical = 4
+                Unknown = 5
+                
+            mode: "SearchExp.Parser.State.Mode" = Mode.Prop_Obj
+            lt_pt: int = 0  # Current letter pointer
+            mode_pt: int = 0    # Last letter pointer during mode change
+            last_period: int = None # Keep track of period for obj.prop
+            startChain: "SearchExp.Chain"   # Start of chain
+            currChain: "SearchExp.Chain"    # chain being edited
+            includeTypeHint: bool
+            typeHintTyped:List["SearchExp.Parser.TypeHint"] # List of type hints
+            # typeHint:List[Tuple[int,int]] # Only parsed values
+
+            def initChain(self, chain):
+                self.startChain = chain
+                self.currChain = chain
+                return self.currChain
+            
+            def changeMode(self, new_mode:"SearchExp.Parser.State.Mode"):
+                self.mode = new_mode
+                self.mode_pt = self.lt_pt
+            
+            def addTypeHint(self, type:"SearchExp.Parser.TypeHint.Type", start_idx:int=None, end_idx:int=None):
+                "Helper func to quickly add type hint"
+                if self.includeTypeHint:
+                    start_idx = start_idx or self.mode_pt
+                    end_idx = end_idx or self.lt_pt
+                    self.typeHintTyped.append(
+                        SearchExp.Parser.TypeHint(type=type,
+                                start_idx=start_idx, end_idx=end_idx))
+                    
+            def Parse_Comparison(self, curr_lt:str):
+                """
+                Parse through a comparison operator
+                """
+                if curr_lt not in SearchExp.Term.CmpOp.LT_OF_COMPARISON:
+                    cmpOp:str = currStr()
+                    # verify that this is valid
+                    state.currChain.searchExp.compareOp = cmpOp
+                    state.addTypeHint(SearchExp.Parser.TypeHintType.Cmp)
+                    # ff and go to value
+
+        StateMode:TypeAlias = State.Mode
+
+        @staticmethod
+        def ParseSearchExpStr(search_string:str, includeTypeHint=False
+                ) -> Tuple["SearchExp.Chain", List[Union[int, int]]]:
+            """
+            Updated SearchExp Parser
+
+            Tries a simple effort parsing of the expression using the user
+            parser for value parsing
+            """
+
+            def ffwdSpaces():
+                while search_string[state.lt_pt] == SearchExp.Term.ParseOp.SPACE:
+                    state.lt_pt += 1
+                    state.mode_pt = state.lt_pt
+
+            def currStr():
+                return search_string[state.mode_pt:state.lt_pt]
+            
+            state = SearchExp.Parser.State()
+
+            
+
+            state.initChain(SearchExp.Chain())
+            ffwdSpaces() # Skip leading spaces
+
+            while (state.lt_pt < len(search_string)):
+                
+                curr_lt:str = search_string[state.lt_pt]
+                
+                if state.mode in [SearchExp.Parser.State.Mode.Prop_Obj]:
+                    if curr_lt == SearchExp.Term.ParseOp.PERIOD: # keep track of period
+                        if state.last_period != None: # TODO: Ignore right now but this is an error
+                            pass
+
+                        if len(currStr()) > 0: # Ensure obj str exists
+                            state.currChain.CreateSearchExp()
+                            state.currChain.searchExp.obj = currStr() # exclude period
+                            state.addTypeHint(SearchExp.Parser.TypeHint.Type.Obj,
+                                        state.mode_pt, state.lt_pt-1)
+                        state.last_period = state.lt_pt
+                    # End of prop, save value
+                    elif curr_lt not in SearchExp.Parser.ALPHA_PERIOD:
+                        state.currChain.CreateSearchExp() # cast to searchExp
+                        [st, ed] = [state.mode_pt, state.lt_pt] \
+                            if state.last_period == None else \
+                            [state.last_period, state.lt_pt]
+                        
+                        state.currChain.searchExp.prop = search_string[st:ed]
+                        state.last_period = None
+
+                        if curr_lt == SearchExp.Term.ParseOp.SPACE:
+                            ffwdSpaces()
+
+                        if curr_lt in SearchExp.Term.CmpOp.ALL:
+                            state.changeMode(SearchExp.Parser.State.Mode.Comparison)
+                        else:
+                            # Parser Error, comparison symbol expected
+                            pass
+
+
+                    
 
 
     # =======================================

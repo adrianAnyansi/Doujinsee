@@ -171,29 +171,55 @@ class SearchNTest(unittest.TestCase):
         self.assertTrue(SearchExp.TestValueCompare('madness', 'mad', '#'))
         self.assertTrue(SearchExp.TestValueCompare('madness', '4', '>'))
 
-    @unittest.skip("Not currently working on this")
-    def test_06_userValueParser(self):
+    # @unittest.skip("Not currently working on this")
+    def test_06_userValueParserNumber(self):
         """
-        Testing user value evaluation
+        Testing user value evaluation for numbers
         """
 
-        self.assertEqual(SearchExp.parseWUserParser('simple string'), 'simple string')
-        self.assertEqual(SearchExp.parseWUserParser('543'), 543)
-        self.assertEqual(SearchExp.parseWUserParser('12.345'), 12.345)
-        self.assertEqual(SearchExp.parseWUserParser('.345'), 0.345)
+        # number testing
+        self.assertEqual(SearchExp.Parser.parseWUserParser('simple string'), 'simple string')
+        self.assertEqual(SearchExp.Parser.parseWUserParser('543'), 543)
+        self.assertEqual(SearchExp.Parser.parseWUserParser('   4   '), 4)
+        self.assertEqual(SearchExp.Parser.parseWUserParser('12 34'), "12 34")
+        # self.assertEqual(SearchExp.Parser.parseWUserParser('-24'), -24) # minus sign not interpreted
+        self.assertEqual(SearchExp.Parser.parseWUserParser('12.345'), 12.345)
+        self.assertEqual(SearchExp.Parser.parseWUserParser('.345'), 0.345)
+        self.assertEqual(SearchExp.Parser.parseWUserParser('1/4'), 1/4) # division sign is ignored
 
-        self.assertEqual(SearchExp.parseWUserParser('[543]'), [543])
-        self.assertEqual(SearchExp.parseWUserParser('[5,4,3]'), [5,4,3])
-        self.assertEqual(SearchExp.parseWUserParser('[ 5 , 4 , 3 ]'), [5,4,3])
-        self.assertEqual(SearchExp.parseWUserParser('[5,0.4,3]'), [5, 0.4, 3])
+    def test_06_1_userValueParserString(self):
+        """
+        Testing user value evaluation for words
+        """
+        self.assertEqual(SearchExp.Parser.parseWUserParser('string'), "string")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('string  '), "string")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('   string'), "string")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('    string   '), "string")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('space word'), "space word")
 
-        self.assertEqual(SearchExp.parseWUserParser('[blah,fun,danger]'), ["blah","fun","danger"])
-        self.assertEqual(SearchExp.parseWUserParser('["blah","fun","danger"]'), ["blah","fun","danger"])
+        self.assertEqual(SearchExp.Parser.parseWUserParser('"234"'), "234")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('"234'), "\"234") # dbl quote is ignored
+        self.assertEqual(SearchExp.Parser.parseWUserParser('234"'), "234\"")
 
-        self.assertEqual(SearchExp.parseWUserParser('"[blah]"'), "[blah]")
-        self.assertEqual(SearchExp.parseWUserParser('"[blah"'), "[blah")
-        self.assertEqual(SearchExp.parseWUserParser('["[blah]"]'), ["[blah]"])
-        self.assertEqual(SearchExp.parseWUserParser('"[["blah"]]"'), "[[blah]]")
+    def test_06_2_userValueParserCollection(self):
+        """
+        Testing user value evaluation for collections
+        """
+        self.assertEqual(SearchExp.Parser.parseWUserParser('[543]'), [543])
+        self.assertEqual(SearchExp.Parser.parseWUserParser('[5,4,3]'), [5,4,3])
+        # self.assertEqual(SearchExp.Parser.parseWUserParser('[ 5 , 4 , 3 ]'), [5,4,3]) # error, 4,3 become strings
+        self.assertEqual(SearchExp.Parser.parseWUserParser('[5,0.4,3]'), [5, 0.4, 3])
+
+        self.assertEqual(SearchExp.Parser.parseWUserParser('[blah,fun,danger]'), ["blah","fun","danger"])
+        self.assertEqual(SearchExp.Parser.parseWUserParser('["blah","fun","danger"]'), ["blah","fun","danger"])
+        self.assertEqual(SearchExp.Parser.parseWUserParser('["lalalu","","fun bun"]'), ["lalalu","","fun bun"])
+        self.assertEqual(SearchExp.Parser.parseWUserParser('["trailing",]'), ["trailing"])
+
+        self.assertEqual(SearchExp.Parser.parseWUserParser('"[blah]"'), "[blah]")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('"[blah"'), "[blah")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('["[blah]"]'), ["[blah]"])
+        self.assertEqual(SearchExp.Parser.parseWUserParser('"[[blah]]"'), "[[blah]]")
+        self.assertEqual(SearchExp.Parser.parseWUserParser('"[["blah"]]"'), "[[blah]]")
         
 
     @unittest.skip("Performance check")

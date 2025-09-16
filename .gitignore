@@ -1,6 +1,4 @@
-__pycache__/*
-*/__pycache__/*
-*/*/__pycache__/*
+*.py[codz]
 comicrack_reference/*
 example_comics/*
 cover_pages/*

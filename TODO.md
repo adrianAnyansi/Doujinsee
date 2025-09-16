@@ -13,6 +13,17 @@ Disclaimer
 
   Move SearchExp parser into class
 
+## Going to simplify the parser a bunch
+First I was trying for a best guess effort for the parser, but it's greatly complicating the logic so I'm going to be more precise then add edge-cases on top. I am the only current user and the point of highlighting is to point out obvious mistakes.
+
+<obj>.<prop> are both [a-z], meaning that they end at a space or non-A-Z char.
+
+Then an operator is expected, where I can be certain the letters match with operator chars. If there's no match, go straight to <value>. If there's a partial match, best effort it based on length/similarity.
+
+Value can be any char and has special rules which is why it's an issue. It needs it's own separate parser as I want to be able to slot the user parser in. 
+1. Any grouping [], "", {} should count as a closure/block. Since value can contain any string value, using closures correctly is important. Otherwise a space counts as end.
+Use "word with spaces" for spaces, no other type needs it.
+
 # Misc
 
 ## UI clean-up after mock
