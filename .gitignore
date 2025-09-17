@@ -10,3 +10,5 @@ src/settings/*
 NEWLY/*
 test_comics/*
 tag_style/*
+*.lprof
+out/*

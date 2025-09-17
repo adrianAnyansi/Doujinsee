@@ -150,6 +150,9 @@ Im not doing unary NOT (i.e !<searchExp>). Here is the reasoning.
   You can't invert a single value like !value so there's no reason to do that
   The only case is for multiple searchexp (!(<searchExp> & <searchExp>)) but that could be written as 
     <inv_searchExp> | <inv_searchExp> and be more clear.
+  I.E:  !(artist # A & pageCount > 20) => artist !# A | pageCount < 20
+  But this query is not a filter because you could just write the 2nd one.
+
   While I am a programmer, NOT cases are unclear to non-programmers and adds a decent amount of complexity.
   I haven't made big use of shelving, but if I feel the need to add it, its not significant work.
   I will add restrictions:

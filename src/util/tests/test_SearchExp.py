@@ -13,7 +13,6 @@ from string import ascii_letters
 # from dds_utils import *
 from util.SearchExpModule import SearchExp
 from data.DatabaseModules import Comic
-from util.FuzzyMatchModule import FuzzyMatch, fuzzyMatchRecursive
 
 unittestLogger = logging.getLogger(__name__)
 
@@ -21,6 +20,8 @@ class SearchNTest(unittest.TestCase):
     """
     Testing SearchExp equations and output
     """
+    
+    # Test all the comparisons between value types
 
     def test_01_EqualsEquations(self):
         "Test simple equals comparisons"
@@ -157,7 +158,7 @@ class SearchNTest(unittest.TestCase):
 
     def test_05_parseSE(self):
         """
-        Tests evaluating SearchExpressions and operators
+        Tests ensuring the correct operators are picked
         """
 
         self.assertTrue(SearchExp.TestValueCompare(5, 5, '='))
@@ -238,6 +239,61 @@ class SearchNTest(unittest.TestCase):
             parse_func("string")
             parse_func("[1,2,3]")
             parse_func('["blah","fun","danger"]')
+
+
+    # ------------- Parser Processor testing --------------------------
+    def test_07_CompareParserTest(self):
+        "Test compare parser processor"
+
+        testStr = "<= abc"
+        state = SearchExp.Parser.State(
+            parse_str=testStr,
+            buildTypeHint=True,
+            start_mode=SearchExp.Parser.State.Mode.Comparison
+        )
+
+        self.assertEqual(testStr+'\v', state.parse_str)
+
+        # first check on < is valid
+        SearchExp.Parser.ComparisonParser.ProcessMode(state)
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        # 2nd check on = is valid
+        SearchExp.Parser.ComparisonParser.ProcessMode(state)
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        # 3rd check on ' ' is invalid
+        # ffwd to mode value since next valid is 'a'
+        SearchExp.Parser.ComparisonParser.ProcessMode(state)
+        self.assertNotEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Value)
+        self.assertEqual(state.currLt, 'a')
+        # check typehint and object
+        self.assertEqual(state.currChain.searchExp.compareOp, SearchExp.Term.CmpOp.LessEquals)
+        self.assertEqual(state.typeHintTyped[0].type, 
+                         SearchExp.Parser.TypeHintType.Cmp)
+        self.assertEqual(state.typeHintTyped[0].span, (0,2))
+        [st,ed] = state.typeHintTyped[0].span
+        self.assertEqual(state.parse_str[st:ed], '<=')
+
+        # test with invalid operator and state transition
+        testStr = "<<&"
+        state = SearchExp.Parser.State(
+            parse_str=testStr,
+            buildTypeHint=True,
+            start_mode=SearchExp.Parser.State.Mode.Comparison
+        )
+        state.initChain(SearchExp.Chain.CreateSearchExp()) # create to verify compareOp isnt set
+
+        # process until state change
+        while(state.mode == SearchExp.Parser.State.Mode.Comparison):
+            SearchExp.Parser.ComparisonParser.ProcessMode(state)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.currLt, '&')
+        self.assertEqual(state.currChain.searchExp.compareOp, None)
+        self.assertEqual(state.typeHintTyped[0].type, 
+                         SearchExp.Parser.TypeHintType.Err)
+        self.assertEqual(state.typeHintTyped[0].span, (0,2))
+        self.assertEqual(state.parse_str[slice(*state.typeHintTyped[0].span)], '<<')
         
 
     # ------------- SearchExp Parser -----------------

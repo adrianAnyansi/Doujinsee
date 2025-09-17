@@ -3,15 +3,63 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-  Small fixes
-  Add UI close btn for QuickTag? (dont need rn)
-  Add Numpad buttons for comic traversal
-  Add function to split based on cursor for titles
   Partial for SearchExp
-  UI mocking and then more work
-  Add shortcut to moving pages in PageEditor
-
   Move SearchExp parser into class
+
+  UI mocking and then more work
+  Add key shortcut to moving pages in PageEditor
+
+
+## Notes from past self
+  Cant use numpad scrolling cause textbox would need to override and ignore them
+    Ctrl+., is better cause its next to Ctrl+/ without changing hand positions
+
+## Parser notes
+  Been rewriting and fixing a bunch of SearchExp stuff, it'd be worth it eventually. Putting those working notes here.
+
+  obj.prop is going to be in 1 section.
+  I have the EOL letter so I dont have to break out of the loop to end a state.
+
+  I was thinking during parsing, changing state involves multiple stages since it's not perfectly linear; i.e
+
+  A. After prop is complete, save information and reset state
+  B. If space is next, keep moving until a non-space is found.
+      1. If a comparison is found, move to compare state
+      2. If logical is found, move to logic state
+      3. If neither, go value
+> Now the problem is that I think B.2 and B.3 should be marked as invalid and just error out the whole string-
+  The original intention of SearchExp was to be super forgiving so that a complete noob can use it- but thats just not the design space a non-coder will use. Its the equivalent of HTML where it tries not to break, cause like 1 > doesn't matter much. Forgetting a property can be ignored, lets add a bunch of defaults.
+  I've gone back on this- the parser is way too simple to really make these guesses. Take B.2, the entire first part is just invalid, the parser can just say "Yeah I CANT read this." But for partial, while editing I want to keep the 2nd part if it's readable, so if B.2 does happen, then I want to error and parse the remainder.
+
+  So yeah, basically I'm defining the states that are not partial happy but ignoring states that should auto-fail.
+
+Prop -> Cmp, Lgc, Value
+Cmp -> Value, Lgc
+Value -> Lgc, Prop, Cmp, 
+
+Lgc overlaps with !( bracket, again NOT brackets is not allowed
+
+General logic for each step is this-
+I want to break it out since its complex but has structured components
+1. Assume I'm in the state, 
+  1. what special things should I do when reading letters in the state?
+  2. What exits the state?
+2. Is this value valid?
+  - YES
+    1. Perform SearchChain resolution for the state
+    2. Perform typehint resolution for the state
+  - NO
+    1. Perform SearchChain resolution
+    2. TypeHint error?? 
+3. Skip spaces
+4. What's the next state?
+  1. Given a list of letter checks, perform reconcilation depending on the state change
+    - Invalid changes cause another error
+
+Errors are weird, lets think about this.
+TypeHint can highlight intra prop stuff easily
+state transitions are odd, I can insert a 0-span to say things, but I don't know how to present it. Also there are fall-outs based on this, so while prop+cmp is valid individually, the whole SearchExp is invalid so that needs a larger typeHint too.
+Lets leave that for SearchChain hinting to do instead.
 
 ## Going to simplify the parser a bunch
 First I was trying for a best guess effort for the parser, but it's greatly complicating the logic so I'm going to be more precise then add edge-cases on top. I am the only current user and the point of highlighting is to point out obvious mistakes.
