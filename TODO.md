@@ -6,6 +6,7 @@ Disclaimer
   Partial for SearchExp
   Move SearchExp parser into class
 
+  Fix searchExp attrString (I removed the mapping before paring)
   UI mocking and then more work
   Add key shortcut to moving pages in PageEditor
 

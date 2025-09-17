@@ -294,9 +294,100 @@ class SearchNTest(unittest.TestCase):
                          SearchExp.Parser.TypeHintType.Err)
         self.assertEqual(state.typeHintTyped[0].span, (0,2))
         self.assertEqual(state.parse_str[slice(*state.typeHintTyped[0].span)], '<<')
+
+
+    def test_07_2_PropParserTest(self):
+        "Test Prop_obj parser processor"
+
+        testStr = "obj.prop     <  "
+        state = SearchExp.Parser.State(
+            parse_str=testStr,
+            buildTypeHint=True,
+            start_mode=SearchExp.Parser.State.Mode.Prop_Obj
+        )
+
+        self.assertEqual(testStr+'\v', state.parse_str)
+
+        while(state.mode == SearchExp.Parser.State.Mode.Prop_Obj):
+            SearchExp.Parser.PropDotObjParser.ProcessMode(state)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.currChain.searchExp.obj, 'obj')
+        self.assertEqual(state.currChain.searchExp.prop, 'prop')
+
+        # 2 test without obj but with period
+        state = SearchExp.Parser.State(
+            parse_str=".prop  & "
+        )
+        
+        while(state.mode == SearchExp.Parser.State.Mode.Prop_Obj):
+            SearchExp.Parser.PropDotObjParser.ProcessMode(state)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.currChain.searchExp.obj, None)
+        self.assertEqual(state.currChain.searchExp.prop, 'prop')
+
+        # 3 test without obj, only prop
+        state = SearchExp.Parser.State(
+            parse_str="prop3  abcd "
+        )
+        
+        while(state.mode == SearchExp.Parser.State.Mode.Prop_Obj):
+            SearchExp.Parser.PropDotObjParser.ProcessMode(state)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Value)
+        self.assertEqual(state.currChain.searchExp.obj, None)
+        self.assertEqual(state.currChain.searchExp.prop, 'prop3')
+
+    def test_07_3_ValueParserTest(self):
+        "Test Value parser processor"
+
+        testStr = "textValue     <  "
+        state = SearchExp.Parser.State(
+            parse_str=testStr,
+            buildTypeHint=True,
+            start_mode=SearchExp.Parser.State.Mode.Value
+        )
+
+        self.assertEqual(testStr+'\v', state.parse_str)
+
+        while(state.mode == SearchExp.Parser.State.Mode.Value):
+            SearchExp.Parser.ValueParser.ProcessMode(state)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.currChain.searchExp.value, 'textValue')
+
+        # 2 test text but has a logic op in the middle
+        state = SearchExp.Parser.State(
+            parse_str="longtext&continuedafter",
+            buildTypeHint=True,
+            start_mode=SearchExp.Parser.State.Mode.Value
+        )
+        
+        while(state.mode == SearchExp.Parser.State.Mode.Value):
+            SearchExp.Parser.ValueParser.ProcessMode(state)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.currChain.searchExp.value, "longtext")
+
+        # 3 test without obj, only prop
+        test_str2 = '"longtext&escaped%by<quotes  l "'
+        state = SearchExp.Parser.State(
+            parse_str=test_str2,
+            buildTypeHint=True,
+            start_mode=SearchExp.Parser.State.Mode.Value
+        )
+
+        
+        while(state.mode == SearchExp.Parser.State.Mode.Value):
+            SearchExp.Parser.ValueParser.ProcessMode(state)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Prop_Obj)
+        self.assertEqual(state.currChain.searchExp.value, test_str2[:-2])
         
 
     # ------------- SearchExp Parser -----------------
+    @unittest.skip("Deprecated searchExp Parser")
     def test_07_searchParser(self):
         "Test search parser"
 
