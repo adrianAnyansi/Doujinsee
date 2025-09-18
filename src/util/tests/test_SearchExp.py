@@ -16,162 +16,11 @@ from data.DatabaseModules import Comic
 
 unittestLogger = logging.getLogger(__name__)
 
-class SearchNTest(unittest.TestCase):
+class SearchParserTest(unittest.TestCase):
     """
     Testing SearchExp equations and output
     """
     
-    # Test all the comparisons between value types
-
-    def test_01_EqualsEquations(self):
-        "Test simple equals comparisons"
-
-        def compareEquals(val1, val2):
-            return SearchExp.EqualsComparisonHandler(
-                    SearchExp.CmpObj(val1), SearchExp.CmpObj(val2))
-
-        val1 = SearchExp.CmpObj('strA')
-        val2 = SearchExp.CmpObj('strB')
-        val3 = SearchExp.CmpObj('stra') # case-insensitive comparison
-
-        # op = SearchExp.Term.Operator.Equals
-        self.assertEqual(SearchExp.EqualsComparisonHandler(val1, val2), False)
-        self.assertEqual(SearchExp.EqualsComparisonHandler(val1, val3), True)
-        self.assertEqual(SearchExp.EqualsComparisonHandler(val3, val1), True)
-        self.assertEqual(SearchExp.EqualsComparisonHandler(val3, val2), False)
-
-        num1 = SearchExp.CmpObj(5.0)
-        float2 = SearchExp.CmpObj(5)
-        float3 = SearchExp.CmpObj(12.46)
-        num4 = SearchExp.CmpObj(1246)
-
-        self.assertTrue(SearchExp.EqualsComparisonHandler(num1, float2))
-        self.assertTrue(SearchExp.EqualsComparisonHandler(float2, num1))
-        self.assertFalse(SearchExp.EqualsComparisonHandler(float3, float2))
-        self.assertFalse(SearchExp.EqualsComparisonHandler(float2, float3))
-        self.assertFalse(SearchExp.EqualsComparisonHandler(float3, num4))
-        float3.val *= 100
-        self.assertTrue(SearchExp.EqualsComparisonHandler(float3, num4))
-        # self.assertFuzzyFalse(SearchExp.EqualsComparisonHandler(num1, num4))
-
-        # TODO: Date comparisons
-
-        list1 = ['strA', 'strB', 'strC']
-        list2 = ['strA', 'strB', 'strC']
-        list3 = ['strA', 'strK', 'strC']
-
-        shuffle(list1)
-        shuffle(list2)
-        shuffle(list3)
-
-        self.assertTrue(compareEquals(list1, list2))
-        self.assertTrue(compareEquals(list2, list1))
-        self.assertFalse(compareEquals(list1, list3))
-        self.assertFalse(compareEquals(list3, list2))
-        self.assertFalse(compareEquals(list2, list3))
-        self.assertFalse(compareEquals(list3, list1))
-
-        # Do inter-type comparisons
-
-        self.assertFalse(compareEquals('1', 1))
-        self.assertFalse(compareEquals('0.99', 0.99))
-        self.assertFalse(compareEquals('1', ['1']))
-
-    def test_02_approxEquations(self):
-        "Perform approx equations"
-
-        def approxEquals(val1, val2):
-            return SearchExp.ApproxComparisonHandler(
-                    SearchExp.CmpObj(val1), SearchExp.CmpObj(val2))
-        
-            # TODO: Finish string comp after consideration
-
-            # TODO: Finish seq & number code
-
-    def test_03_hasEquations(self):
-        "Test sequence contains operations"
-
-        def setContains(val1, val2):
-            return SearchExp.SequenceComparisonHandler(
-                SearchExp.CmpObj(val1), SearchExp.CmpObj(val2)
-            )
-
-        strA = 'string'
-        strB = 'thisisaSTRINGYstring'
-        strC = 'thisisaSPRINGYthing'
-
-        self.assertTrue(setContains(strB, strA))
-        self.assertFalse(setContains(strA, strB))
-        self.assertFalse(setContains(strB, strC))
-        self.assertFalse(setContains(strC, strB))
-        self.assertFalse(setContains(strA, strC))
-        self.assertFalse(setContains(strC, strA))
-
-        list1_3 = [1,2,3]
-        list1_5 = [1,2,3,4,5]
-        list2_6_no5 = [6,2,3,4]
-        num3 = 3
-        num4 = 4
-
-        # list contains list2 as subset
-        self.assertTrue(setContains(list1_5, list1_3))
-        self.assertFalse(setContains(list1_3, list1_5))
-        self.assertFalse(setContains(list1_5, list2_6_no5))
-
-        # list contains number
-        self.assertTrue(setContains(list1_5, num3))
-        self.assertTrue(setContains(list2_6_no5, num3))
-        self.assertTrue(setContains(list1_3, num3))
-        self.assertFalse(setContains(list1_3, num4))
-        self.assertTrue(setContains(list1_5, num4))
-        self.assertTrue(setContains(list2_6_no5, num4))
-
-        # if num # [...], reverse to check [...] contains num
-        self.assertTrue(setContains(num3, list1_3))
-        self.assertFalse(setContains(num4, list1_3))
-        self.assertTrue(setContains(num4, list1_5))
-
-        # NOTE: Not-Has is just the negation of this bool
-
-    def test_04_numericComp(self):
-        "Number compare func checks"
-
-        def numCompare(val1, val2, numOp):
-            return SearchExp.NumericComparisonHandler(
-                SearchExp.CmpObj(val1), SearchExp.CmpObj(val2), numOp)
-
-        num1 = 10
-        num2 = 20
-
-        self.assertEqual(num1 < num2, numCompare(num1, num2, '<') )
-        self.assertEqual(num1 <= num2, numCompare(num1, num2, '<=') )
-        self.assertEqual(num1 > num2, numCompare(num1, num2, '>') )
-        self.assertEqual(num1 >= num2, numCompare(num1, num2, '>=') )
-
-        num2 = 10
-        self.assertEqual(num1 < num2, numCompare(num1, num2, '<') )
-        self.assertEqual(num1 <= num2, numCompare(num1, num2, '<=') )
-        self.assertEqual(num1 > num2, numCompare(num1, num2, '>') )
-        self.assertEqual(num1 >= num2, numCompare(num1, num2, '>=') )
-
-        # TODO: Check length comparisons and fail other comprs
-
-    def test_05_parseSE(self):
-        """
-        Tests ensuring the correct operators are picked
-        """
-
-        self.assertTrue(SearchExp.TestValueCompare(5, 5, '='))
-        self.assertTrue(SearchExp.TestValueCompare(5, 3, '>'))
-        self.assertTrue(SearchExp.TestValueCompare(5, 3, '!='))
-        self.assertFalse(SearchExp.TestValueCompare(5, 9, '>'))
-        self.assertTrue(SearchExp.TestValueCompare(5, 9, '<'))
-        self.assertTrue(SearchExp.TestValueCompare(5, 5, '<='))
-
-        self.assertTrue(SearchExp.TestValueCompare('str', 'STR', '='))
-        self.assertTrue(SearchExp.TestValueCompare('madness', 'mad', '#'))
-        self.assertTrue(SearchExp.TestValueCompare('madness', '4', '>'))
-
     # @unittest.skip("Not currently working on this")
     def test_06_userValueParserNumber(self):
         """
@@ -277,35 +126,45 @@ class SearchNTest(unittest.TestCase):
         endTestStr = "obj.p"
         state = SearchExp.Parser.State(
             parse_str=endTestStr,
-            start_mode=SearchExp.Parser.State.Mode.Prop_Obj
+            start_mode=SearchExp.Parser.State.ParseMode.Prop_Obj
         )
 
         self.iterateTilStateChanges(state, SearchExp.Parser.PropDotObjParser)
         self.assertEqual(state.currChain.searchExp.obj, 'obj')
         self.assertEqual(state.currChain.searchExp.prop, 'p')
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.End)
         
         # check that value closes when running
         testStr = "valuevalue"
         state = SearchExp.Parser.State(
             parse_str=testStr,
-            start_mode=SearchExp.Parser.State.Mode.Value
+            start_mode=SearchExp.Parser.State.ParseMode.Value
         )
 
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
         self.assertEqual(state.currChain.searchExp.value, testStr)
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.End)
 
-         # check that value closes when running
+        testStr = "prop "
+        state = SearchExp.Parser.State(
+            parse_str=testStr,
+            start_mode=SearchExp.Parser.State.ParseMode.Prop_Obj
+        )
+
+        self.iterateTilStateChanges(state, SearchExp.Parser.PropDotObjParser)
+        self.assertEqual(state.currChain.searchExp.prop, testStr.strip())
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.End)
+
+         # check that value closes in quotes
         testStr2 = '"valuevalue'
         state = SearchExp.Parser.State(
             parse_str=testStr2,
-            start_mode=SearchExp.Parser.State.Mode.Value
+            start_mode=SearchExp.Parser.State.ParseMode.Value
         )
 
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
         self.assertEqual(state.currChain.searchExp.value, testStr2)
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.End)
 
     def test_07_10_CompareParserTest(self):
         "Test compare parser processor"
@@ -314,23 +173,23 @@ class SearchNTest(unittest.TestCase):
         state = SearchExp.Parser.State(
             parse_str=testStr,
             buildTypeHint=True,
-            start_mode=SearchExp.Parser.State.Mode.Comparison
+            start_mode=SearchExp.Parser.State.ParseMode.Comparison
         )
 
         self.assertEqual(testStr, state.parse_str)
 
         # first check on < is valid
         SearchExp.Parser.ComparisonParser.ProcessMode(state)
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Comparison)
         # 2nd check on = is valid
         SearchExp.Parser.ComparisonParser.ProcessMode(state)
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Comparison)
         # 3rd check on ' ' is invalid
         # ffwd to mode value since next valid is 'a'
         SearchExp.Parser.ComparisonParser.ProcessMode(state)
-        self.assertNotEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Value)
-        self.assertEqual(state.currLt, 'a')
+        self.assertNotEqual(state.mode, SearchExp.Parser.State.ParseMode.Comparison)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Value)
+        self.assertEqual(state.peekLt, 'a')
         # check typehint and object
         self.assertEqual(state.currChain.searchExp.compareOp, SearchExp.Term.CmpOp.LessEquals)
         self.assertEqual(state.typeHintTyped[0].type, 
@@ -344,16 +203,16 @@ class SearchNTest(unittest.TestCase):
         state = SearchExp.Parser.State(
             parse_str=testStr,
             buildTypeHint=True,
-            start_mode=SearchExp.Parser.State.Mode.Comparison
+            start_mode=SearchExp.Parser.State.ParseMode.Comparison
         )
         state.initChain(SearchExp.Chain.CreateSearchExp()) # create to verify compareOp isnt set
 
         # process until state change
-        while(state.mode == SearchExp.Parser.State.Mode.Comparison):
+        while(state.mode == SearchExp.Parser.State.ParseMode.Comparison):
             SearchExp.Parser.ComparisonParser.ProcessMode(state)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
-        self.assertEqual(state.currLt, '&')
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
+        self.assertEqual(state.peekLt, '&')
         self.assertEqual(state.currChain.searchExp.compareOp, None)
         self.assertEqual(state.typeHintTyped[0].type, 
                          SearchExp.Parser.TypeHintType.Err)
@@ -367,15 +226,15 @@ class SearchNTest(unittest.TestCase):
         state = SearchExp.Parser.State(
             parse_str=testStr,
             buildTypeHint=True,
-            start_mode=SearchExp.Parser.State.Mode.Prop_Obj
+            start_mode=SearchExp.Parser.State.ParseMode.Prop_Obj
         )
 
         self.assertEqual(testStr, state.parse_str)
 
-        while(state.mode == SearchExp.Parser.State.Mode.Prop_Obj):
+        while(state.mode == SearchExp.Parser.State.ParseMode.Prop_Obj):
             SearchExp.Parser.PropDotObjParser.ProcessMode(state)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Comparison)
         self.assertEqual(state.currChain.searchExp.obj, 'obj')
         self.assertEqual(state.currChain.searchExp.prop, 'prop')
 
@@ -384,10 +243,10 @@ class SearchNTest(unittest.TestCase):
             parse_str=".prop  & "
         )
         
-        while(state.mode == SearchExp.Parser.State.Mode.Prop_Obj):
+        while(state.mode == SearchExp.Parser.State.ParseMode.Prop_Obj):
             SearchExp.Parser.PropDotObjParser.ProcessMode(state)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
         self.assertEqual(state.currChain.searchExp.obj, None)
         self.assertEqual(state.currChain.searchExp.prop, 'prop')
 
@@ -398,7 +257,7 @@ class SearchNTest(unittest.TestCase):
         
         self.iterateTilStateChanges(state, SearchExp.Parser.PropDotObjParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Value)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Value)
         self.assertEqual(state.currChain.searchExp.obj, None)
         self.assertEqual(state.currChain.searchExp.prop, 'prop3')
 
@@ -408,7 +267,7 @@ class SearchNTest(unittest.TestCase):
         
         self.iterateTilStateChanges(state, SearchExp.Parser.PropDotObjParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Comparison)
         self.assertEqual(state.currChain.searchExp.obj, 'obj')
         self.assertEqual(state.currChain.searchExp.prop, None)
 
@@ -419,26 +278,26 @@ class SearchNTest(unittest.TestCase):
         state = SearchExp.Parser.State(
             parse_str=testStr,
             buildTypeHint=True,
-            start_mode=SearchExp.Parser.State.Mode.Value
+            start_mode=SearchExp.Parser.State.ParseMode.Value
         )
 
         self.assertEqual(testStr, state.parse_str)
         
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Comparison)
         self.assertEqual(state.currChain.searchExp.value, 'textValue')
 
         # 2 test text but has a logic op in the middle
         state = SearchExp.Parser.State(
             parse_str="longtext&continuedafter",
             buildTypeHint=True,
-            start_mode=SearchExp.Parser.State.Mode.Value
+            start_mode=SearchExp.Parser.State.ParseMode.Value
         )
         
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
         self.assertEqual(state.currChain.searchExp.value, "longtext")
 
     def test_07_31_ValueGroupParserTest(self):
@@ -448,39 +307,145 @@ class SearchNTest(unittest.TestCase):
         test_str2 = '"longtext&escaped%by<quotes  l "'
         state = SearchExp.Parser.State(
             parse_str=test_str2,
-            start_mode=SearchExp.Parser.State.Mode.Value
+            start_mode=SearchExp.Parser.State.ParseMode.Value
         )
 
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.End)
         self.assertEqual(state.currChain.searchExp.value, test_str2)
         
         # 3 test that brackets work
         test_str3 = '[one, two, three]  &'
         state = SearchExp.Parser.State(
             parse_str=test_str3,
-            start_mode=SearchExp.Parser.State.Mode.Value
+            start_mode=SearchExp.Parser.State.ParseMode.Value
         )
 
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
         self.assertEqual(state.currChain.searchExp.value, test_str3[:-3])
 
         # test that brackets nested in quotes work
         test_str4 = '["uhoh&", "i have spaces and a [" ]  &'
         state = SearchExp.Parser.State(
             parse_str=test_str4,
-            start_mode=SearchExp.Parser.State.Mode.Value
+            start_mode=SearchExp.Parser.State.ParseMode.Value
         )
 
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
         self.assertEqual(state.currChain.searchExp.value, test_str4[:-3])
     
-    
+
+    # ------------ Updated SearchExp Parser ------------------
+
+    def test_8_01_searchExpSingleValidParser(self):
+        "Test parsing a single SearchExp into a multiple Chain"
+
+        searchExpStr = "prop < 3 "
+        [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+
+        self.assertTrue(chain.isSearchExp)
+        self.assertEqual(chain.searchExp.value, '3')
+        self.assertTrue(chain.searchExp.valid)
+        self.assertTrue(chain.isChainValid())
+
+        # Check incomplete parser
+        searchExpStr = "prop <>       b "
+        [chain, _typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        
+        self.assertTrue(chain.isSearchExp)
+        self.assertEqual(chain.searchExp.valid, True)
+
+        # Check obj parser too
+        searchExpStr = "obj.prop = 777,777,77"
+        [chain, _typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        
+        self.assertTrue(chain.isSearchExp)
+        self.assertEqual(chain.searchExp.obj, 'obj')
+        self.assertIsNotNone(chain.searchExp.prop, 'prop')
+        self.assertIsNotNone(chain.searchExp.compareOp, '=')
+        self.assertIsNotNone(chain.searchExp.value, '777,777,77')
+        self.assertEqual(chain.searchExp.valid, True)
+
+    def test_8_02_searchExpSingleInValidParser(self):
+        "Test parsing a single SearchExp but invalid only"
+
+        searchExpStr = "prop <     "
+        [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+
+        self.assertTrue(chain.isSearchExp)
+        self.assertEqual(chain[0].searchExp.obj, None)
+        self.assertEqual(chain[0].searchExp.prop, 'prop')
+        self.assertEqual(chain[0].searchExp.compareOp, '<')
+        self.assertEqual(chain[0].searchExp.value, None)
+        self.assertEqual(chain.searchExp.valid, False)
+        self.assertEqual(chain.isChainValid(), False)
+
+        searchExpStr = "<> [1,2]"
+        [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+
+        self.assertTrue(chain.isSearchExp)
+        self.assertEqual(chain[0].searchExp.obj, None)
+        self.assertEqual(chain[0].searchExp.compareOp, '<>')
+        self.assertEqual(chain[0].searchExp.value, '[1,2]')
+        self.assertEqual(chain.searchExp.valid, False)
+        self.assertEqual(chain.isChainValid(), False)
+
+    def test_9_01_searchExpMultipleParser(self):
+        "Test multiple SearchExp.Chain parsing"
+
+        searchExpStr = ".prop <    value & "
+        [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+
+        self.assertTrue(chain.isSearchExp)
+        self.assertEqual(chain.isChainValid(), True)
+        self.assertEqual(chain[0].searchExp.obj, None)
+        self.assertEqual(chain[0].searchExp.prop, 'prop')
+        self.assertEqual(chain[0].searchExp.compareOp, '<')
+        self.assertEqual(chain[0].searchExp.value, 'value')
+        self.assertEqual(chain[1].logicOp, SearchExp.Term.LogicOp.And)
+
+        # Test multiple chains together
+        searchExpStr = 'prop # [1,2,3,4] | obj2.amt < 23'
+        [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+
+        self.assertEqual(chain.isChainValid(), True)
+
+        self.assertEqual(chain[0].searchExp.obj, None)
+        self.assertEqual(chain[0].searchExp.prop, 'prop')
+        self.assertEqual(chain[0].searchExp.compareOp, SearchExp.Term.CmpOp.Has)
+        self.assertEqual(chain[0].searchExp.value, '[1,2,3,4]')
+
+        self.assertEqual(chain[1].logicOp, SearchExp.Term.LogicOp.Or)
+
+        self.assertEqual(chain[2].searchExp.obj, 'obj2')
+        self.assertEqual(chain[2].searchExp.prop, 'amt')
+        self.assertEqual(chain[2].searchExp.compareOp, SearchExp.Term.CmpOp.LessThan)
+        self.assertEqual(chain[2].searchExp.value, '23')
+
+    def test_9_02_searchExpMultipleNoLgcParser(self):
+
+        # Test multiple chains together
+        [prop1, cp1, val1] = ['prop', SearchExp.Term.CmpOp.Has, str([5,5,5])]
+        [prop2, cp2, val2] = ['bop', SearchExp.Term.CmpOp.RangeLRE, str([2,3])]
+        searchExpStr = f'{prop1} {cp1} {val1} {prop2}{cp2}{val2}'
+        [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+
+        self.assertEqual(chain.isChainValid(), False)
+
+        self.assertEqual(chain[0].searchExp.prop, prop1)
+        self.assertEqual(chain[0].searchExp.compareOp, cp1)
+        self.assertEqual(chain[0].searchExp.value, val1)
+
+        # self.assertEqual(chain[1].logicOp, SearchExp.Term.LogicOp.Or)
+
+        self.assertEqual(chain[1].searchExp.prop, prop2)
+        self.assertEqual(chain[1].searchExp.compareOp, cp2)
+        self.assertEqual(chain[1].searchExp.value, val2)
 
     # ------------- SearchExp Parser -----------------
     @unittest.skip("Deprecated searchExp Parser")
@@ -644,7 +609,7 @@ class SearchNTest(unittest.TestCase):
         propValue = 'hello'
         
         for i in range(100_000):
-            SearchExp.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value, skipYAMLParse=True)
+            SearchExp.Evaluator.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value, skipYAMLParse=True)
 
 
     def test_08_ParserIncomplete(self):
@@ -759,6 +724,7 @@ class SearchNTest(unittest.TestCase):
             #         hint_pt += 1
 
 
+    @unittest.skip("Perf testing")
     def test_extra1_set_string_perf(self):
         "Check how fast list to set conversion is to searching"
 

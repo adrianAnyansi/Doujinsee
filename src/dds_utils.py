@@ -5,7 +5,7 @@ from threading import Lock
 import sys
 from string import ascii_letters
 from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, \
-        Any, Callable, Sequence, Type, TypeVar
+        Any, Callable, Sequence, Type, TypeVar, Optional
 import logging, time
 from pathlib import Path
 from random import randint
@@ -269,6 +269,7 @@ class PerfTimer(object):
         yield
         return p_timer
 
+# No longer being used
 class AppTiming(object):
     
     def __init__(self):
@@ -461,7 +462,8 @@ def boolDipole(bool_condition:bool, incl_negative=False) -> int:
         return 0
         
 
-def getFirstTrue(func:Callable, iter:Iterable) -> bool:
+T = TypeVar('T')
+def getFirstTrue(func:Callable, iter:Iterable[T]) -> bool:
     """
     Return the True if func(iter_val) is truthy, else return False
     func/lambda return value will be checked for truthy instead of bool value
@@ -472,6 +474,15 @@ def getFirstTrue(func:Callable, iter:Iterable) -> bool:
             return True
 
     return False
+
+
+def getFirstTrueEl(func:Callable[[T], bool], iter:Iterable[T], 
+                   default:Optional[T]=None) -> Optional[T]:
+    """
+    Return first true element that matches input function
+    """
+
+    next((item for item in iter if func(item)), default)
 
 def getSuggestWidgetFromWidget(widget):
     """
@@ -486,7 +497,7 @@ def is_release():
     "Returns true if this is RELEASE build"
     return hasattr(sys, '_MEIPASS')
 
-def getDataFile(filename, extra_path='ext_lib'):
+def getDataFile(filename:str, extra_path='ext_lib'):
     """
     Receives a Path to a data file on disk.
     If in the pyInstaller via _MEIPASS extraction, return that
