@@ -241,8 +241,73 @@ class SearchNTest(unittest.TestCase):
             parse_func('["blah","fun","danger"]')
 
 
+    def iterateTilStateChanges(self, state:SearchExp.Parser.State, 
+                               processor:SearchExp.Parser.AbstractParser):
+        "Helper function to iterate until state changed"
+        curr_state = state.mode
+        while(state.mode == curr_state):
+            processor.ProcessMode(state)
+
     # ------------- Parser Processor testing --------------------------
-    def test_07_CompareParserTest(self):
+    def test_07_00_DefaultParseTest(self):
+        "Test some default parser processor logic"
+
+        # fastfoward check to the first letter
+        testStr = "   trim"
+        state = SearchExp.Parser.State(
+            parse_str=testStr
+        )
+        state.ffwdSpaces()
+        self.assertEqual(state.peekLt, testStr[3])
+
+        # empty string check
+        emptyStr = ""
+        state = SearchExp.Parser.SetInitState(emptyStr)
+        self.assertEqual(state.mode, SearchExp.Parser.StateMode.End)
+
+        # non-empty string check
+        nonemptyStr = "  obj"
+        state = SearchExp.Parser.SetInitState(nonemptyStr)
+        self.assertEqual(state.mode, SearchExp.Parser.StateMode.Prop_Obj)
+
+    def test_07_01_EndStateValueCheck(self):
+        "Check that processor completes when the End of String is reached"
+        
+        # check that prop gets picked when hitting EOL
+        endTestStr = "obj.p"
+        state = SearchExp.Parser.State(
+            parse_str=endTestStr,
+            start_mode=SearchExp.Parser.State.Mode.Prop_Obj
+        )
+
+        self.iterateTilStateChanges(state, SearchExp.Parser.PropDotObjParser)
+        self.assertEqual(state.currChain.searchExp.obj, 'obj')
+        self.assertEqual(state.currChain.searchExp.prop, 'p')
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+        
+        # check that value closes when running
+        testStr = "valuevalue"
+        state = SearchExp.Parser.State(
+            parse_str=testStr,
+            start_mode=SearchExp.Parser.State.Mode.Value
+        )
+
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
+        self.assertEqual(state.currChain.searchExp.value, testStr)
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+
+         # check that value closes when running
+        testStr2 = '"valuevalue'
+        state = SearchExp.Parser.State(
+            parse_str=testStr2,
+            start_mode=SearchExp.Parser.State.Mode.Value
+        )
+
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
+        self.assertEqual(state.currChain.searchExp.value, testStr2)
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+
+    def test_07_10_CompareParserTest(self):
         "Test compare parser processor"
 
         testStr = "<= abc"
@@ -252,7 +317,7 @@ class SearchNTest(unittest.TestCase):
             start_mode=SearchExp.Parser.State.Mode.Comparison
         )
 
-        self.assertEqual(testStr+'\v', state.parse_str)
+        self.assertEqual(testStr, state.parse_str)
 
         # first check on < is valid
         SearchExp.Parser.ComparisonParser.ProcessMode(state)
@@ -295,8 +360,7 @@ class SearchNTest(unittest.TestCase):
         self.assertEqual(state.typeHintTyped[0].span, (0,2))
         self.assertEqual(state.parse_str[slice(*state.typeHintTyped[0].span)], '<<')
 
-
-    def test_07_2_PropParserTest(self):
+    def test_07_20_PropParserTest(self):
         "Test Prop_obj parser processor"
 
         testStr = "obj.prop     <  "
@@ -306,7 +370,7 @@ class SearchNTest(unittest.TestCase):
             start_mode=SearchExp.Parser.State.Mode.Prop_Obj
         )
 
-        self.assertEqual(testStr+'\v', state.parse_str)
+        self.assertEqual(testStr, state.parse_str)
 
         while(state.mode == SearchExp.Parser.State.Mode.Prop_Obj):
             SearchExp.Parser.PropDotObjParser.ProcessMode(state)
@@ -332,14 +396,23 @@ class SearchNTest(unittest.TestCase):
             parse_str="prop3  abcd "
         )
         
-        while(state.mode == SearchExp.Parser.State.Mode.Prop_Obj):
-            SearchExp.Parser.PropDotObjParser.ProcessMode(state)
+        self.iterateTilStateChanges(state, SearchExp.Parser.PropDotObjParser)
 
         self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Value)
         self.assertEqual(state.currChain.searchExp.obj, None)
         self.assertEqual(state.currChain.searchExp.prop, 'prop3')
 
-    def test_07_3_ValueParserTest(self):
+        state = SearchExp.Parser.State(
+            parse_str="obj.  < "
+        )
+        
+        self.iterateTilStateChanges(state, SearchExp.Parser.PropDotObjParser)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
+        self.assertEqual(state.currChain.searchExp.obj, 'obj')
+        self.assertEqual(state.currChain.searchExp.prop, None)
+
+    def test_07_30_ValueParserTest(self):
         "Test Value parser processor"
 
         testStr = "textValue     <  "
@@ -349,10 +422,9 @@ class SearchNTest(unittest.TestCase):
             start_mode=SearchExp.Parser.State.Mode.Value
         )
 
-        self.assertEqual(testStr+'\v', state.parse_str)
-
-        while(state.mode == SearchExp.Parser.State.Mode.Value):
-            SearchExp.Parser.ValueParser.ProcessMode(state)
+        self.assertEqual(testStr, state.parse_str)
+        
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
         self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Comparison)
         self.assertEqual(state.currChain.searchExp.value, 'textValue')
@@ -364,27 +436,51 @@ class SearchNTest(unittest.TestCase):
             start_mode=SearchExp.Parser.State.Mode.Value
         )
         
-        while(state.mode == SearchExp.Parser.State.Mode.Value):
-            SearchExp.Parser.ValueParser.ProcessMode(state)
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
         self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
         self.assertEqual(state.currChain.searchExp.value, "longtext")
 
-        # 3 test without obj, only prop
+    def test_07_31_ValueGroupParserTest(self):
+        "Test Value grouping stuff parser processor"
+
+        # 2 test without obj, only prop
         test_str2 = '"longtext&escaped%by<quotes  l "'
         state = SearchExp.Parser.State(
             parse_str=test_str2,
-            buildTypeHint=True,
             start_mode=SearchExp.Parser.State.Mode.Value
         )
 
-        
-        while(state.mode == SearchExp.Parser.State.Mode.Value):
-            SearchExp.Parser.ValueParser.ProcessMode(state)
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
 
-        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Prop_Obj)
-        self.assertEqual(state.currChain.searchExp.value, test_str2[:-2])
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.End)
+        self.assertEqual(state.currChain.searchExp.value, test_str2)
         
+        # 3 test that brackets work
+        test_str3 = '[one, two, three]  &'
+        state = SearchExp.Parser.State(
+            parse_str=test_str3,
+            start_mode=SearchExp.Parser.State.Mode.Value
+        )
+
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.currChain.searchExp.value, test_str3[:-3])
+
+        # test that brackets nested in quotes work
+        test_str4 = '["uhoh&", "i have spaces and a [" ]  &'
+        state = SearchExp.Parser.State(
+            parse_str=test_str4,
+            start_mode=SearchExp.Parser.State.Mode.Value
+        )
+
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.Mode.Logical)
+        self.assertEqual(state.currChain.searchExp.value, test_str4[:-3])
+    
+    
 
     # ------------- SearchExp Parser -----------------
     @unittest.skip("Deprecated searchExp Parser")

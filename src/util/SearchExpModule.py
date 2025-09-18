@@ -65,9 +65,14 @@ class SearchExp(object):
             NotHas = '!#'    # Opposite of Has
             # HasNone = '#*'  # Has none of the items in the list
 
-            # HasEquals = '#=' # HasEquals has to be the same list # better to use = for this since # = contains now
-            # OrHas = <# # This could be a shortcut to say: artist is one of these [A,B,C,...]
-            # LengthCast = #* # This implicit casts seq & strs to numbers for numeric comparisons
+            # HasEquals = '#=' # HasEquals is replaced by seq = seq
+            # OrHas = <# 
+                # This could be: prop in [A,B,C,...] -> Now Has (#) handles this oobject
+                # Internally the system swaps obj # [] checks to be [] # obj
+
+            # LengthCast = #* 
+                # This implicit casts seq & strs to numbers for numeric comparisons
+                # Internally seq = num is cast to length check
 
             # Grouped subsets
             SEQUENCE_COMPARISON = nonmember(set([Has, NotHas]))
@@ -80,27 +85,28 @@ class SearchExp(object):
             ALL = nonmember(set.union(EQUAL_ALL, NEAR_DIRECT_COMPARISON, NUMERIC_COMPARISON, SEQUENCE_COMPARISON))
             LT_OF_COMPARISON = nonmember(set(''.join(ALL))) # NOTE: Clunky but single line
             
-        # SearchExp logic chaining
         class LogicOp(StrEnum):
+            "Logic Chaining for SearchExp"
             And = '&'       # SearchExp AND SearchExp
             Or = '|'        # SearchExp OR SearchExp
 
             ALL = nonmember(set([And, Or]))
 
         class OtherOp(StrEnum):
-            # Ordering Operators
+            "Ordering Operators"
             # NOTE: Brackets here until I use them
             Bracket_Open = '('  
             Bracket_Close = ')'
 
             # NOT operator
             # NOTE: Not implemented until Parser rewrite
-            # NotBracket = '!('        
+            # NotBracket = '!('
 
         # All the possible operators
         ALL_OPS = set.union(CmpOp.ALL, LogicOp.ALL)
 
         class ParseOp(StrEnum):
+            "Symbols used for SearchExp Parsing"
             # TODO: Think about how this is handled
             DOUBLE_QUOTE = '"' # TODO: Handle brackets and quotes
             PERIOD = '.'
@@ -109,6 +115,19 @@ class SearchExp(object):
             BACK_SLASH = '/'
             OPEN_SQ_BRACKET = '['
             CLOSE_SQ_BRACKET = ']'
+
+    PropType = float | int | str | datetime
+
+    class PropTypeConstant(object):
+        NUMERIC = [datetime, float, int]
+
+        NUMERIC_APPROX = 0.1
+        NUMERIC_APPROX_LOW = 1-NUMERIC_APPROX
+        NUMERIC_APPROX_HIGH = 1+NUMERIC_APPROX
+        SEQ_APPROX = 0.1
+        DT_APPROX = timedelta(weeks=1)
+
+        EMPTY_ITERABLE = 'EMPTY_ITERABLE'
 
     def __init__(self, search_str:str=None) -> None:
         """
@@ -120,7 +139,7 @@ class SearchExp(object):
         self.prop:str = None        # Needs to be string for getattr
         self.compareOp:"SearchExp.Term.CmpOp" = None   # Operator
         self.value:str = None       # String representation of Python object
-        self.calcValue:Any = None
+        self.calcValue:Any = None   # Valid Python valid
 
         if search_str:
             searchExpChain, _ = SearchExp.Parse(search_str, includeTypeHint=False)
@@ -136,11 +155,12 @@ class SearchExp(object):
         """Pre-calculate YAML values+types for this value"""
         if force or self.calcValue == None:
             if self.value != None:
-                self.calcValue = SearchExp.parseUnknownValue(self.value)
+                self.calcValue = SearchExp.parseRawValue(self.value)
         return self.calcValue
 
     @staticmethod
-    def parseUnknownValue(value_str:str):
+    def parseRawValue(value_str:str) -> Any:
+        "Parse raw value to valid Python type"
         if SearchExp.UseYAMLValueParser:
             return SearchExp.Parser.parseWithYAMLParser(value_str)
         else:
@@ -148,6 +168,7 @@ class SearchExp(object):
 
     @property
     def valid(self):
+        "Return if this SearchExp is valid"
         return bool(self.prop) and bool(self.compareOp) and bool(self.value)
 
     def __repr__(self) -> str:
@@ -250,7 +271,6 @@ class SearchExp(object):
         @property
         def isEmpty(self) -> bool:
             "Return True if uninitialized"
-            # return self.searchExp == None and self.logicOp == None
             return self.obj == None
 
         def link(self, nextChain:"SearchExp.Chain") -> "SearchExp.Chain":
@@ -258,8 +278,6 @@ class SearchExp(object):
             Link to next pointer.
             Must be the opposite of the current chain type
             """
-            # chainOpposite:bool = self.isSearchExp() != nextChain.isSearchExp()
-            # if chainOpposite:
             # NOTE: If I support NOT or I support brackets, this can't be true
             self.next = nextChain
             nextChain.prev = self
@@ -367,6 +385,7 @@ class SearchExp(object):
                     finalChain.link(currChain)
                     finalChain = currChain
 
+    
     class TextFormat(object):
         """
         Coloring scheme for different parts of SearchExps
@@ -379,8 +398,9 @@ class SearchExp(object):
         KeyError        = makeTextCharFormat(QColor("DarkRed"), None)
 
     class CmpObj(object):
-        """Contains a valid parsed object from user input value.
-        This contains the expected parsed value, not the raw string
+        """
+        Contains a valid parsed object from user input value.
+        This contains the expected parsed value, not the raw string and is parsed right before comparison
         """
 
         class ValueType(Enum):
@@ -393,8 +413,19 @@ class SearchExp(object):
             EMPTY_SEQ = 5
             BOOL = 6
 
-        def __init__(self, val:Any, forceType:"SearchExp.CmpObj.ValueType"=None) -> None:
-            self.valType = forceType or SearchExp.CmpObj.ValueType.UNKNOWN # Type of the value
+            PythonTypeMap = nonmember({
+                NUMBER: [float, int],
+                STRING: [str],
+                # SEQUENCE: [Sequence],
+                # bool is not used
+                # abstract date not complete 
+            })
+
+            def getPyTypes(self) -> Type:
+                return self.PythonTypeMap[self]
+
+        def __init__(self, val:Any, forceType:"SearchExp.CmpObj.ValueType"=ValueType.UNKNOWN) -> None:
+            self.valType = forceType # Type of the value
             # True if sequence (list, tuple, set, etc) but NOT str
             self.isSeq = isinstance(val, Sequence) and not isinstance(val, str) # True if value is a list or set but not a string
             self.isEmptySeq:bool = None # True if value is an empty List or Set (but not empty str)
@@ -404,7 +435,7 @@ class SearchExp(object):
                 self.isEmptySeq = len(val) == 0
                 if self.isEmptySeq:
                     self.valType = SearchExp.CmpObj.ValueType.EMPTY_SEQ
-                elif forceType == None:
+                elif self.valType == SearchExp.CmpObj.ValueType.UNKNOWN:
                     self.castType(type(val[0])) # infer type from first value
             else:
                 self.castType(type(val))
@@ -412,7 +443,7 @@ class SearchExp(object):
 
         def castType(self, pythonType:Type):
             """Cast compare object type from Python type"""
-            if pythonType == str:
+            if pythonType in self.ValueType.STRING.getPyTypes():
                 self.valType = SearchExp.CmpObj.ValueType.STRING
             elif pythonType in [int, float]:
                 self.valType = SearchExp.CmpObj.ValueType.NUMBER
@@ -558,11 +589,6 @@ class SearchExp(object):
             # TODO: Writing a subset of YAML will make parsing much faster
             # However that might be days, and then I have to test it against YAML and it might be slow
             return yaml.load(value, Loader=yaml.SafeLoader)
-            # try:
-            #     # unsafe YAML parse
-            # except:
-            #     SearchExp.classLogger.warning(f"Failed to parse YAML value {value}")
-            #     return None
 
         @staticmethod
         def parseWUserParser(value_str:str) -> Any:
@@ -817,19 +843,32 @@ class SearchExp(object):
                 self.type = type
                 self.span = (start_idx, end_idx)
             
-            class Type(StrEnum):
+            class THType(StrEnum):
                 Obj = "ReadableObject"
                 Prop = "ReadableProperty"
                 Cmp = "ComparisonOperator"
                 Val = "CompareValue"
                 Lgc = "LogicalOperator"
                 Bck = "Bracket"
+                Optr = "Operator"
                 Err = "KeyError"
 
-        TypeHintType:TypeAlias = TypeHint.Type
+                TextFormatMap = nonmember({
+                    Obj: makeTextCharFormat(QColor("darkorange"), None),
+                    Prop: makeTextCharFormat(QColor("Orange"), None),
+                    Val: makeTextCharFormat(QColor("DarkTurquoise"), None),
+                    Cmp: makeTextCharFormat(QColor("LightBlue"), None),
+                    Optr: makeTextCharFormat(QColor("White"), None),
+                    Err: makeTextCharFormat(QColor("DarkRed"), None)
+                })
+
+                def getTextFormat(self) -> "QTextCharFormat":
+                    return self.TextFormatMap[self]
+
+        TypeHintType:TypeAlias = TypeHint.THType
 
         
-        EOL:str = '\v' # vertical tab to end parsing
+        # EOL:str = '\v' # vertical tab to end parsing
 
         class State(object):
             class Mode(Enum):
@@ -842,17 +881,18 @@ class SearchExp(object):
 
             def __init__(self, parse_str:str, buildTypeHint:bool=True, start_mode=Mode.Prop_Obj):
                 
-                EOL:str = '\v' # vertical tab to end parsing
+                # EOL:str = '\v' # vertical tab to end parsing
 
-                self.parse_str:str = parse_str + EOL
+                # self.parse_str:str = parse_str + EOL
+                self.parse_str:str = parse_str
                 self.mode:"SearchExp.Parser.State.Mode" = start_mode
 
                 self.buildTypeHint:bool = buildTypeHint
                 self.typeHintTyped:List["SearchExp.Parser.TypeHint"] = [] # List of type hints
                 # typeHint:List[Tuple[int,int]] # Only parsed values
 
-                self.lt_pt: int = 0  # Current letter pointer
-                self.mode_pt: int = 0    # Last letter pointer during mode change
+                self.lt_pt: int = -1  # Current letter pointer
+                self.mode_pt: int = self.lt_pt+1    # Last letter pointer during mode change
 
                 self.last_period: Optional[int] = None # Keep track of period for obj.prop
 
@@ -867,16 +907,12 @@ class SearchExp(object):
                 self.currChain = chain
                 return self.currChain
             
-            def changeMode(self, new_mode:"SearchExp.Parser.State.Mode"):
-                self.mode = new_mode
-                self.mode_pt = self.lt_pt
-            
-            def addTypeHint(self, type:"SearchExp.Parser.TypeHint.Type", 
+            def addTypeHint(self, type:"SearchExp.Parser.TypeHint.THType", 
                             start_idx:int=None, end_idx:int=None):
                 "Helper func to quickly add type hint"
                 if self.buildTypeHint:
                     start_idx = start_idx or self.mode_pt
-                    end_idx = end_idx or self.lt_pt
+                    end_idx = end_idx or self.lt_pt+1
                     self.typeHintTyped.append(
                         SearchExp.Parser.TypeHint(type=type,
                                 start_idx=start_idx, end_idx=end_idx))
@@ -894,7 +930,7 @@ class SearchExp(object):
 
             def currStr(self) -> str:
                 "Current string for this mode"
-                return self.parse_str[self.mode_pt:self.lt_pt]
+                return self.parse_str[self.mode_pt:self.lt_pt+1]
             
             def linkChain(self, newChain:"SearchExp.Chain") -> "SearchExp.Chain":
                 "Add new SearchExp.Chain to chain"
@@ -906,11 +942,11 @@ class SearchExp(object):
             
             def ffwdSpaces(self) -> None:
                 "Skip spaces at end of ParserState. Resets mode_start_pointer"
-                while self.parse_str[self.lt_pt] == SearchExp.Term.ParseOp.SPACE:
+                while self.peekLt == SearchExp.Term.ParseOp.SPACE:
                     self.lt_pt += 1
-                self.mode_pt = self.lt_pt # reset string start
+                self.mode_pt = self.lt_pt+1 # reset string start
 
-        StateMode:Type = State.Mode
+        StateMode:TypeAlias = State.Mode
         
         # Parse mode classes
         class AbstractParser(object):
@@ -923,7 +959,13 @@ class SearchExp(object):
 
             @staticmethod
             def exitStateCheck(state:"SearchExp.Parser.State") -> bool:
-                "If true is returned, state is complete, run nextState"
+                """If true is returned, state is finished. 
+                Run leaveStateProcessor then run nextState"""
+                pass
+                
+            @staticmethod
+            def leaveStateProcessor(state:"SearchExp.Parser.State") -> bool:
+                "Function to run when leaving state"
                 pass
 
             @staticmethod
@@ -932,23 +974,39 @@ class SearchExp(object):
                 pass
 
             @classmethod
+            def nextStateWithEnd(cls, state:"SearchExp.Parser.State") -> "SearchExp.Parser.State":
+                "Wrapper for next state that also handles End of String"
+                peekLt = state.peekLt
+                if peekLt == None:
+                    cls.endState(state) # at end of string, just exit
+                    return SearchExp.Parser.State.Mode.End
+                else:
+                    return cls.nextState(peekLt)
+
+            @classmethod
+            def endState(cls, state:"SearchExp.Parser.State"):
+                """
+                Executed when end of string is reached. 
+                By default calls the exitState check, but can perform extra logic
+                """
+                cls.leaveStateProcessor(state)
+                state.mode = SearchExp.Parser.State.Mode.End
+
+            @classmethod
             def ProcessMode(cls, state:"SearchExp.Parser.State"):
                 "Process state in order"
-                cls.intraStateCheck(state)
-                finishedState = cls.exitStateCheck(state)
-                if finishedState:
-                    state.ffwdSpaces() # skip spaces (while peeking?)
-                    # reset mode pt in ffwdSpaces
-                    if state.peekLt == None:
-                        state.mode = SearchExp.Parser.State.Mode.End
-                        return # at end of string, just exit
-                    next_state = cls.nextState(state.currLt)
-                    state.mode = next_state
-                    return # do not consume the non-mode letter
-                
+
                 if state.peekLt == None:
-                    state.mode = SearchExp.Parser.State.Mode.End
-                    return # at end of string, just exit
+                    cls.endState(state)
+                    return
+                
+                # state will always be a valid character
+                cls.intraStateCheck(state) # perform validations on 
+                if cls.exitStateCheck(state):
+                    cls.leaveStateProcessor(state)
+                    state.ffwdSpaces() # skip spaces to next letter
+                    state.mode = cls.nextStateWithEnd(state)
+                
                 state.lt_pt += 1
 
         class LogicalParser(AbstractParser):
@@ -956,22 +1014,23 @@ class SearchExp(object):
             
             @staticmethod
             def exitStateCheck(state:"SearchExp.Parser.State") -> bool:
-                if state.currLt not in SearchExp.Term.LogicOp.ALL:
-                    logicalOpStr:str = state.currStr()
-                    if lgcOp in SearchExp.Term.LogicOp.ALL: # TODO: Assert here?
-                        lgcOp:SearchExp.Term.LogicOp = SearchExp.Term.LogicOp(logicalOpStr)
-                        if state.currChain and state.currChain.isLogicOp:
-                            state.currChain.logicOp = lgcOp
-                        else:    
-                            state.linkChain(SearchExp.Chain.CreateLogicOp(lgcOp))
-                        
-                        state.addTypeHint(SearchExp.Parser.TypeHint.Type.Lgc)
-                    else:
-                        print("Invalid logic operator") # TODO: Add error message in type hint, 
-                        # should never happen since logic op is 1 letter
-                        state.addTypeHint(SearchExp.Parser.TypeHint.Type.Err)
-                    return True
-                return False
+                return state.peekLt not in SearchExp.Term.LogicOp.ALL
+            
+            @staticmethod
+            def leaveStateProcessor(state):
+                logicalOpStr:str = state.currStr()
+                if logicalOpStr in SearchExp.Term.LogicOp.ALL:
+                    lgcOp:SearchExp.Term.LogicOp = SearchExp.Term.LogicOp(logicalOpStr)
+                    if state.currChain and state.currChain.isLogicOp:
+                        state.currChain.logicOp = lgcOp
+                    else:    
+                        state.linkChain(SearchExp.Chain.CreateLogicOp(lgcOp))
+                    
+                    state.addTypeHint(SearchExp.Parser.TypeHint.THType.Lgc)
+                else:
+                    print("Invalid logic operator") # TODO: Add error message in type hint, 
+                    # should never happen since logic op is 1 letter
+                    state.addTypeHint(SearchExp.Parser.TypeHint.THType.Err)
             
             @staticmethod
             def nextState(peek_lt:str) -> "SearchExp.Parser.State.Mode":
@@ -985,22 +1044,24 @@ class SearchExp(object):
                 
         class ComparisonParser(AbstractParser):
             "Comparison Operator Parser"
+
             @staticmethod
-            def exitStateCheck(state:"SearchExp.Parser.State"):
-                if state.currLt not in SearchExp.Term.CmpOp.LT_OF_COMPARISON:
-                    cmpOpStr:str = state.currStr()
-                    if cmpOpStr in SearchExp.Term.CmpOp.ALL:
-                        cmpOp:SearchExp.Term.CmpOp = SearchExp.Term.CmpOp(cmpOpStr)
-                        if not state.currChain or not state.currChain.isSearchExp:
-                            state.linkChain(SearchExp.Chain.CreateSearchExp())
-                        state.currChain.searchExp.compareOp = cmpOp
-                        state.addTypeHint(SearchExp.Parser.TypeHint.Type.Cmp)
-                    else:
-                        print("Invalid compare operator")
-                        state.addTypeHint(SearchExp.Parser.TypeHint.Type.Err)
-                        # TODO: Error message in type hint
-                    return True
-                return False
+            def exitStateCheck(state:"SearchExp.Parser.State") -> bool:
+                return state.peekLt not in SearchExp.Term.CmpOp.LT_OF_COMPARISON
+
+            @staticmethod
+            def leaveStateProcessor(state:"SearchExp.Parser.State"):
+                cmpOpStr:str = state.currStr()
+                if cmpOpStr in SearchExp.Term.CmpOp.ALL:
+                    cmpOp:SearchExp.Term.CmpOp = SearchExp.Term.CmpOp(cmpOpStr)
+                    if not state.currChain or not state.currChain.isSearchExp:
+                        state.linkChain(SearchExp.Chain.CreateSearchExp())
+                    state.currChain.searchExp.compareOp = cmpOp
+                    state.addTypeHint(SearchExp.Parser.TypeHint.THType.Cmp)
+                else:
+                    print("Invalid compare operator")
+                    state.addTypeHint(SearchExp.Parser.TypeHint.THType.Err)
+                    # TODO: Error message in type hint
 
             @staticmethod
             def nextState(peek_lt:str) -> "SearchExp.Parser.State.Mode":
@@ -1019,24 +1080,33 @@ class SearchExp(object):
                     if state.last_period != None: # TODO: Ignore right now but this is an error
                         pass
                     
-                    if len(state.currStr()) > 0: # Ensure obj str exists
+                    if len(state.currStr()[:-1]) > 0: # Ensure obj str exists
                         if not state.currChain or not state.currChain.isSearchExp:
                             state.linkChain(SearchExp.Chain.CreateSearchExp())
-                        state.currChain.searchExp.obj = state.currStr()
-                        state.addTypeHint(SearchExp.Parser.TypeHint.Type.Obj,
+                        state.currChain.searchExp.obj = state.currStr()[:-1]
+                        state.addTypeHint(SearchExp.Parser.TypeHint.THType.Obj,
                                     state.mode_pt, state.lt_pt-1) # exclude period
                     state.last_period = state.lt_pt
 
             @staticmethod
-            def exitStateCheck(state) -> bool:
-                if state.currLt not in SearchExp.Parser.ALPHANUM_PERIOD:
-                    if not state.currChain or not state.currChain.isSearchExp:
-                        state.linkChain(SearchExp.Chain.CreateSearchExp())
-                    st = state.last_period+1 if state.last_period != None else state.mode_pt
-                    state.currChain.searchExp.prop = state.parse_str[st:state.lt_pt]
-                    state.last_period = None
-                    return True
-                return False
+            def exitStateCheck(state:"SearchExp.Parser.State") -> bool:
+                return state.peekLt not in SearchExp.Parser.ALPHANUM_PERIOD
+            
+            @staticmethod
+            def leaveStateProcessor(state:"SearchExp.Parser.State"):
+                if not state.currChain or not state.currChain.isSearchExp:
+                    state.linkChain(SearchExp.Chain.CreateSearchExp())
+                # offset to exclude period
+                st = state.last_period+1 if state.last_period != None else state.mode_pt
+                prop = state.parse_str[st:state.lt_pt+1]
+                if prop:
+                    state.currChain.searchExp.prop = prop
+                    state.addTypeHint(SearchExp.Parser.TypeHint.THType.Prop,
+                                        st, state.lt_pt+1)
+                else:
+                    # TODO: No prop is an error.
+                    state.addTypeHint(SearchExp.Parser.TypeHint.THType.Err)
+                state.last_period = None
             
             @staticmethod
             def nextState(peek_lt:str):
@@ -1056,40 +1126,47 @@ class SearchExp(object):
             @staticmethod
             def intraStateCheck(state):
                 # Keep track of square brackets and quoted strings
-                if state.currLt == SearchExp.Term.ParseOp.DOUBLE_QUOTE:
+                if state.peekLt == SearchExp.Term.ParseOp.DOUBLE_QUOTE:
                     state.in_dbl_quote = not state.in_dbl_quote
+                    return
 
                 if state.in_dbl_quote:
                     return # ignore everything until outside string
                 
-                if state.currLt == SearchExp.Term.ParseOp.OPEN_SQ_BRACKET:
+                if state.peekLt == SearchExp.Term.ParseOp.OPEN_SQ_BRACKET:
                     state.bracketStack.append(SearchExp.Term.ParseOp.OPEN_SQ_BRACKET)
                     # TODO: Add bracket typehint
-                elif state.currLt == SearchExp.Term.ParseOp.CLOSE_SQ_BRACKET:
+                elif state.peekLt == SearchExp.Term.ParseOp.CLOSE_SQ_BRACKET:
                     # Find and pop latest if exist, otherwise ignore
-                    state.bracketStack.pop(SearchExp.Term.ParseOp.OPEN_SQ_BRACKET)
+                    state.bracketStack.pop()
                     # TODO: Add bracket typehint
 
             @staticmethod
-            def exitStateCheck(state) -> bool:
-                if state.in_dbl_quote:
-                    if state.currLt != SearchExp.Parser.EOL:
-                        return  # ignore unless end of line, anything counts
-                    
+            def exitStateCheck(state:"SearchExp.Parser.State") -> bool:
                 INVALID_UNQUOTED = set(
                     [SearchExp.Term.ParseOp.SPACE.value]).union(SearchExp.Term.CmpOp.LT_OF_COMPARISON.union(SearchExp.Term.LogicOp.ALL))
+                # TODO Put in a better spot
+                if state.in_dbl_quote:
+                    return False
+                return len(state.bracketStack) == 0 and state.peekLt in INVALID_UNQUOTED
+                # return not state.in_dbl_quote and len(state.bracketStack) == 0 and \
+                #     state.peekLt in INVALID_UNQUOTED
 
-                if not state.in_dbl_quote and len(state.bracketStack) == 0 and \
-                    state.currLt in INVALID_UNQUOTED:
+            @staticmethod
+            def leaveStateProcessor(state:"SearchExp.Parser.State"):
+                if state.in_dbl_quote: # still in quoted string
+                    pass    # TODO: This is an error
+
+                if state.bracketStack: # brackets are not closed
+                    pass # TODO: This is also an error
                     
-                    if not state.currChain or not state.currChain.isSearchExp:
-                        state.linkChain(SearchExp.Chain.CreateSearchExp())
-                    
-                    state.currChain.searchExp.value = state.currStr()
-                    state.bracketStack.clear()
-                    state.in_dbl_quote = False
-                    return True
-                return False
+                if not state.currChain or not state.currChain.isSearchExp:
+                    state.linkChain(SearchExp.Chain.CreateSearchExp())
+                
+                state.addTypeHint(SearchExp.Parser.TypeHint.THType.Val)
+                state.currChain.searchExp.value = state.currStr()
+                state.bracketStack.clear()
+                state.in_dbl_quote = False
             
             @staticmethod
             def nextState(peek_lt:str):
@@ -1102,6 +1179,21 @@ class SearchExp(object):
                     # Parser Error, comparison symbol expected
                     return SearchExp.Parser.State.Mode.Value
 
+        @staticmethod
+        def SetInitState(parse_str:str):
+            """
+            From string start, set the initial ParserState mode for a SearchExp obj
+            If string should start from a specific state, set that manually instead
+            """
+            
+            state = SearchExp.Parser.State(parse_str=parse_str)
+            state.ffwdSpaces()
+            if state.peekLt == None:
+                state.mode = SearchExp.Parser.StateMode.End
+            else:
+                # logic parser is the expected start state transition
+                state.mode = SearchExp.Parser.LogicalParser.nextState(state.peekLt)
+            return state
 
         @staticmethod
         def ParseSearchExpStr(search_string:str, includeTypeHint=False
@@ -1144,7 +1236,7 @@ class SearchExp(object):
                         if len(currStr()) > 0: # Ensure obj str exists
                             state.currChain.CreateSearchExp()
                             state.currChain.searchExp.obj = currStr() # exclude period
-                            state.addTypeHint(SearchExp.Parser.TypeHint.Type.Obj,
+                            state.addTypeHint(SearchExp.Parser.TypeHint.THType.Obj,
                                         state.mode_pt, state.lt_pt-1)
                         state.last_period = state.lt_pt
                     # End of prop, save value
@@ -1177,7 +1269,7 @@ class SearchExp(object):
                             print("Invalid compare operator")
                         state.currChain.searchExp.compareOp = cmpOp
 
-                        state.addTypeHint(SearchExp.Parser.TypeHint.Type.Cmp)
+                        state.addTypeHint(SearchExp.Parser.TypeHint.THType.Cmp)
                         if curr_lt == SearchExp.Term.ParseOp.SPACE:
                             ffwdSpaces()
 
@@ -1662,7 +1754,7 @@ class SearchExp(object):
     # =============================================
     # Parser
     # =============================================
-
+    
     class ReadMode(Enum):
         # Unknown = 1
         Comparison = 2
