@@ -32,10 +32,13 @@ class SearchParserTest(unittest.TestCase):
         self.assertEqual(SearchExp.Parser.parseWUserParser('543'), 543)
         self.assertEqual(SearchExp.Parser.parseWUserParser('   4   '), 4)
         self.assertEqual(SearchExp.Parser.parseWUserParser('12 34'), "12 34")
-        # self.assertEqual(SearchExp.Parser.parseWUserParser('-24'), -24) # minus sign not interpreted
+        self.assertEqual(SearchExp.Parser.parseWUserParser('-24'), -24) # minus sign not interpreted
         self.assertEqual(SearchExp.Parser.parseWUserParser('12.345'), 12.345)
         self.assertEqual(SearchExp.Parser.parseWUserParser('.345'), 0.345)
-        self.assertEqual(SearchExp.Parser.parseWUserParser('1/4'), 1/4) # division sign is ignored
+
+        # This could be a number (division), a date (Jan 4th) or a string.
+        # Need a different parser for this logic
+        # self.assertEqual(SearchExp.Parser.parseWUserParser('1/4'), 1/4) # division sign is ignored
 
     def test_06_1_userValueParserString(self):
         """
@@ -48,7 +51,7 @@ class SearchParserTest(unittest.TestCase):
         self.assertEqual(SearchExp.Parser.parseWUserParser('space word'), "space word")
 
         self.assertEqual(SearchExp.Parser.parseWUserParser('"234"'), "234")
-        self.assertEqual(SearchExp.Parser.parseWUserParser('"234'), "\"234") # dbl quote is ignored
+        self.assertEqual(SearchExp.Parser.parseWUserParser('"234'), "234") # dbl quote is ignored
         self.assertEqual(SearchExp.Parser.parseWUserParser('234"'), "234\"")
 
     def test_06_2_userValueParserCollection(self):
@@ -432,7 +435,23 @@ class SearchParserTest(unittest.TestCase):
         # Test multiple chains together
         [prop1, cp1, val1] = ['prop', SearchExp.Term.CmpOp.Has, str([5,5,5])]
         [prop2, cp2, val2] = ['bop', SearchExp.Term.CmpOp.RangeLRE, str([2,3])]
+
         searchExpStr = f'{prop1} {cp1} {val1} {prop2}{cp2}{val2}'
+        [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+
+        self.assertEqual(chain.isChainValid(), True)
+
+        self.assertEqual(chain[0].searchExp.prop, prop1)
+        self.assertEqual(chain[0].searchExp.compareOp, cp1)
+        self.assertEqual(chain[0].searchExp.value, val1)
+
+        self.assertEqual(chain[1].searchExp.prop, prop2)
+        self.assertEqual(chain[1].searchExp.compareOp, cp2)
+        self.assertEqual(chain[1].searchExp.value, val2)
+
+        # Test double logic operator
+        lgOp = SearchExp.Term.LogicOp.And
+        searchExpStr = f'{prop1}{cp1}{val1} {lgOp} {lgOp} {prop2}{cp2}{val2}'
         [chain, typeHints] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
 
         self.assertEqual(chain.isChainValid(), False)
@@ -441,66 +460,92 @@ class SearchParserTest(unittest.TestCase):
         self.assertEqual(chain[0].searchExp.compareOp, cp1)
         self.assertEqual(chain[0].searchExp.value, val1)
 
-        # self.assertEqual(chain[1].logicOp, SearchExp.Term.LogicOp.Or)
+        self.assertEqual(chain[1].logicOp, lgOp)
+        self.assertEqual(chain[2].logicOp, lgOp)
 
-        self.assertEqual(chain[1].searchExp.prop, prop2)
-        self.assertEqual(chain[1].searchExp.compareOp, cp2)
-        self.assertEqual(chain[1].searchExp.value, val2)
+        self.assertEqual(chain[3].searchExp.prop, prop2)
+        self.assertEqual(chain[3].searchExp.compareOp, cp2)
+        self.assertEqual(chain[3].searchExp.value, val2)
 
-    # ------------- SearchExp Parser -----------------
-    @unittest.skip("Deprecated searchExp Parser")
-    def test_07_searchParser(self):
-        "Test search parser"
+    def test_10_01_searchChainValidateTest(self):
+        "Test searchExp validation"
 
-        test_dict = {
-            "obj" : 'lol',
-            "prop" : 'maker',
-            "compareOp" : '>',
-            "value" : '23',
-            "logc" : SearchExp.Term.LogicOp.And
-        }
-        obj = test_dict['obj']
-        prop = test_dict['prop']
-        compr = test_dict['compareOp']
-        value = test_dict['value']
-        logc = test_dict['logc']
+        searchExpStr = "prop = search"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        validChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=False)
+        self.assertEqual(validChain, searchChain)
 
-        # 1. Regular order test
-        searchString = f"{prop} {compr} {value}"
-        searchChain, _ = SearchExp.Parse(searchString, includeTypeHint=False)
+        # invalid chain, logical in middle
+        searchExpStr = "prop & & search"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        validChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=False)
+        self.assertEqual(validChain, None)
 
-        for attr in ['compareOp', 'prop', 'value']:
-            self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
+        # invalid chain, ends with logical
+        searchExpStr = "prop < search &"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        validChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=False)
+        self.assertEqual(validChain, None)
 
-        # 2. No spaces
-        searchString = f"{prop}{compr}{value}   "
-        searchChain, typeHint = SearchExp.Parse(searchString)
+    def test_10_02_searchChainMultiValidateTest(self):
+        "Test searchExp multi chain validation"
 
-        for attr in ['compareOp', 'prop', 'value']:
-            self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
+        # valid multiple chain
+        searchExpStr = "prop = search | doc.bah # [1,2,3] & lop = 2"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        validChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=False)
+        self.assertEqual(validChain, searchChain)
 
-        # Case-insentivity test
-        rSpcs = lambda: ' '*randint(0,5)
-        for n in range(100):
-            searchString = f"{' '*randint(0,5)}{obj}{' '*randint(0,5)}.{' '*randint(0,5)}{prop}{' '*randint(0,5)}{compr}{' '*randint(0,5)}{value}{' '*randint(0,5)}"
-            searchChain, _ = SearchExp.Parse(searchString)
+        # invalid multiple chain
+        searchExpStr = "prop = search | doc.bah #* [1,2,3] & lop = 2"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        validChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=False)
+        print(f"first chain {searchChain[0]}")
+        self.assertEqual(validChain, None)
 
-            for attr in ['compareOp', 'prop', 'value']:
-                self.assertEqual(getattr(searchChain.searchExp, attr), test_dict[attr])
+    def test_10_03_partialChainValidateTest(self):
+        "Test searchExp validation"
 
-        query2 = {'prop':'name', 'compareOp':'~', 'value':'beauty'}
-        searchString2 = f"{obj}.{prop}{compr}{value}{logc}{query2['prop']}{query2['compareOp']}{query2['value']}"
-        searchChain2, _ = SearchExp.Parse(searchString2)
+        searchExpStr = "prop = search prop2 < 5"
+        [searchChain, _] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
+        partialExpStr = "prop = search | prop2 < 5"
+        [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
+        self.assertEqual(str(partialChain), str(expectedChain))
 
-        for attr in ['prop', 'obj', 'compareOp', 'value']:
-            self.assertEqual(getattr(searchChain2[2].searchExp, attr), query2.get(attr))
+        # invalid chain, ends with logical
+        searchExpStr = "prop < search &"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
+        partialExpStr = "prop < search"
+        [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
+        self.assertEqual(str(partialChain), str(expectedChain))
 
-        self.assertEqual(searchChain2[1].logicOp, logc)
+        # invalid chain, starts with logical
+        searchExpStr = "& prop < search"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
+        partialExpStr = "prop < search"
+        [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
+        self.assertEqual(str(partialChain), str(expectedChain))
 
-        for attr in query2:
-            self.assertEqual(getattr(searchChain2[2].searchExp, attr), query2[attr])
+        # invalid chain, first searchExp is incomplete
+        searchExpStr = "prop <  & prop2 <> [5,5]"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
+        partialExpStr = "prop2 <> [5,5]"
+        [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
+        self.assertEqual(str(partialChain), str(expectedChain))
 
-    def test_07_1_searchExpMatcher(self):
+        # invalid chain, 2nd searchExp is incomplete
+        searchExpStr = "prop < 5 & prop2 <>"
+        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
+        partialExpStr = "prop < 5"
+        [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
+        self.assertEqual(str(partialChain), str(expectedChain))
+
+    def test_11_1_searchExpMatcher(self):
         "Compare Readables to search expression"
 
         searchString = 'comic.artists = []'

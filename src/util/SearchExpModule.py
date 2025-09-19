@@ -206,8 +206,8 @@ class SearchExp(object):
 
             self.type:"SearchExp.Chain.Type" = chainType
 
-            self.next:"SearchExp.Chain" = None
-            self.prev:"SearchExp.Chain" = None
+            self.next:Optional["SearchExp.Chain"] = None
+            self.prev:Optional["SearchExp.Chain"] = None
 
         @staticmethod
         def CreateSearchExp(searchExp:"SearchExp" = None):
@@ -287,7 +287,7 @@ class SearchExp(object):
                     # currChain.searchExp.preCalcValue()
                 currChain = currChain.next
 
-        # NOTE: This might be asking for trouble, you shouldn't need to iterate like this to evaluate it
+        # NOTE: This is helpful to iterate known searchChains but dont do this lol
         def __getitem__(self, num:int) -> "SearchExp.Chain":
             "Helper function to access stuff "
             # TODO: Needs to be bounded cause of things
@@ -322,6 +322,20 @@ class SearchExp(object):
                     break
             return currChain
         
+        def __repr__(self):
+            if self.isSearchExp:
+                val = f'{self.searchExp}'
+            elif self.logicOp:
+                val = f'-{self.logicOp}-'
+            else:
+                val = self.obj
+            next_str = str(self.next) if self.next != None else ''
+            return f'<{val}>-{next_str}'
+        
+        def clone(self):
+            "Return shallow copy of object"
+            return SearchExp.Chain(self.obj, self.type)
+
         # @deprecated("Unused")
         def nextSearchType(self, searchTypeFlag:bool=True) -> "SearchExp.Chain":
             """
@@ -341,8 +355,8 @@ class SearchExp(object):
                 return False
             if self.isLogicOp:
                 # Check both sides contain a SearchExp
-                return self.prev and self.next and self.prev.isSearchExp and self.next.isSearchExp
-                # return True
+                # NOTE: Dont do position checks here
+                return self.logicOp != None
             
             if self.isSearchExp:
                 return self.obj.valid
@@ -350,39 +364,16 @@ class SearchExp(object):
         # ============= Chain validation functions =================================
         
         def isChainValid(self) -> bool:
-            "Return True if all links in the chain are valid"
-            # TODO: Check operator links, update for brackets 
+            """
+            Return True if all links in the chain are valid objects.
+            Order is ignored
+            """
             currChain = self
             while currChain:
                 if not currChain.isSingleLinkValid():
                     return False
                 currChain = currChain.next
             return True
-        
-        def isPartiallyValid(self) -> bool:
-            "Return True if Chain contains at least 1 valid SearchExp"
-            currChain = self
-            while currChain:
-                if currChain.isSearchExp and currChain.obj.valid:
-                    return True
-                currChain = currChain.next
-            return False
-        
-        def getMostValidChain(self) -> "SearchExp.Chain":
-            """
-            Return the most valid SearchExp Chain from current evaluated SearchExp
-            This can be itself if the whole chain is valid
-            """
-            # TODO: Update when brackets & etc are introduced
-            searchExpMode:bool = True
-            currChain:SearchExp.Chain = self
-            finalChain:SearchExp.Chain = None
-
-            if currChain.isSearchExp() and searchExpMode:
-                if finalChain:
-                    finalChain.link(currChain)
-                    finalChain = currChain
-
     
     # class TextFormat(object):
     #     """
@@ -906,7 +897,7 @@ class SearchExp(object):
             
             def linkChain(self, newChain:"SearchExp.Chain") -> "SearchExp.Chain":
                 "Add new SearchExp.Chain to chain"
-                if not self.currChain:
+                if self.currChain == None:
                     self.initChain(newChain)
                 else:
                     self.currChain = self.currChain.link(newChain)
@@ -1032,10 +1023,11 @@ class SearchExp(object):
                 logicalOpStr:str = state.currStr()
                 if logicalOpStr in SearchExp.Term.LogicOp.ALL:
                     lgcOp:SearchExp.Term.LogicOp = SearchExp.Term.LogicOp(logicalOpStr)
-                    if state.currChain and state.currChain.isLogicOp:
-                        state.currChain.logicOp = lgcOp
-                    else:    
-                        state.linkChain(SearchExp.Chain.CreateLogicOp(lgcOp))
+                    # if state.currChain and state.currChain.isLogicOp:
+                    #     state.currChain.logicOp = lgcOp
+                    # else:    
+                    # Always create new logicOp for logicOp
+                    state.linkChain(SearchExp.Chain.CreateLogicOp(lgcOp))
                     
                     state.addTypeHint(SearchExp.Parser.TypeHint.THType.Lgc)
                 else:
@@ -1076,8 +1068,10 @@ class SearchExp(object):
 
             @staticmethod
             def nextState(peek_lt:str) -> "SearchExp.Parser.State.ParseMode":
+                # TODO: technically value can start with < or & but I want to override
                 if peek_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON:
                     return SearchExp.Parser.State.ParseMode.Comparison
+                
                 elif peek_lt in SearchExp.Term.LogicOp.ALL:
                     return SearchExp.Parser.State.ParseMode.Logical
                 else:
@@ -1215,6 +1209,8 @@ class SearchExp(object):
                 state.mode = SearchExp.Parser.LogicalParser.nextState(state.peekLt)
             return state
         
+        DEBUG_FLAG = True # when true, outputs parser state changes
+        
         @staticmethod
         def ParseSearchExpStr(search_string:str, includeTypeHint=False
                 ) -> Tuple["SearchExp.Chain", List[TypeHint]]:
@@ -1231,12 +1227,18 @@ class SearchExp(object):
             parseState = SearchExp.Parser.SetInitState(search_string)
             parseState.buildTypeHint = includeTypeHint
 
+            if SearchExp.Parser.DEBUG_FLAG:
+                    print(f"Start mode to {parseState.mode} at {parseState.peekLt}")
+
             # Loop until we reach an invalid parser or end
             while(parseState.mode != SearchExp.Parser.StateMode.End):
                 currMode = parseState.mode
                 currParser = SearchExp.Parser.PARSER_MAPPING.get(currMode)
                 while(parseState.mode == currMode):
                     currParser.ProcessMode(parseState)
+
+                if SearchExp.Parser.DEBUG_FLAG:
+                    print(f"Swap mode to {parseState.mode} at {parseState.peekLt}, SE:{parseState.currChain}")
 
                 # TODO: Should still check mode maybe?
                 # if parseState.mode == SearchExp.Parser.StateMode.End:
@@ -1264,6 +1266,122 @@ class SearchExp(object):
             NUMERIC_APPROX_HIGH = 1+NUMERIC_APPROX
             SEQ_APPROX = 0.1
             DT_APPROX = timedelta(weeks=1)
+
+        class State(Enum):
+            operator = 23
+
+        @staticmethod
+        def ValidateChain(searchExpChain:"SearchExp.Chain", getPartial:bool=False) -> "SearchExp.Chain":
+            """
+            Take a chain and return a chain with all valid links.
+            if getPartial, return the most valid Chain possible
+            """
+
+            class ChainState(Enum):
+                LOGIC_OP = 1
+                SEARCHEXP = 2
+                # OPEN_BRACKET = 3
+                # CLOSE_BRACKET = 4
+
+            # VALID_STATE_TRANSITION = {
+            #     ChainState.LOGIC_OP: [ChainState.SEARCHEXP],
+            #     ChainState.SEARCHEXP: [ChainState.LOGIC_OP],
+            # }
+
+            # TODO: I'll need a state transition map to handle brackets
+            # Valid state transitions
+            # SEARCHEXP -> [LOGIC_OP, CLOSE_BRACKET*]
+            # LOGIC_OP -> [SEARCHEXP, OPEN_BRACKET]
+            # OPEN_BRACKET -> SEARCHEXP
+            # CLOSE_BRACKET -> LOGIC_OP
+
+            if searchExpChain == None:
+                return None
+
+            state:int = ChainState.SEARCHEXP
+            trackChain:Optional[SearchExp.Chain] = searchExpChain
+            partialChain:Optional[SearchExp.Chain] = None
+            lastChain:Optional[SearchExp.Chain] = None
+
+            # TODO: Update logic when bracket is introduced
+
+            def addToPartial(validChain:SearchExp.Chain):
+                nonlocal partialChain, getPartial
+                if not getPartial:
+                    return
+                if partialChain == None:
+                    partialChain = validChain.clone()
+                else:
+                    partialChain = partialChain.link(validChain.clone())
+            
+            while(trackChain != None):
+                # LogicOp chain position is invalid
+                if state == ChainState.SEARCHEXP and trackChain.isLogicOp:
+                    if not getPartial:
+                        return None
+                    # else: # Partial: skip this chain
+                    #     continue
+
+                # SearchExp chain position is invalid
+                elif state == ChainState.LOGIC_OP and trackChain.isSearchExp:
+                    if not getPartial:
+                        return None
+                    # Partial: add an OR operator
+                    addToPartial(
+                        SearchExp.Chain.CreateLogicOp(SearchExp.Term.LogicOp.Or))
+                    state = ChainState.SEARCHEXP
+                
+                # Only order & searchExp.valid is checked
+                if state == ChainState.LOGIC_OP and trackChain.isLogicOp:
+                    # This is too low-level to determine if the logicOp is valid.
+                    state = ChainState.SEARCHEXP
+                    if getPartial:
+                        addToPartial(trackChain)
+
+                if state == ChainState.SEARCHEXP and trackChain.isSearchExp:
+                    if trackChain.searchExp.valid:  # Ensure valid
+                        addToPartial(trackChain)
+                        state = ChainState.LOGIC_OP
+                    else:
+                        # too low level to recover the SearchExp content
+                        if not getPartial:
+                            return None
+                        # trackChain = trackChain.next # Partial: skip chain
+
+                lastChain = trackChain
+                trackChain = trackChain.next # eval next chain
+
+            # last link in fullChain cannot be logicOp for non-partial
+            if not getPartial and lastChain.isLogicOp:
+                return None
+                
+            # remove last chain, by parse rule this should be valid
+            # partial has a different chain than lastChain, so this may be different from lastChain
+            if partialChain.isLogicOp:
+                partialChain = partialChain.prev
+                partialChain.next = None
+
+            if getPartial:
+                # iterate to start
+                while (partialChain.prev != None):
+                    partialChain = partialChain.prev
+                return partialChain
+            else:
+                return searchExpChain
+
+        @staticmethod
+        def EvalChain(compValues:List["SearchExp.PropTypeNSeq"], 
+                 searchExpChain:"SearchExp.Chain", discardInvalid:bool=False) -> bool:
+            """
+            Evaluate an multiple SearchExp Chains comparing 1 value per SearchExp
+            Returns bool if the SearchExpChain matches all values.
+            Returns fast with AND / OR logic operators.
+            NOTE: Parser doesn't handle brackets YET, don't have a use case
+
+            compValues is a List of PropTypeNSeq values to compare to SearchExp in chain
+            searchExpChain is the chain to eval
+            discardInvalid: If true, use the partial match of SearchExp.Chain instead of failFast
+            """
     
         @staticmethod
         def Eval(compValues:List["SearchExp.PropTypeNSeq"], 
