@@ -79,9 +79,26 @@ class SearchComparison(unittest.TestCase):
             return SearchExp.Evaluator.ApproxComparisonHandler(
                     SearchExp.CmpObj(val1), SearchExp.CmpObj(val2))
         
-            # TODO: Finish string comp after consideration
+        num1 = 10
+        num2 = 11
+        num3 = 99
 
-            # TODO: Finish seq & number code
+        # between 10% of num2
+        self.assertTrue(approxEquals(num1, num2))
+        self.assertFalse(approxEquals(num1, num3))
+        
+        # pass len check, pass letter check
+        strA = 'Soaring'
+        strB = 'Boring'
+        self.assertTrue(approxEquals(strA, strB))
+
+        # pass len check, fail letter comparison check
+        strA = 'chicken'
+        strB = 'picker'
+        self.assertFalse(approxEquals(strA, strB))
+
+
+        # TODO: Finish seq & number code
 
     def test_03_hasEquations(self):
         "Test sequence contains operations"

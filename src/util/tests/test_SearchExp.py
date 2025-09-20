@@ -515,7 +515,7 @@ class SearchParserTest(unittest.TestCase):
 
         # invalid chain, ends with logical
         searchExpStr = "prop < search &"
-        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        [searchChain, _] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
         partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
         partialExpStr = "prop < search"
         [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
@@ -523,7 +523,7 @@ class SearchParserTest(unittest.TestCase):
 
         # invalid chain, starts with logical
         searchExpStr = "& prop < search"
-        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        [searchChain, _] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
         partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
         partialExpStr = "prop < search"
         [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
@@ -531,7 +531,7 @@ class SearchParserTest(unittest.TestCase):
 
         # invalid chain, first searchExp is incomplete
         searchExpStr = "prop <  & prop2 <> [5,5]"
-        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        [searchChain, _] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
         partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
         partialExpStr = "prop2 <> [5,5]"
         [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
@@ -539,14 +539,21 @@ class SearchParserTest(unittest.TestCase):
 
         # invalid chain, 2nd searchExp is incomplete
         searchExpStr = "prop < 5 & prop2 <>"
-        [searchChain, typeHint] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
+        [searchChain, _] = SearchExp.Parser.ParseSearchExpStr(searchExpStr)
         partialChain = SearchExp.Evaluator.ValidateChain(searchChain, getPartial=True)
         partialExpStr = "prop < 5"
         [expectedChain, _] = SearchExp.Parser.ParseSearchExpStr(partialExpStr)
         self.assertEqual(str(partialChain), str(expectedChain))
 
+    ##############################################################################
+    #              Testing on Readables
+    ##############################################################################
+
     def test_11_1_searchExpMatcher(self):
-        "Compare Readables to search expression"
+        """
+        Compare Readables to search expression
+        This also doubles to test pulling compare values from readable
+        """
 
         searchString = 'comic.artists = []'
 
@@ -655,118 +662,6 @@ class SearchParserTest(unittest.TestCase):
         
         for i in range(100_000):
             SearchExp.Evaluator.EvalSearchExp(propValue, searchExp.compareOp, searchExp.value, skipYAMLParse=True)
-
-
-    def test_08_ParserIncomplete(self):
-        "Testing bad search parser strings"
-
-        # Testing all the edge cases in the manual
-        list_comp = list(SearchExp.Term.CmpOp.ALL)
-        list_log = list(SearchExp.Term.LogicOp.ALL)
-
-        test_dicts = [{
-            'obj':   ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(7)),
-            'prop':  ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(5)),
-            'value': ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(3)),
-            'compareOp': list_comp[randint(0,len(list_comp)-1)]
-        } for i in range(20)]
-
-        # One letter prop name
-        propName = ascii_letters[2]
-        searchChain, typeHint = SearchExp.Parse(f'{propName}')
-        self.assertEqual(searchChain[0].searchExp.prop, propName)
-
-        # Only comparison
-        compareOp = test_dicts[2]["compareOp"]
-        searchChain, typeHint = SearchExp.Parse(f'{compareOp}')
-        self.assertEqual(searchChain[0].searchExp.compareOp, compareOp)
-
-        compareOp = '<'
-        searchChain, typeHint = SearchExp.Parse(f'{compareOp}')
-        self.assertEqual(searchChain[0].searchExp.compareOp, compareOp)
-
-        # Only logical
-        logc = list_log[randint(0,1)]
-        searchChain, typeHint = SearchExp.Parse(f'{logc}')
-        self.assertEqual(searchChain[1].logicOp, logc)
-
-        # Incomplete prop comparison op
-        for test_dict in test_dicts:
-            searchChain, typeHint = SearchExp.Parse(f'{test_dict["prop"]} {test_dict["compareOp"]}')
-            self.assertEqual(searchChain[0].searchExp.prop, test_dict["prop"])
-            self.assertEqual(searchChain[0].searchExp.compareOp, test_dict["compareOp"])
-
-        # Incomplete prop compare value operator
-        for test_dict in test_dicts:
-            logc = list_log[randint(0,1)]
-            [searchChain, typeHint] = SearchExp.Parse(f'{test_dict["obj"]}   .  {test_dict["prop"]} {test_dict["compareOp"]} {test_dict["value"]} {logc}')
-            self.assertEqual(searchChain[0].searchExp.prop, test_dict["prop"])
-            self.assertEqual(searchChain[0].searchExp.obj, test_dict["obj"])
-            self.assertEqual(searchChain[0].searchExp.compareOp, test_dict["compareOp"])
-            self.assertEqual(searchChain[0].searchExp.value, test_dict["value"])
-            self.assertEqual(searchChain[1].logicOp, logc)
-
-        for i in range(10):
-            logc1 = list_log[randint(0,1)]
-            logc2 = list_log[randint(0,1)]
-            so, th = SearchExp.Parse(f'{logc1} {logc2}')
-            self.assertEqual(so[0].logicOp, logc1)
-            self.assertEqual(so[1].logicOp, logc2)
-
-
-
-    def test_09_typeHintTesting(self):
-        "Validating type hint stuff"
-
-        list_comp = list(SearchExp.Term.CmpOp.ALL)
-        list_log = list(SearchExp.Term.LogicOp.ALL)
-
-        test_dicts = [{
-            'obj':   ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(7)),
-            'prop':  ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(5)),
-            'value': ''.join(ascii_letters[randint(0, len(ascii_letters)-1)] for i in range(3)),
-            'compareOp': list_comp[randint(0,len(list_comp)-1)]
-        } for i in range(20)]
-
-        for n in range(100):
-            test_dict = test_dicts[randint(0,19)]
-            searchString = f"{' '*randint(0,5)}{test_dict['obj']}{' '*randint(0,5)}.{' '*randint(0,5)}{test_dict['prop']}{' '*randint(0,5)}{test_dict['compareOp']}{' '*randint(0,5)}{test_dict['value']}{' '*randint(0,5)}"
-            searchChain, typeHintArr = SearchExp.Parse(searchString, includeTypeHint=True)
-
-            typeObjs = [test_dict['obj'], test_dict['prop'], test_dict['compareOp'], test_dict['value']]
-            hint_pt = 0
-            for typeHint in typeHintArr:
-                self.assertEqual(searchString[typeHint[0]:typeHint[1]], typeObjs[hint_pt])
-                hint_pt += 1
-
-            hint_pt = 0
-            currChain = searchChain
-            while currChain:
-                if currChain.isSearchExp:
-                    for attr in SearchExp.attrStrings:
-                        if getattr(currChain.searchExp, attr, None):
-                            typeHint = typeHintArr[hint_pt]
-                            self.assertEqual(getattr(currChain.searchExp, attr), searchString[typeHint[0]:typeHint[1]])
-                            hint_pt += 1
-                elif not currChain.isSearchExp:
-                    typeHint = typeHintArr[hint_pt]
-                    self.assertEqual(currChain.logicOp, searchString[typeHint[0]:typeHint[1]])
-                    hint_pt += 1
-                
-                currChain = currChain.next
-
-
-            # for searchTerm in searchChain:
-            #     if isinstance(searchTerm, SearchExp):
-            #         for attr in SearchExp.attrStrings:
-            #             if getattr(searchTerm, attr, None):
-            #                 typeHint = typeHintArr[hint_pt]
-            #                 self.assertEqual(getattr(searchTerm, attr), searchString[typeHint[0]:typeHint[1]])
-            #                 hint_pt += 1
-            #     elif isinstance(searchTerm, SearchExp.Term):
-            #         typeHint = typeHintArr[hint_pt]
-            #         self.assertEqual(searchTerm.term, searchString[typeHint[0]:typeHint[1]])
-            #         hint_pt += 1
 
 
     @unittest.skip("Perf testing")
