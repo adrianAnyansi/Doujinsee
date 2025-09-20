@@ -1355,10 +1355,7 @@ class SearchExp(object):
             # last link in fullChain cannot be logicOp for non-partial
             if not getPartial and lastChain.isLogicOp:
                 return None
-                
-            # remove last chain, by parse rule this should be valid
-            # partial has a different chain than lastChain, so this may be different from lastChain
-            if partialChain.isLogicOp:
+            elif partialChain and partialChain.isLogicOp:
                 partialChain = partialChain.prev
                 partialChain.next = None
 
@@ -1386,8 +1383,8 @@ class SearchExp(object):
 
             evalBuffer:List[bool] = []
             compareValueCopy:List[SearchExp.PropTypeNSeq] = compValues.copy() # shallow copy
-            logicOp:SearchExp.Term.LogicOp = None
-            currChain:SearchExp.Chain = validSearchExpChain
+            logicOp:Optional[SearchExp.Term.LogicOp] = None
+            currChain:Optional[SearchExp.Chain] = validSearchExpChain
 
             def boolFunc(val1, val2):
                 "Evaluate boolean function"
@@ -1406,94 +1403,31 @@ class SearchExp(object):
                     )
                 elif currChain.isLogicOp:
                     logicOp = currChain.logicOp
-                    compareValueCopy.pop(0) # Why did I pop this?
                     
                     # OR / AND shortcut
-                    if ( logicOp == SearchExp.Term.LogicOp.Or and      evalBuffer[-1] or
-                         logicOp == SearchExp.Term.LogicOp.And and not evalBuffer[-1]):
-                       logicOp = None
-                       # skip following SearchExp & logicOp* (if exists)
-                       currChain = currChain.next.next if currChain.next else currChain.next 
+                    if (    logicOp == SearchExp.Term.LogicOp.Or and      evalBuffer[-1] or
+                            logicOp == SearchExp.Term.LogicOp.And and not evalBuffer[-1]):
+                        logicOp = None
+                        # skip following SearchExp & logicOp* (if exists)
+                        currChain = currChain.next
+                        if currChain.isLogicOp:
+                            currChain = currChain.next
+                        continue # skip bool func, eval next
                 else:
                     raise Exception(f"Invalid chainType {currChain.type} detected, exiting")
                     
                 # Evaluate <Bool1> <logicOp> <Bool2> and reduce
                 if logicOp and len(evalBuffer) > 1:
                     evalBuffer.append(
-                        boolFunc([evalBuffer.pop(-1), evalBuffer.pop(-1)])
+                        boolFunc(evalBuffer.pop(-1), evalBuffer.pop(-1))
                     )
                     logicOp = None
                 
                 currChain = currChain.next
-
-    
-        @staticmethod
-        def Eval(compValues:List["SearchExp.PropTypeNSeq"], 
-                 searchExpChain:"SearchExp.Chain", discardInvalid:bool=False) -> bool:
-            """
-            Evaluate an entire SearchExp Chain comparing each value from a stack
-            Returns bool if the SearchExpChain matches all values.
-            Returns fast with AND / OR logic operators.
-            NOTE: Parser doesn't handle brackets or NOT brackets
-
-            compValues is a List of typed values to compare vs each SearchExp in the chain
-            searchExpChain is the chain to eval
-            discardInvalid: If true, use the partial match of SearchExp.Chain instead of failFast
-            """
-
-            evalBuffer:List[bool] = []
-            compareValueCopy:List[SearchExp.PropTypeNSeq] = compValues.copy() # shallow copy
-            logicOp:SearchExp.Term.CmpOp = None
-            currChain:SearchExp.Chain = searchExpChain
-
-            while currChain:
-                if currChain.isSearchExp:
-                    if currChain.isSingleLinkValid():
-                        currChain.obj.preCalcValue()
-                        evalBuffer.append(SearchExp.Evaluator.EvalSearchExp(compareValueCopy.pop(0), currChain.obj))
-                    elif not discardInvalid:
-                        evalBuffer.append(False)
-                    else:
-                        logicOp = None # Pop logicOp, treat first as empty
-                elif currChain.isLogicOp:
-                    # TODO: Check logicOp is empty before overwrite
-                    logicOp = currChain.obj
-                    compareValueCopy.pop(0)
-                    # NOTE: If brackets are added, simply recurse when bracket found and return answer
-
-                    if logicOp == SearchExp.Term.LogicOp.Or and evalBuffer[-1] == True or \
-                        logicOp == SearchExp.Term.LogicOp.And and evalBuffer[-1] == False:
-                        # Shortcut, skip the next searchExp 
-                        logicOp = None
-                        # TODO: Why is the previous value not popped? 
-                        if currChain.next.isSearchExp:
-                            currChain = currChain.next
-                            if currChain: 
-                                currChain = currChain.next # Skip to next chain
-                            continue
-                else:
-                    raise Exception(f"Invalid chainType {currChain.type} detected, exiting")
-                
-                # Evaluate VAL1 logic_OP VAL2 and reduce
-                # TODO: With brackets, recurse
-                if logicOp and len(evalBuffer) > 1:
-                    ans:bool = None
-                    val1:bool = evalBuffer.pop(-1)
-                    val2:bool = evalBuffer.pop(-1)
-                    if logicOp == SearchExp.Term.LogicOp.And:
-                        ans = val1 and val2
-                    elif logicOp == SearchExp.Term.LogicOp.Or:
-                        ans = val1 or val2
-                    logicOp = None
-                    evalBuffer.append(ans)
             
-                currChain = currChain.next
-                
-            # Finished evaluating
-            if len(evalBuffer) == 1:
-                return evalBuffer[-1]
-            else:
-                raise Exception(f"Failed to parse SearchExp.Chain, final buffer {evalBuffer}")
+            if len(evalBuffer) != 1:
+                raise Exception(f"Failed to parse SearchChain correctly. Final buffer:{evalBuffer} logcOp:{logicOp}")
+            return evalBuffer[-1]
 
         @staticmethod
         def EvalSearchExp(propValue:Any, searchExp:"SearchExp") -> bool:
@@ -1619,7 +1553,12 @@ class SearchExp(object):
             
             propCmpObj.normalize()
             compCmpObj.normalize()
+
+            if not propCmpObj.isSeq and propCmpObj.valType != SearchExp.CmpObj.ValueType.STRING:
+                raise Exception(f'Invalid type for Has comparison isSeq:{propCmpObj.isSeq} and type {propCmpObj.valType}')
             
+            # FIXME: Convert value to string-like type if not isSeq && STRING
+
             if not propCmpObj.isSeq and not compCmpObj.isSeq and \
             propCmpObj.valType == SearchExp.CmpObj.ValueType.STRING and \
             compCmpObj.valType == SearchExp.CmpObj.ValueType.STRING:
@@ -1629,9 +1568,9 @@ class SearchExp(object):
                 return compCmpObj.val <= propCmpObj.val # set includes (TODO: test performance)
             
             elif propCmpObj.isSeq and not compCmpObj.isSeq:
-                return compCmpObj.val in propCmpObj.val
+                return compCmpObj.val in propCmpObj.val      # FIXME: Convert value to string if string
             
-            elif compCmpObj.isSeq and not propCmpObj.isSeq:     # Reverse comparison? (might be moved to new op)
+            elif compCmpObj.isSeq and not propCmpObj.isSeq:     # Reverse comparison
                 return propCmpObj.val in compCmpObj.val
             
             # TODO: Implement abstract date thingy
@@ -1725,6 +1664,11 @@ class SearchExp(object):
             search_string=search_string, 
             includeTypeHint=includeTypeHint)
     
+    @staticmethod
+    def ParseText(search_string:str) -> List["SearchExp.Chain"]:
+        "Helper function to only return SearchExp.Chain"
+        return SearchExp.Parse(search_string, False)[0]
+    
     def Eval(compValues:List["SearchExp.PropTypeNSeq"], 
                  validSearchExpChain:"SearchExp.Chain") -> bool:
         """
@@ -1733,154 +1677,3 @@ class SearchExp(object):
         return SearchExp.Evaluator.EvalChain(
             compValues=compValues, 
             validSearchExpChain=validSearchExpChain)
-
-    # # See implementation notes for full details
-    # @staticmethod
-    # def Parse(search_string:str, includeTypeHint=False) -> Tuple["SearchExp.Chain", List[Union[int,int]]]:
-    #     """
-    #     SearchExp String parser
-
-    #     Logic is as follows
-    #     1. Consume all letters until a PERIOD or CMP_OP
-    #     2. Once a space or non-cmp_op letter is reached, check if it is valid.
-    #         If not, assume its malformed and continue
-    #     3. All letters are consumed as 1 cmp value until LOGIC_OP is reached
-    #     4. Consume OP like cmp_op, then continue until non-logic is found.
-        
-    #     Returns 
-    #     1. a Tuple of SearchExps Chains
-    #     2. type-hint of indexes so the string can be styled
-    #     """
-    #     # Oh look, another parser
-    #     # TODO: Brackets, Double Quotes, edge cases are not supported currently
-    #     # Search string returns best match and will ignore failures
-
-    #     if len(search_string) == 0:
-    #         return None, []
-        
-    #     readMode = SearchExp.ReadMode.Pre_Prop # start looking for a prop
-    #     EOL = '\v' # vertical tab is declared as EOL to make it easy for parser
-    #     search_string += EOL
-
-    #     track_pt = 0 # Start of word pointer
-    #     lt_pt = skipSpaces(search_string, 0) # End word pointer; Skip leading spaces
-    #     deferLetterMovement = False # switch to new readMode without advancing lt pointer
-
-    #     string_len:int = len(search_string)
-    #     spaceOffset:int = 0 # keep track of trailing spaces
-
-    #     # retVal:List[SearchExp] = [] # NOTE: SearchExp include Op
-    #     currChain:SearchExp.Chain = SearchExp.Chain()
-    #     startChain:SearchExp.Chain = currChain # keep reference
-    #     typeHint:List[Tuple[int,int]] = [] # NOTE: Only parsed values
-
-    #     def changeMode(rm:SearchExp.ReadMode):
-    #         nonlocal readMode, deferLetterMovement, spaceOffset, track_pt, lt_pt
-    #         readMode = rm
-
-    #         if currChain.isEmpty and readMode != SearchExp.ReadMode.Logical: # Create new chain for prop
-    #             currChain.obj = SearchExp.Chain.CreateSearchExp()
-
-    #         deferLetterMovement = True
-    #         # spaceOffset = 0
-    #         track_pt = lt_pt
-
-    #     while (lt_pt < string_len):
-    #         s_lt:str = search_string[lt_pt] if lt_pt < string_len else EOL # current string being parsed
-    #         # NOTE: Python treats 0 as falsy
-            
-    #         str_end:int = lt_pt  - spaceOffset  # end of parsed word with trailing spaces removed
-    #         op_end:int = lt_pt                  # end of parsed word
-    #         # op= lt_pt or lt_pt+buffer (lt is always excluded)
-    #         # non-char= lt_pt-space or lt_pt-space+buffer
-
-    #         # Looking for prop or value
-    #         if readMode in [SearchExp.ReadMode.Pre_Prop, SearchExp.ReadMode.Pre_Value]: 
-                
-    #             if s_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON: # Found comparison operator before finding next word
-    #                 if not currChain.isEmpty and not currChain.isSearchExp: # Skipping Value|Prop to new SearchExp
-    #                     currChain = currChain.link(SearchExp.Chain.CreateSearchExp()) # Create a new chain separating it from operator
-    #                 changeMode(SearchExp.ReadMode.Comparison)
-                
-    #             elif s_lt in SearchExp.Term.LogicOp.ALL: # Change to logical mode, didn't find prop/value
-    #                 changeMode(SearchExp.ReadMode.Logical)
-
-    #             elif s_lt != SearchExp.Term.ParseOp.SPACE: # word found, change to Prop/Value readMode
-    #                 if readMode == SearchExp.ReadMode.Pre_Prop:
-    #                     if not currChain.isEmpty and not currChain.isSearchExp: # separating it from last operator/searchExp
-    #                         currChain = currChain.link(SearchExp.Chain.CreateSearchExp())
-    #                 nextStringReadMode:SearchExp.ReadMode = \
-    #                     SearchExp.ReadMode.Prop if (readMode == SearchExp.ReadMode.Pre_Prop) else SearchExp.ReadMode.Value
-    #                 changeMode(nextStringReadMode)
-
-    #         # Object + Property retrieval
-    #         elif readMode == SearchExp.ReadMode.Prop: 
-    #             if s_lt == SearchExp.Term.ParseOp.PERIOD: # Get obj
-    #                 if lt_pt-track_pt > 0: # only add if object str > 0
-    #                     currChain.searchExp.obj = search_string[track_pt:str_end] # exclude period
-    #                     if includeTypeHint:
-    #                         typeHint.append([track_pt, str_end])
-    #                 track_pt = skipSpaces(search_string, lt_pt+1) # no defer flag and skip period char
-    #                 # Stay in prop mode until COMPARISON is hit
-
-    #             elif s_lt==EOL or s_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON: # Prop found, save value
-    #                 # FIXME: This logic is bad.
-    #                 # FIXME: This can still fail since ! individually is not valid
-    #                 # So I might add not lol
-    #                 # First its doing a single compare against 2-letter words
-    #                 # 2nd when there are collisions like !() or !\w, it can't backtrack.
-    #                 currChain.searchExp.prop = search_string[track_pt:str_end]
-    #                 if includeTypeHint:
-    #                     typeHint.append([track_pt, str_end])
-    #                 changeMode(SearchExp.ReadMode.Comparison)   # Go to comparison mode
-            
-    #         # Get Comparison Operator
-    #         elif readMode == SearchExp.ReadMode.Comparison: 
-    #             if s_lt==EOL or s_lt not in SearchExp.Term.CmpOp.LT_OF_COMPARISON:
-    #                 compareOp:str = search_string[track_pt:op_end] # TODO: Use Enum or class?
-    #                 currChain.searchExp.compareOp = compareOp
-
-    #                 if includeTypeHint:
-    #                     typeHint.append([track_pt, op_end])
-    #                 lt_pt = skipSpaces(search_string, lt_pt)
-    #                 changeMode(SearchExp.ReadMode.Pre_Value)
-
-    #         # Get value
-    #         elif readMode == SearchExp.ReadMode.Value: # Value 
-    #             if s_lt==EOL or s_lt in SearchExp.Term.LogicOp.ALL:
-    #                 currChain.searchExp.value = search_string[track_pt:str_end]
-
-    #                 if includeTypeHint:
-    #                     typeHint.append([track_pt, str_end])
-    #                 changeMode(SearchExp.ReadMode.Logical)
-
-    #         # Logical operator
-    #         elif readMode == SearchExp.ReadMode.Logical: 
-    #             if s_lt==EOL or s_lt not in SearchExp.Term.LogicOp.ALL:
-    #                 logicOp = search_string[track_pt:op_end]
-                    
-    #                 if currChain.isEmpty:
-    #                     currChain.obj = logicOp
-    #                 else:
-    #                     currChain = currChain.link(SearchExp.Chain.CreateLogicOp(logicOp))
-                    
-    #                 if includeTypeHint:
-    #                     typeHint.append([track_pt, op_end])
-
-    #                 lt_pt = skipSpaces(search_string, lt_pt)
-    #                 changeMode(SearchExp.ReadMode.Pre_Prop)
-
-    #         if s_lt == SearchExp.Term.ParseOp.SPACE:
-    #             spaceOffset += 1
-    #         else:
-    #             spaceOffset = 0
-
-    #         if s_lt==EOL:
-    #             break # defer logic will cause infinite loop otherwise
-                    
-    #         if deferLetterMovement: # Defer movement pointer for 1 frame
-    #             deferLetterMovement = False
-    #         else:
-    #             lt_pt += 1 # Advance
-
-    #     return startChain, typeHint

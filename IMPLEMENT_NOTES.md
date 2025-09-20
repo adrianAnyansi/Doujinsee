@@ -67,40 +67,42 @@ SearchExp is an expression that filters a bunch of Readables based on their data
 Think of it as a SQL statement for Readable properties. Not only can this string be dynamically parsed, it can be chained multiple times. This gives programmable level flexibility in a user-defined string.
 
 If you try and filter a property that is not available on that Readable, it is treated as False.
+If the SearchExp is invalid, it is not evaluated at all. This includes chains, so if 1/2 are valid, only the valid one is used.
 
 ### Syntax
 This is a single searchExpression.  Note evaluation is left to right.
-> `<obj>.<prop> <comparison> <value>` 
+> `<obj>.<prop> <compareOp> <value>` 
 > `comic.title = The Last Stand`
 
 | | |
 |-|-|
 `<obj>`|         type of object (readable, comic, etc) (optional)
 `<prop>`|        is some property of a comic/volume/page. (title, tags, etc)
-`<comparison>`|  is a typical comparison operator (>, <, ==, etc)
+`<compareOp>`|  is a typical comparison operator (>, <, ==, etc)
 `<value>`|       is a value when valid, keeps the comic in the search bar. 
 
-#### Operator
->`<searchExp> <operator> <searchExp>`
->`<searchExp> & <searchExp>`
+#### LogicOperator
+>`<searchExp> <logicOp> <searchExp>`
+>`.title = One More Round Girl & .duration >= 1h`
 
 | | |
 |-|-|
-`<operator>`|    an logical operator that combines expressions
+`<logicOp>`|    an logical operator that combines expressions
 
 #### SearchExp Regular & Edge Cases
-> `<prop> <comparison> <value>` or `.<prop> <comparison> <value>`  
+> `<prop> <comparison> <value>` or `.<prop> <comparison> <value>` or `<obj>.<prop> <compareOp> <value>`
 Valid, the default object becomes all objects in library/shelf matching the query
 
-> `<prop> <operator> ...` or `<prop> <comparison> <operator> ...`  
-Invalid, but all text before the operator is considered a prop if a comparison cannot be found.
+> `<prop> <logicOp> ...` or `<prop> <comparison> <logicOp> ...`  
+Invalid, SearchExp is incomplete and ignored
 
-> `<searchExp> <operator>` or `<operator> <searchExp>`  
-Invalid cause operator is not between 2 valid expressions. SearchExp 1 is validated by itself
+> `<searchExp> <logicOp>` or `<logicOp> <searchExp>`  
+Invalid cause logicOp is not between 2 valid expressions.
+SearchExp is validated by itself and logicOp is ignored
 
 > `<searchExp> <searchExp>`  
-Invalid, without a logical operator, searchExp2 becomes searchExp1.value+searchExp2
-If searchExp1.value is enclosed in quotes, treat as searchExp1 OR searchExp2
+Invalid, without a logical operator, searchExp1.value can be unbounded without space/closing bracket.
+If searchExp2 is evaluated correctly, this is treated as searchExp1 OR searchExp2
 
 > `<searchExp> <comparison> <searchExp>`  
 Invalid, but both searchExp are valid and are treated as searchExp1 OR searchExp2
@@ -110,11 +112,14 @@ Invalid but the expression is treated as operator1 ignoring operator2
 
 ### Parser Notes
 ---
-Should return SearchExp, Operator, SearchExp...  
-Each SearchExp can be checked for validness or not
+Returns a chain of SearchExp.Chain objects. These can be SearchExp -> logicOp -> SearchExp ...
+Brackets should look like
+OpenBracket -> SearchExp -> logicOp ... -> SearchExp -> ClosedBracket
+
+A separate validator is in Eval to check for order correctness.
 
 Parser also returns a type hint for colouring/marking searchExp locations.  
-It only stores valid attributes/properties, so a searchExp with only a prop will have 1 type-hint and not 1+3 empty ones. Do not colour based on this typeHint
+It stores all evaluated operators in a list compared to the chain
 
 #### Properties
 - `.<prop>` | `<prop>`: This means the property is comic by default
@@ -134,7 +139,7 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 
 #### Sequences
 - `#` / `!#`: Find/Exclude a single object or subset within a sequence
-- `#=` : Sequence contains sub sequence
+- `#*` : Sequence contains any value from other sequence
 
 #### Logical statements (operators)
 - `&`/`^` : and/or to join multiple statements 
@@ -145,65 +150,74 @@ It only stores valid attributes/properties, so a searchExp with only a prop will
 ### NOT (and the lack of it)
 
 Im not doing unary NOT (i.e !<searchExp>). Here is the reasoning.
-1. Nearly every case where you'd want to do unary NOT can be covered by changing the operator.
-  i.e = to != or # to !#
-  You can't invert a single value like !value so there's no reason to do that
-  The only case is for multiple searchexp (!(<searchExp> & <searchExp>)) but that could be written as 
+1. Nearly every case where you'd want to do unary NOT can be covered by changing the operator. i.e = to != or # to !#
+  - While I'm supporting bools, I will force you to use = so bool = True for easy reading and no implicit casting on certain types.
+  
+  - The only case is for multiple searchexp (!(<searchExp> & <searchExp>)) but that could be written as 
     <inv_searchExp> | <inv_searchExp> and be more clear.
-  I.E:  !(artist # A & pageCount > 20) => artist !# A | pageCount < 20
-  But this query is not a filter because you could just write the 2nd one.
+    I.E:  !(artist # A & pageCount = 20) => artist !# A | pageCount != 20
+    
+    The 2nd one is more clear and more natural to how people talk.
+    i.e ("Show all books that are NOT 20 pages long by Artist A" opposed to "Show all books that aren't from Artist A OR 20 pages long" )
+  
+2. The complexity to the parser, now that it's more flexible its possible but the parser likes SearchExp to be ordered so this would be on the chain level.
 
-  While I am a programmer, NOT cases are unclear to non-programmers and adds a decent amount of complexity.
-  I haven't made big use of shelving, but if I feel the need to add it, its not significant work.
-  I will add restrictions:
-    !(<exps>) is the only use case so it can be neatly packaged into bracket code
-2. The complexity, adding an extra flag for pre-prop isn't bad but code for it isn't necessary.
-    If I choose to ignore the ! operator and did x(<exp>), I might like that more.
+3. For unary NOT, not only is this complicated for non-bool types, the parser doesn't know bool properties before the Eval stage. Meaning a lot of bad parsing that's only detected very late.
 
-### Brackets and Quotes
-These are pretty common for parsing languages like this. Quotes get to ignore keywords and they're useful.
-They have to get shoved into the SearchExp parser though, which is somewhat annoying, but the YAML(?) parser can/should deal with them once the entire value is contained in searchExp.val
+I think this is the best solution for both a programmer (easier to parse) and for non-technical users (easier to say)
+If I find a use-case for it, I might re-consider but I don't have one or foresee one until I do some advanced Shelving.
 
-Brackets are exactly similar, but much easier to handle. Just add as a new "Operator". 
-When parsing the SearchExp, recurse whenever an () is hit.
+### Brackets & Quotes
+Pretty common for these languages, but there are 2.  
+[] - square brackets purely for value sequences, cannot be nested (no current use-case)  
+() - for organization on the SearchExp level, explained above.
+
+"" - Quotes are used to delimit strings in the value state.
+There's some special parsing needed for this that will be handled in the userValueParser
 
 ### Value resolving 
 -------
-When comparing the searchExp value (str) to a Readable python data type, here's how that works.
-There are 5 base types:
-**int/float => num** - i.e 12 or 12.34, negative nums ignored
-**a_date** - i.e 12/03/23
-  NOTE: I'm permitting a reverse ISO date like: 12:15 12/03/23. There doesn't appear to be a standard for this...
-  Users will prefer to write 04/2023 or 4/23 or 5/13 (may 13th)
-  The time use-case will be > 12:00 (show all comics added after 12 today)
+When comparing the searchExp value (str) to a Readable python data type, the value (CmpObj) needs to be parsed into a valid type first. The value can also be a sequence of those types, or an empty sequence [].  
+This describes the 5 base types (ValidPropType)
+***
+1. **int/float => num** - i.e 12 OR 12.34, (int/float)  
+  negative nums ignored (no use-case)
+2. **a_date** - i.e 2023-12-03 (absolute date)  OR 2023-12-03T12:15  (ISO YYYY-MM-DD) format. Python type is Datetime  
+  While I considered something less strict, it's just really hard to parse a date structure, and while I considered locale, what if you transfer a string between locales? I have to store that on the parse/repr.  
+  I'm a proponent of that format anyway and its easy to parse. Sorry to the MM/DD or DD/MM fans but it helps with date_range, see below.
 
-  Valid input:
-  mm/yy or m/yyyy -> if yy is greater than 20yy, it becomes 19yy
-  dd/mm and etc -> applies to current year
-  dd/mm/yy and etc -> just date
-  hh:mm  -> this applies to the current day. No use-case for mm
-  hh(am/pm) -> cause US
+    Any date with limited precision for a range check can be considered a sequence with the range between the earliest and latest time of the range.  
+    I.E 2025-12-03 -> [2025-12-03T00:00, 2025-12-04T00:00]  
+    This will be converted to during the range or sequence checks, 
+    - i.e date <> 2025-12-03 will be implied to be date within that range.
 
-  NOTE: Any incomplete date will CAST to that day, month, year.
-    If in searchWidget; in-place replacement will update the date to a full date. The issue is if a query changes after being written (which typically can only happen during searchWidget); the output of that query will change- however since search is evaluated during typing I feel like that is pointless?
-  Only a year flip affects dd/mm, Only a month flip affects hhTdd; only a day flip affects mm:hh.
-    A/B are incredibly rare and also are linked to day flips. And while yes, a day will change the cast, having TIME cast to the PAST or FUTURE instead will cause the same problem.
-    Actually it might make sense to ALWAYS cast to the PAST makes sense since dates (history, etc) are not in the future. But there might be use-case with future dates. I'm just going to leave that for future me.
-  Let the user handle search time issues, cast all times into the PAST if possible; that means if you want a future time; you have to explicitly say it (maybe add a tooltip). So dates can never change because... well time moves forward. 
+    For = comparisons, limited precision date will be considered as the earliest time.  
+    Valid inputs:
+    - YYYY-MM-DD
+    - YY-MM-DD
+    - MM-DD
+    - THH:MM or HH:MM
+    - THH(am/pm)
 
-**r_date** - 6d or 6w or 6y this is cast into an a_date at runtime. Can be negative or a decimal.
-            h = hour; d = day; w = week; m = month; y = year
+    For updates backfill, current date will always be filled in, i.e For 12-05 if year 2025 will become 2025-12-05, then earliest time will be 00:00.  
+    I remember considering times in future might change but in ISO this will not happen imo.
 
-**str** - any str like sdafasdf. "" forces str
-**seq[] + above types** - [ any val ]
-**empty seq[]** - [] special conditions for certain comp
+3. **r_date** - 6D OR 6W OR 6Y OR 6Y5M 6H23m, (timedelta/datetime)  
+  This is cast into a datetime at runtime. Can be negative or decimal.  
+    h = hour; d = day; w = week; m = month; y = year
+
+    To avoid the M = months/minutes issue without requiring the user to use T (which they may be unfamilar with), 
+    (I'll think of something *shrug*)
+
+
+4. **str** - any str like sdafasdf. "" forces str
+5. **seq[] + above types** - [ any val ]
+6. **empty seq[]** - [] special conditions for certain comp
 
 > <sub>Defining the DB object value as `prop.val` and the external user comparison value as `comp.val`<sub>
 
 Value is converted into a python object using YAML which handles int, float, strings & sequences. Since string is the default of anything not matching the primitive data types, this shouldn't error.
 I might write a simple parser to make this faster, but currently it's not priority. String Values get cached so it's probably not an issue.
-
-a_datetime (abstract-datestr) is an datetime type that looks like mm:hh dd/mm/yy.
 
 ### Value comparisons
 
@@ -212,31 +226,36 @@ Going to explain every command and comparison
 
 #### Direct comparisons
 = : Equals comparison. Primary does a DIRECT match.
----
-str = str       |         str == str
+***
+| | |
+|-|-|
+str = str       |         str == str (lower)
 [] = []         |         [] == []          | which is always True
 seq = seq       |         set(seq) == set(seq)
 num = num       |         num == num, num will be cast to the comparison type (int/float)
-a_datetime = a_datetime |     a_datetime comparison (match least significant range)
+a_date = a_date |     datetime == datetime (might remove some precision)
+a_date = r_date |     datetime == datetime
 
+| | |
+|-|-|
 str = NON str   |     INVALID, False
 [] = seq        |     INVALID, False
 seq = NON seq   |     INVALID, False
 seq = str       |     Apparently I had a thought that seq = val is seq # val, but I think that's not what equals is for. Either do seq # val or seq = [val] to be specific
 seq = num       |     Length check
-<!-- str = num       |     Length check, strs are sequences -->
+str = num       |     Length check, strs are sequences
 num = NON num   |     INVALID, False
-a_dstr = NON a_dstr |   INVALID, False
+a_date = NON a_date |   INVALID, False
 
 NOTE: So my issue is that; seq = num is weird because it should fail due to wrong typing, but it needs to do a length check. This implies that ~ does length cast, which implies that str = num does length checks. It might be best to disallow ~ from length checks & then cast str = num?
 
 The issue is that its weird to make 4 extra operators for one obscure check. Maybe entirely disallow str = num & str * num, that case seems silly.
 
 != : Not-Equals comparison. Literally the opposite of Equals, does no special processing for any sequence.
----
-a_dstr != a_dstr  |   a_datestr that don't include this range
 
 ~ : Approx. Designed to be like equals, but allow for some wiggle room
+| | |
+|-|-|
 str ~ str       |       fuzzy match str to around 90%. Use the simple match not the fuzzy
 [] ~ []         |       returns true
 seq ~ seq       |       INVALID, use the # comparison for subsets. (Maybe match within 90% of elements?)

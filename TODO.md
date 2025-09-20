@@ -3,107 +3,41 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-  Finish the Eval parser
-
-  Move SearchExp parser into class
-
-  Fix searchExp attrString (I removed the mapping before paring)
-  UI mocking and then more work
-  Add key shortcut to moving pages in PageEditor
-
-## SearchExp Parser Bracket Notes
-  
-
-## Notes from past self
-  Cant use numpad scrolling cause textbox would need to override and ignore them
-    Ctrl+., is better cause its next to Ctrl+/ without changing hand positions
-
-## Parser notes
-  I'm shelving brackets for now. Not cause it's possible, but cause I'm been writing this parser for about a week.
-
-  Finishing up the new Eval and then replacing old references
-
-  Was thinking about the knowledge to use partialChain or not
-  It depends on Readable imo, so I'll except the same args
-
-  I might want TypeHint on the Chain, problem with that is the string isnt linked to it; they shouldnt be since it goes to the str
-
-# Misc
-
-## UI clean-up after mock
-  - SearchBar also needs visual improvement
-  - UI for switching DetailPanes in Volume
-    - Simple logic, have Volume variable, can swap between or return to OG using setReadable
-  - Lock Volume Details editing
-    - Volume level tags will be ignored for now, using live-testing to figure out what I need next
-  - Update the index colours, backgrounds & highlighting
-
-- Library needs multi-select for changing virtual flag probably
-  Or change flag in Volume editor
-
-- debug & optimize the comic search (its very slow right now)
-
-- Right-click to Delete from Library, or just add a menu in general
-
-## Cover Image 
-  logic is broken for main database - but var is unused
-
+  - Consider splitting EvalChain testing from Readable testing
+  - Move UserParser to class & separate file
+  - Fix TypeHint for widget
 
 # Active thoughts
+
+  Still working on SearchExp and Partial before SHelving
+  Also pausing brackets, I don't want to write that code
+  Once that's done I will take a break likely
 
   I really hate the TableWidget implementation so I'll write my own sometime
 
   Auto-Volume import will also get deferred, that logic is very annoying and the ContainerFolder seems like a weak implementation*
 
-  ---
-
-  I really, really kinda want to re-write SearchExp.
-
-  Just a little bit.
-  Hear me out.
-
-  The parser logic is messy, and the last time I re-wrote it helped break out the different comparison stuff and made a much better & extendable. I learned a lot about parsers and even though its my 4th rewrite, after re-reading it after a year; it needs cleanup at least.
-
-  SearchChain is a good idea, but having logicOp & searchExp in the same object is not smart, it should just be a pointer + type value.
-  I also need containers for brackets, so that needs to happen within chain.
-  To check if the most valid chain, I need to check the whole chain, doesn't need a new object
-
-  Is there any situation where grouping brackets will be used in a searchExp?
-  Well for range operator I might, but i can add a diff operator to ignore this like {}
-
-  ---
-
 # Goals
-    - Shelves [0.2.1]
-    - Options & Index Manager [0.2.2]
-    - UI??
+---
+  - Shelves [0.2.1]
+  - Options & Index Manager [0.2.2]
+  - UI tweaks??
 
-  Volume needs battle-testing so likely I'll wrap up work in a few days.
-  I want to spend a bit more time on UI as looking at things is getting hard on my eyes and there's actual
-  friction trying to get certain things to up to date.
-  Will prob wait til I'm back at home since drawing on my laptop isn't fun
-  
-  Things to think about on:
-  - Scripting: Not super useful to me specifically but it's a core part of what Doujinsee is
-    - Also thumbnail pruning could be a good battle test?
-  - Shelves: I already did the groundwork, its just that I need UI and such
+  I'm fixing up SearchExp so Shelving can work, then I'll make UI
+  I'm going to make a sidebar like in VSCode that shows Shelves in scroll-wheel
 
-PageEditor
-    Better drop indicator for rows? (UI update)
-    Cover image logic & indicator (main DB is broken, need to backfill & prune thumbnail folder)
+  I want to revisit some PyQt stuff- improve the UI with the new Widget improvments
+
+  ## PageEditor notes [0.2.0]
+    Better drop indicator for rows? (UI update) TableWidget needs a rewrite ngl
     Fix centered UI for icons & etc (later)
   
-  Auto build Volume from ComicFile
+  ## Auto build Volume from ComicFile
     I wanted a container comicFile, that way I can automatically detect new v_comics in the folder- but I don't monitor folders right now.
     Only difference is being able to update v_comics independently instead of updating the whole v_comic and changing the chapter list or something
     I'm also shelving this as its just hard to do and I can't make use of the output. I can later just convert this, its not hard
     Also checked and the use-case is so small and unnecessary
-    make sure to link the container ComicFile to volume to know which file to update
-
-  Shelves
-    Just add them and mock UI
-
-  
+    make sure to link the container ComicFile to volume to know which file to update  
 
 # BIG BAD BUG LIST
 
@@ -156,79 +90,72 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
 - There's a certain zip file that crashes when opened, gotta figure out why that was a crash
 
-# SMALL(ish) FEATURES
+# General Feature List
+---
+## SMALL(ish) FEATURES
+- SearchExp
+  - Make =* into it's own length check to separate from str = num
+  - Make #* for a multi-has; but that will just do a subset check with the smaller version?
 
-- Make =* into it's own length check to separate from str = num
-- Have a script* clear unused thumbnails
-- Create backup databases on a regular basis (with timestamps)
-- Smooth scrolling in ComicReader
-- Add colours & options to cover images (diagonal line for delete)
+- Tagging
+  - Alias thoughts and sub-tag thoughts, tag properties?
+  - Tag groups
 
-- Make the search bar more noticeable and on the left side (dark out the bottom)
-    Also auto-hide when unfocused, since I cant fix the cursor? Or just change the background
-
-- Bug with inputting _ has already been (FIXED)
-    Need to make it so certain crashes do not get propogated upwards to the main window
-
-- Remove the bad colorization with tags & etc
-
-- Add colors to config file so I can address them instead of putting numbers
-  Prob rewrite it so I can do color (header) -> list of tags
-
-
-# TODO List
-
-## Main TODO:
---------------
-- Page Editor & Volume expansion
-  - Hide selection
-  - Create comic/virtual comic from this
-  - Edit comic/virtual comic
-  - Add/Change ComicFile (should have disclaimer)
-- Scripting
-  - Simple smart tag function
-  - Dry-run
-- Index Editor/Viewer
-  - Edit colours in the system (+ external file for program settings)
-  - ComicPanel Display + Tooltip
-
-- Tag Window
-  - Separate tag window for comics to make typing new ones easier
-  - change colours for tags so its easier to differentiate
-
-## Optional
---------------
-- Details
-  - Add more stuff for volume/pages etc
-- Footer class refactor
-- Layout optimization?
-  - I did the cache test, could do it for the balanced layout
-- Shelving
-  - Build Shelving tabs & functionality from Library
-- Version the database files
-  - Where do I put this data? Need a schema note
-- Scripting basics
-  - Alias thoughts
-  - Fixed/programmed tags
 - TabBar rewrite
-- Library sort
-  - Download Date
-- Create virtual comic + comicReader if a file is dragged onto the program (or open from DB)
-- Automatically track monitored folders
-- When a library/shelf is being filtered, it should display an icon so I know the entire library isnt being shown. Similar effect with sorting
-- Make the StackedWidgets keep the max Pixmap as an option, resizing is rare and my memory is crying* (easily goes to 4GB RAM) (resize code)
-    - Make the whole ComicReader capable of handling QPixmaps for testing
-  - is it faster to scale pixmap or qimage? I feel I've tested this before. Or use a QPainter transform? (which could be GPU)
+  Use vertical tabs or something more useful that current.
 
-- Need feedback on already used tags, maybe changing the colour used in the optionlist
-- Stuff is coloured even if its not been used/saved (should I also show removed tags before save?)
+- Scripting
+  - Have a script* clear unused thumbnails
+  - Simple smart tag (for pageCount or color)
+  - Dry-run functionality
 
-- On switching pages, make page blink if there's more image below the screen
-- custom mouse cursor maybe?
-- Add a "Open On Disk" to right-click/Detail Pane
-- Sorting by file-size in Database Viewer
+- Database stuff
+  - Create backup databases on a regular basis (with timestamps)
+  - Add colors to config file so I can address them instead of putting numbers
+      Prob rewrite it so I can do color (header) -> list of tags
+  - Edit color in UI
+  - Automatically track monitored folders
+    Need to update pageCount when changed
+
+- UI
+  - Add colours & options to cover images (diagonal line for delete)
+  - Make the search bar more noticeable and on bottom right (dark out the bottom)
+  - Remove the bad colorization with tags & etc
+
+- Create temporary virtual comic when dragged to App
+  Don't save this unless required/setting
+
+## Misc stuff (low priority)
+---
+- Library Sort by Download Date
+  Move the sorts to a dropdown instead of buttons
+- Layout optimization?
+  I did the cache test, could do it for the balanced layout
+- Sort by file-size in DB Viewer
+- Page Editor: Double Spread logic
+
+### UI clean-up after mock
+  - UI for switching DetailPanes in Volume
+      Simple logic, have Volume variable, can swap between or return to OG using setReadable
+  - Lock Volume Details editing (?)
+      Volume level tags will be ignored for now, using live-testing to figure out what I need next
+  - Library needs multi-select for changing virtual flag probably
+      Or change flag in Volume editor
+  - debug & optimize the comic search (its very slow right now) (I dunno why I wrote this)
+  - Right-click to Delete from Library, or just add a menu in general
+  - Add icon when Library/Shelve has been filtered for feedback
+  - Keep max size Pixmap or etc, memory usage for the program is a little out of control. Need to probably have settings for unloaded tabs
+    - Proper testing/setting/notes for QPixmap. I think my testing was that you cant use the other object but cant remember.
+  
+  - Add feedback to show used tags in DetailPane
+  - Refresh ComicPanel when details are changed?
+  - Add some kind of UI when the page is not fully scrolled?
+  - Custom Cursor? *shrug why did i suggest this*
+  - Open On Disk in context menu
 
 
+### Cover Image 
+  logic is broken for main database - but var is unused
 
 # Long Thoughts
 
@@ -255,7 +182,6 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 
   These cases should be verified with test cases.
 
-
 ## Recalculating ComicFiles
 
 TODO: Need to properly handle when comics are updated, or when Comics are switched to an updated/moved ComicFile
@@ -276,8 +202,10 @@ So I need to update the code to check type, and return the right image. GIF_Ref 
 Animated pages needs to be found calcDirectoryPages and stored by key in ComicFile; propg up to Readable whenever the pageMapping is changed.
 Last note was: "Lot of work for small detail".
 
-
 ## Volume
+  Volume is done & dusted, all that's left is cleanup and some UI improvements.
+  I'll move most of these notes to Impl Notes when I get the chance.
+  ***
   Yeah I'm rewriting this AGAIN cause my old notes are long and too much.
 
   Volume has some scaffolding, but I want it DONE. Lets get down to business and machete anything blocking the way, 10% of my library is Volumes and I want to get to Shelves eventually.
@@ -397,42 +325,8 @@ Otherwise they work how you expect, pushing their page_mapping & tags upwards fo
   Also page number but that will go into the volume pagemapping code
 
 
-## Page Editor (Comic)
-  The QRubberband stuff didn't work, I think that implementation is bad anyways unless I want a native file explorer since I want to move less pages at once.
-
-  The new idea is a simple list, re-orderable and has buttons for page stuff
-
-  QPageDetail
-  - Current index in Comic
-  - Name of image file (truncated)
-  - Visible
-  - Cover
-  - Hover for thumbnail
-  [optional]
-  - Double spread
-
-  PageEditor
-  - Reset to default
-  - Save button (or save on close?)
-
-------
-
 ## QuickTag
-I'm rethinking this (again).
-Still fixing the same issues-
-  1. Tagging sucks, typing is great but the field doesn't focus and DetailPane covers part of the page.
-  2. Forgetting / Making corrections is annoying to cursor to and search.
-
-QuickTag is simple custom UI.
-- Auto focuses to text box when opened always
-- Alphabetic tags (for now)
-  - Group tags based on user groups
-  - Highlight tags if typed in
-- Use -tag to remove tag
-- Auto save on every tag
-
-This reduces tag friction, but nothing will change the fact that I can't remember every tag & category
-I'll work on tag category separation later.
+  Completed
 
 ## Shelves
 I want this [so I can track untagged without retyping]
@@ -444,13 +338,8 @@ Or the Library can just listen to the detailsChanged and remove it if it fails f
 ## UI Improvements
 ### Main Menu
 ---
-  Icon-Text looks ugly, needs a UI pass.
-  Currently the formula is everything is a tab, not a sidebar like most things.
-  
-  There's no multiple split tabs, I see no reason to support that. 
-    - ComicReader/Options/Database needs no interaction with anything else
-    - You really gonna be reading 2 Readables side-by-side
-    - Shelving/Library might want to drag & drop, but I can drag&drop to the sidebar. So the advantage is seeing stuff in the shelving, so you don't really need that.
+  I've basically redone this with the mock
+  List of main icons:
 
   - Library (toggle)
   - Shelving (collapsable)
@@ -471,9 +360,10 @@ Or the Library can just listen to the detailsChanged and remove it if it fails f
     - Change View
 
 
+## Database
 ### Delete files
 
-Current impl
+Current impl, move this to impl. I've already tested and verified all of this
 
 - Delete ComicFile
     All above Comics get orphaned. Without a valid ComicFile, ComicReader should be closed automatically
@@ -505,6 +395,14 @@ Current impl
 ## Scripting
 Will put way more notes here
 
+  Input: 
+  1. SearchExp.Chain for list of readables
+  2. python action to occur on each Readable
+
+  Output:
+    1. give list of all readables affected
+    2. and the diff between each
+
 - Need to at least
   - Pick out comics with no tags, or add an imported tag
   - Sort by folder  
@@ -519,230 +417,77 @@ I need to sketch this UI. Also the how to handle stuff that's not on the main th
       - A signal that updates the UI with the progress of a thread/step
       - completetion signal
 
-
-
-## FuzzyMatch implementation Notes
-
-Moved my notes over here. I don't plan on testing anymore significant improvements until I need them.
-
-### Some General Non-Performance Improvements
----
-- Because it starts to search from the beginning of the word as an anchor, it does not best match a case like: `wordbreak` = `break word`. It will only match word, and maybe break if its close enough to the anchor.
-Thought is check per letter while ruling out letters that have been visited.
-
-- It will sometimes prioritize small words over larger ones: i.e matching and/was/or over other matches. Might increase the adjacency match bonus to account of this, already did but gotta monitor
-
-- Re-use letter adjacency and remove duplicate word overlaps. If I know a word is a duplicate, I can cut down both letter checking & set overlap by about x3 (depending on number of matches)
-
-|Scoring:| |
--- | -
-Matched Letter|      +3
-Matched Leading Letter| +6
-Unmatched Letter|    -1
-Adjacency letter bonus| +4
-Word match bonus| +10
-<!-- Unmatched Leading Letter| -3 -->
-
-> Im keeping my notes while I was working on this cause this took like 3 weeks jfc
-
-### Some hard implementation notes
-----
-System breaks query_str into list/array of words of letters
-Breaks target/search into letter -> idx map.
-Using the start of the letter as the anchor, it searches locally for the best recursive match and returns that.
-Then it combines the possible word matches and picks the highest score that has no overlap.
-Currently on my machine it takes around 0.030s for ~20 titles with 4 queries. Dunno if its better than the recursive JS one but its great so far.
-
-
-### Optimizations thoughts
----- 
-- Binary representation: Treating the matchStrs as binary should speed up a lot. Recursive updates become int-copy+addition instead of list duplication, overlap becomes a single bitwise-and, I expect maybe 30-40% increase. But need to write a class to handle all that.
-
-- Word based scoring system will reduce how much gets looked at the edges of the recursive breadth search. Could be 10-20%+
-
-- Combinations currently generate every possible N combination, then from that generate every 2 combination (if score is higher) which is a lot of memory+time. Currently testing a generator that will heap sort the combinations in order. Will still have to do 2combination but I could do a nested-for instead.
-
-- Caching. Current worst case is multiple 1 letter words which gets evaluated separately. Naive caching on the recursive-word will get rid of duplicates, but I believe the combination gains are the issue.
-  - Also caching the target_str breakdown, hard to measure the gain of this but when doing multiple searches from library then its useful.
-  
-- Not relying on first letter so much. Need a different paradigm that can pick up slight mispellings and handle a word broken across multiple words.
-
-- Might change the limit ranges to not include center
-
-### Optimization Notes
-----
-
-#### 02/10/22
----
-Notes: Gains can be made from  
-from 0.222 fuzzyWordRestricted  
-0.0566 mergeMatchTuples, binary will make this 1 operation, would eliminate this but changing tuple to int is very complicated, might make an object  
-0.0517 generate2Combinations making a generator will make this much much faster and less memory, I would guess perhaps x2 or x3  
-0.0517 scoring the fuzzyString with a retrictive positive format will make this faster by x2  
-
-#### 10/10/22  
----
-Added the comb generator, small time improvements but mostly made the worst case scenario runnable thanks to early-outs  
-overlap is only 5% of the runtime now  
-gen2comb is 10%  
-most time is in subWordScore, scoring (even the early-outs)
-
-*I thought of a new optimization during overlap code  
-Apparently this is a set-packing problem but a subset problem.  
-If Im combining 5 words, I do (N-1)! combinations of 2, or merge everything in (N-1)  
-But I can backtrack and detect which elements overlapped ONLY CAUSE my data is discrete.
-
-Say 1,2,3,4 get merged but when adding 4, I detect overlap. I know 4 & N is an overlap. I also know by stopping early which index triggered the overlap. So I can search the other matchLists @ index I, which detects the overlap and returns which indexes caused it.  
-However Im not gonna chase more optimizations as I have other work to do.
-
-#### 11/10/22
-*Implemented a clamped score function, but cause score is already in the ns, it had no benefit.
-
-*From the worst case "n n n n n n", the number of overlaps tested ballons to ~100K due to so many overlaps needing testing. Alot of these failures are just perfect matches which can be pruned from the system premptively.  
-But a match can show in 2 words without the words being equal, so I cant remove it
-
-#### 12/10/22
-With a prelim linearMerge and the frozenset handling the perfect overlap situation, this actually handles the worst case scenario excellently. There are more improvements but I want to finish SuggestionWidget first before drowning time into that.  
-1) Comb gen should return smaller combinations natively to remove the need for the worstCase. Because it cant overlap, (A, NULL) = (A) and it makes everything faster.  
-2) Create a second cache with generated fzsets. Instead of creating every subset comb, search the 2ndCache to get the largest value. This prevents empty iteration for overlapValues.  
-3) On true float up, do the same combination stuff as remainderset  
-
-#### 15/10/22
-I think linearMerge works pretty well as far as I can tell. Its gotten to complex to simply keep in my head anymore. The alphabet case is very fast (mostly cause of no overlap and an early out). But using a high comb & 1 overlap can cause a huge number of combinations and cache checks. This can be negated by only comparing words that have similar letters. HOWEVER I'm chasing this way too much. Going back to the index stuff.  
-
-#### 06/11/22
-Just a thought while brainstorming stuff. Python sets are actually hash tables, so insert/delete is O(1) optimally. So I can create sparse array's in this way by just adding indexes to a single set. This might be faster since overlap is no longer based on the full word overlap.
-
-#### 07/11/22
-Did some testing and then some more testing after I made the dumb error of doing set unions to find sparse is actually comparable to binOverlap which is nuts. Thats an easy win although I'd need to make a lot of internal changes.
-
-Another thought I had was the word overlap pre-check, but expanded to a letter pre-check. I can just take the smaller sparseSet and check.  
-So it requires a data-type where letter:set notation exists.
-
-I don't think the word isolation check is helpful since vowels exist, it works best in a scenario where there are multiple non overlap words with some overlap words. Since I only write 1-5 words at a time and vowels exist, I dont think its worth.
-
-I actually think this sparseSet will be extremely helpful, but the worst case scenarios are so unlikely that I don't think working on them is worth.
-
-Instead I want to do 2 things. 
-- 1. Do the conversion to sparseSets
-- 2. On the search, the rScore should quit when 3 letters are not matched. This prevents when its a very long input strings matching everything.
-- 3. You should be able to input a minimum score to quit out if it doesn't match, so the program doesn't search 300 strings when only 30 are close.
-
-Also score notes:
-small letter counts have higher scores than better matches in long matches cause the decrease is more than the increase. I think a general doubling of match rewards will resolve this. Or give words a bigger disadvantage for not matching letters in the query.
-
-#### 26/06/23
-Noting some changes I did previously to writing today (16/08/23)
-This was mostly a refactor with some tweaks as I was trying to debug some irritations I had with the FuzzyMatch logic.
-Changed lookback amount, moved some functions around to group scoring/sorting/etc, also marked old functions as deprecated.
-
-The core issue I found is that generally, certain situations will occur a better result in a smaller word because the order doesn't matter.
-Obviously this is an issue, but my current code doesn't care about word order, only final location. 
-It's also pretty hard to contain that information when the recursive function is spitting out 3 different sets and has 18 arguments.
-
-I've shelved that idea for now, but obviously if I go back and start doing this, I will need to make an object that contains both binary representation for overlap and array representation for coloring and order.
-Then the scoring function needs to take that object as well. That's a big order that I'm going to shelf for now.
-
-#### 04/09/23
-Hey so I'm going to stop doing this diary format since I'm mostly happy with the performance and that was the main reason I was talking about all of these different implementations and etc. Lets talk about the tweaks I made in this one. Once again, tweaked scores to be more reasonable based on testing.
-I've added a class called Overlap that abstracts the letter matching completely, and it uses binary so it's at max speed. Not much to add, its boilerplate and I should stop trying to use simple types when I need multiple uses and updates to data.
-
-The sorting code is fairly simple and has no cost to the time complexity. It simply penalizes the score if the previous matched letter isn't adjacent to the current one. This fixes my issue with mispellings ranking higher than proper spelling.
-Also added percent score officially, so word length can be ignored.
-
+## FuzzyMatch
+  See [FuzzyMatch](notes/FuzzyMatch_Impl_Notes.md)
+  Basically no work right now, I've tweaked it to a good state.
+  There are a bunch of details about how it works and improvements I made here.
 
 ## SearchExp
 
-So SearchExp is mostly done; I don't think it will be much faster nor does it need to be much faster.
+  See [SearchExp](/IMPLEMENT_NOTES.md#searchexp) for details on how it works.
 
-A big improvement will be searching via DB_Database indexes & titles instead of doing that from the Shelf list. But it's not necessary at the speed that search currently runs.
+  Its done excluding brackets and some edge cases.
+  Will not be working on it for a while.
+  UserParser will eventually be needed when dates are implemented, and those compare functions are added.
 
-SearchExp however needs syntax improvements and parsing improvements so a rewrite of the Parser (and UserValue Parser) will happen.
-I was writing user value parser (cause I was dumb and thought I could add date parsing in a day or two) but that's not going to happen; so shelved
+### UserParser
+  I've basically wrote the SearchExp parser and eval parser into classes, which makes it super easy to extend and reason about. I'll do the same for UserValueParser, which also makes it really easy to reason about types and run multiple types concurrently.
+  But it WILL take 3-4 days, so I don't want to do it soon. The only use-case for date is lastRead/downloadTime.
 
-### Parser
-I rewrote the parser to use the superior data-type of linked list which was good, but I haven't added the improvements of quotes, brackets and NOT.
+  I shelved this cause the performance is unimportant when I cache the YAML parser.
+  
 
-The parser also has some oversights based on the intpretation of property/object locations, comparison/logical length and etc. It's fine 90% of time but it will make mistakes in the future. The logic of the parser also has issues where it's somewhat hard to understand/modify the flow of the state machine and fall-backs/assumptions are not indicated well OR not explained at all.
-This might not need a major rewrite until NOT/Brackets are looked at; but the rewrite is needed eventually.
+  #### Actual implementation notes for future self
+  No, don't try and mash the date / number parsers together.
+  It's difficult and it makes hard to work to cover any edge-case in parsing (like the day/month issue) and like the regular parser, would be a pain to extend.
 
-#### FEEDBACK / Error Handling
-I want to upgrade the capabilities of the parser for syntax highlighting and to show errors in the type-hinting.
-Again this requires a parser rewrite but I think the data-structure for that will be similar to SearchChain which means I gotta rewrite that function to use that data structure instead. 
-So Parse needs to return SearchChain, TypeHint & Error Message. 
-Upgraded TypeHint needs to change colour based on input and index, so it can no longer be linked to the SearchChain directly. (Also I want to cache it but since the whole thing has to be reparsed, doesn't matter)
-Error Message needs a user-friendly msg on where the error is, and how to fix it. Never done that before.
+  Each parser will work in parallel, and when they fail they'll simply stop parsing.
+  Parsing types:
+  0. Sequence - Keep track of closing bracket. There is no use-case for nested collections. Attempt to match all types if possible (if first element is a number, all elements should be numbers.)
+
+  1. NUMBER: eval - at start, parse digits and .
+  2. A_DATE: Using ISO so parse based on this.
+  3. R_DATE: Parse like number, and just check if it ends in duration. loop for multiple
+  4. BOOL: compare to true/false string
+  5. STR: Anything not in the above. Strip enclosing quotes.
+
+  #### Final-Type
+  There are basically cases where value can be 2 types, i.e 22 is a number and string.
+  String will always be considered the lower type because any value can be converted to a string.
+
+  The Eval system already handles causes where a string is a valid fallback
+
+  #### Index Types
+  I don't remember why I wrote this, but the data-type of Indexes are strings; I can always make a complex comparison if the propValType is an index by adding all aliases instead of caring in Parser.
+
+
+  #### Abstract Date
+  This of course hasn't been done yet- no dates have been exposed. It also requires a big update to the ParseUserValue which is why it's been left out.
+
+### Type Hint & Error handling
+  Type hint is fine currently.
+  However there needs to be another pass when evaluating, such as checking property names, types, order, etc. That's a future goal.
+
+  For error-handling, I want to add a popup/swiggly line as well as a highlighted (this is wrong because X)
 
 #### NOT
   I said NOT isn't necessary but I thought of a use-case
   Say I say
     "Give me all comics that are greater than <NUM> pages AND from artist <NAME>." That query looks like pageCount > <NUM> & artist # <NAME> .
   But if I do the opposite
-    "Give me everything but <same thing as above>", the query is !(pageCount > <NUM> & artist # <NAME>) 
-    which actually is (pageCount <= <NUM> | artist !# <NAME>). No typical user will remember that. 
-  I might implement a special case of !() just for compound states and that can work with the bracket system to simply negate the answer to the query.
+    "Give me all comics except <same thing as above>", the query is !(pageCount > <NUM> & artist # <NAME>) which actually is (pageCount <= <NUM> | artist !# <NAME>).
+
+  It's a weird use-case but doing NOT brackets is the same as doing regular brackets with extra parsing.
+
 
 #### BRACKET
-  This is pretty simple- the SearchChain has a flag noting open/close bracket.
-  During the evaluation stage of SearchExp, it nests the answer and returns the final boolean there.
-  I wanted to implement it during the Chain rewrite but I think the complete state-machine update should be done at once; I don't like that code.
-
-#### Partial
-  I'm not quite sure if partial should be based on a 
-  1. well intentioned Eval of a SearchExp; or 
-  2. I should return evaluate as much as I can until it breaks. 
-  Problem 2. only works without brackets & NOT when I have only 2 piece operators, so it's a bad option.
-  I haven't even gone through all the options of malformed text so maybe shelve that
-
-  Previous note: For that same reason, evaluating partial should be written after the user feedback is performed since its where the First Possible Error is found. The valid parser will change when I add more operators so I'd be wasting time.
-
-### Type Hint
-  This needs partial to be defined for all the edge-cases now
-    Can't do type hint until second pass- there's some logic requiring lookback/partial
-    Color . , with a soften colour
-    Color [] () independently 
-    Color errors in red
-    If an object/prop is invalid, red error
-    If a searchExp or op is ignored, gray (ignored)
-
-### User-Input Parser
-
-I shelved this cause the performance is unimportant when I cache the YAML parser.
-Also there's huge issues with parsing array's and numbers (doesn't ignore whitespace) at the moment.
-However I need it for date/time comparisons, so it will happen.
-
-#### Actual implementation notes for future self
-No, don't try and mash the date / number parsers together.
-It's difficult and it makes hard to work to cover any edge-case in parsing (like the day/month issue) and like the regular parser, would be a pain to extend.
-The plan should be
-  1. NUMBER - Evaluate as number as long as possible
-    2. DATE If hit date char (/ or :), pop off the number and eval (also I'm allowing . & - for fractional+negative values)
-    3. Otherwise consider a number at a char terminating string
-      4. But if there's a NON-WHITESPACE char before the end of value, its a STRING
-  5. Any disqualification (Number contains multiple periods, date is not valid) becomes a STRING
-  
-Put these in separate functions; basically let the number parser run; the date (with bool return); then r_date (with bool return), etc.
-
-#### Type-Inference
-There's really only 2 states now that a_date & r_date have been defined properly.
-It's either the top level value; or its a STRING. So I do the best eval:
-NUM
-A_DATE/R_DATE
-STRING
-
-Maybe I should add a format for INDEX? The comparing property will never not be index though- see below
-
-#### Index Types
-I overhauled the type system when it comes to SearchExp comparisons but it should be able to convert index types from the IndexValidator and compare those quicker. That might have to be within the update for Shelf comparisons rather than within this system since user-input might not always match.
-
-Basically if the property is an INDEX, try and search within the Database or do a Validation test (method that checks if it's in the Index already?)
-
-#### Abstract Date
-This of course hasn't been done yet- no dates have been exposed. It also requires a big update to the ParseUserValue which is why it's been left out.
+  This is pretty simple- the SearchChain has a new type of OPEN_BRACKET / CLOSE BRACKET.
+  Eval can handle the logic, only Value parsing cares about this.
 
 
 ## Technology Updates
 These are some notes for QML investigation; probably not going to work on this for a very long time since it's a vanity thing and is a huge refactor for menial benefit
+
 ### PySide6 (or more)
 Basically most tutorials are for PyQt which made me choose that first; however 
   PyQt has a GPL license which requires the source code to be public (excluding the commerical license)
@@ -790,7 +535,6 @@ This is where all the features go to. None get removed so I can see progress
 - [ ] Settings to remember last opened tabs
 - [ ] Put default location in AppData?
 
-
 ## UI
 -----
 ### Overall/Main Window
@@ -803,6 +547,7 @@ This is where all the features go to. None get removed so I can see progress
   - [ ] Formalize the fields into the global_ref_obj
 - [-] Move tabPanel into global_ref
 - [x] Formalize global pageLoad code
+- [ ] update icons and etc
 
 #### Left Sidebar (Activity)
 - [x] Library icon should switch to Library tab
@@ -815,6 +560,7 @@ This is where all the features go to. None get removed so I can see progress
   - [/] Add Volume
   - [ ] Add from ComicFile
   - [ ] Add Shelf
+  - [ ] Import new Folder
 - [ ] Style total comics/open comics from library better
 
 #### CenterTabWidget (Stuff around the Tab, not tab itself)
@@ -870,15 +616,8 @@ This is where all the features go to. None get removed so I can see progress
   - [ ] View
 - [x] Detail Pane
 - [ ] Deletion
-- [ ] Toggle options for Volume/Virtual
-- [ ] PgUp/PgDown to scroll to end
-
-### Scripting
-- [ ] Make script icon and tab (class)
-- [ ] Make script to generate comics based on unlinked comicFiles
-- [ ] Make thumbnails based on current comics
-- [ ] Generate titles/artists based on filename
-- [ ] Make it able to read from file
+- [x] Toggle options for Volume/Virtual
+- [x] PgUp/PgDown to scroll to end
 
 ### ComicPanel
 - [x] Generate sizes
@@ -924,25 +663,28 @@ This is where all the features go to. None get removed so I can see progress
 - [x] Can I center horizontal images?
 - [ ] Throw a page/count on the status/left sidebar 
 - [ ] On first move, add to readHistory and truncate
+- [x] Smooth-scroll pages
+- [x] Show Volume details
 
 ### DetailsPane
 - [x] Add comic book details in form
     - [x] Editable fields
     - [ ] Drag button 
-- [ ] Add page editor/viewer
-  - [ ] Drag and drop for page title
-- [ ] Add volume links
+- [x] Add page editor/viewer
+  - [ ] Drag and drop for page title (?)
+- [x] Add volume links
 - [x] Volume ChapterList Editor
-  - [ ] Extra panels for ChapterList
+  - [-] Extra panels for ChapterList
 - [x] Swap between textfields with shortcut (PgUp/PgDown)
+- [x] Auto split titles
 
 ### DatabaseView
 - [x] ComicFile
   - [x] Deletion support
 - [x] Comic List
   - [x] Deletion support
-- [ ] Volume List
-  - [ ] Deletion support
+- [x] Volume List
+  - [x] Deletion support
 - [ ] Torrent diff
   - [ ] Torrent Deletion support
   - [ ] Button to calculate value
@@ -954,6 +696,14 @@ This is where all the features go to. None get removed so I can see progress
 - [x] SearchWidget
 - [x] Transparent Scrollbar
   - [x] Custom styling
+- [ ] TableWidget improvement
+
+## Scripting
+- [ ] Make script icon and tab (class)
+- [ ] Make script to generate comics based on unlinked comicFiles
+- [ ] Make thumbnails based on current comics
+- [ ] Generate titles/artists based on filename
+- [ ] Make it able to read from file
 
 ## Database & data stuff
 ----
@@ -1042,7 +792,6 @@ This is where all the features go to. None get removed so I can see progress
 - [x] Timestamp everything
 - [x] Log rotation
 - [x] Capture libpng & other C-library warnings
-- [ ] Add log UI
 
 ## Icon
   - [ ] Redraw all icons

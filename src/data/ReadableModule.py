@@ -328,23 +328,18 @@ class Readable(object):
 
         return None
 
-    def matchSearchChain(self, searchChain:SearchExp.Chain) -> bool:
+    def matchSearchChain(self, validSearchChain:SearchExp.Chain) -> bool:
         "Helper: Compare a detail/property of a Readable to a SearchExp"
 
-        propValues:List[Any] = []
-        oneNonNone:bool = False
+        propValues:List[SearchExp.PropTypeNSeq] = []
         
-        chain = searchChain
-        while chain:
-            val:Any = self.getPropValue(chain.searchExp.prop) if chain.isSearchExp else None
-            propValues.append(val)
-            oneNonNone |= (val != None)
-            chain = chain.next
-        
-        if not oneNonNone:
-            return False
+        currChain = validSearchChain
+        while currChain:
+            if currChain.isSearchExp:
+                propValues.append(self.getPropValue(currChain.searchExp.prop))
+            currChain = currChain.next
 
-        return SearchExp.Eval(propValues, searchChain, True)
+        return SearchExp.Eval(propValues, validSearchChain)
 
     # ======= THUMBNAIL ============
 
