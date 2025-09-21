@@ -630,61 +630,21 @@ class SearchWidget(QFrame):
         self.searchTextEdit.suggestWidget.hide()
 
 
-    def highlightSearchExprs(self, search_string:str):
+    def highlightSearchExprs(self, textHintArr:List[SearchExp.Parser.TypeHint]):
         "Highlight search string using TextChar to highlight text"
 
-        searchChain, textHintArr = SearchExp.Parse(search_string, includeTypeHint=True)
-        hint_pt = 0
-
-        cursorPos:int = self.searchTextEdit.textCursor().position()
+        userCursorPos:int = self.searchTextEdit.textCursor().position()
         currCursor:QTextCursor = self.searchTextEdit.textCursor()
 
-        propFmt = QTextCharFormat()
-        propFmt.setForeground(QBrush(QColor('orange')))
-        hint_pt = 0
-
-        # self.logger.info(f'string text is {search_string}')
-
         self.searchTextEdit.blockSignals(True)
-
-        currChain = searchChain
-        while currChain:
-            if currChain.isSearchExp:
-                for attr in SearchExp.attrStrings:
-                    if not getattr(currChain.searchExp, attr, None): continue
-                    if hint_pt >= len(textHintArr):
-                        break
-                    textHint = textHintArr[hint_pt]
-                    currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
-                    currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-                    currCursor.setCharFormat(getattr(SearchExp.TextFormat, attr.upper()))
-                    hint_pt += 1
-            else:
-                textHint = textHintArr[hint_pt]
-                currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
-                currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-                currCursor.setCharFormat(SearchExp.TextFormat.OPERATOR)
-                hint_pt += 1
-            
-            currChain = currChain.next
-
-        # for searchTerm in searchChain:
-        #     if isinstance(searchTerm, SearchExp):
-        #         for attr in SearchExp.attrStrings:
-        #             if getattr(searchTerm, attr, None):
-        #                 textHint = textHintArr[hint_pt]
-        #                 currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
-        #                 currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-        #                 currCursor.setCharFormat(linkFmt[attr])
-        #                 hint_pt += 1
-        #     elif isinstance(searchTerm, SearchExp.Term):
-        #         textHint = textHintArr[hint_pt]
-        #         currCursor.setPosition(textHint[0], QTextCursor.MoveMode.MoveAnchor)
-        #         currCursor.setPosition(textHint[1], QTextCursor.MoveMode.KeepAnchor)
-        #         currCursor.setCharFormat(SearchWidget.operatorFmt)
-        #         hint_pt += 1
         
-        currCursor.setPosition(cursorPos, QTextCursor.MoveMode.MoveAnchor)
+        for textHint in textHintArr:
+            [start, end] = textHint.span
+            currCursor.setPosition(start, QTextCursor.MoveMode.MoveAnchor)
+            currCursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            currCursor.setCharFormat(textHint.textFormat)
+        
+        currCursor.setPosition(userCursorPos, QTextCursor.MoveMode.MoveAnchor)
 
         self.searchTextEdit.setTextCursor(currCursor)
         self.searchTextEdit.blockSignals(False)
@@ -704,7 +664,7 @@ class SearchWidget(QFrame):
             return
         
         # Else parse current text into searchString
-        searchChain, _ = SearchExp.Parse(text_str, includeTypeHint=False)
+        searchChain, textHint = SearchExp.Parse(text_str, includeTypeHint=True)
         
         # TODO: Finish iterating
         if searchChain and not searchChain.isChainValid(): # NOTE: If invalid, try showing the titles
@@ -722,7 +682,7 @@ class SearchWidget(QFrame):
 
         else:
             # Handle highlighting Search Exp
-            self.highlightSearchExprs(text_str)
+            self.highlightSearchExprs(textHint)
 
         # TODO: Emit search signal
         self.searchTextChangedSgl.emit(text_str)

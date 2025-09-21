@@ -104,7 +104,7 @@ class SearchComparison(unittest.TestCase):
         "Test sequence contains operations"
 
         def setContains(val1, val2):
-            return SearchExp.Evaluator.SequenceComparisonHandler(
+            return SearchExp.Evaluator.HasComparisonHandler(
                 SearchExp.CmpObj(val1), SearchExp.CmpObj(val2)
             )
 
@@ -142,6 +142,16 @@ class SearchComparison(unittest.TestCase):
         self.assertTrue(setContains(num3, list1_3))
         self.assertFalse(setContains(num4, list1_3))
         self.assertTrue(setContains(num4, list1_5))
+
+        stringList = ['1','2','3']
+        
+        # No auto conversion for sequences
+        self.assertFalse(setContains(stringList, 1))
+        self.assertTrue(setContains(stringList[0], 1))
+
+        # Expect error as has shouldn't be used for sequence comparison
+        with self.assertRaises(Exception):
+            setContains(num4, num3)
 
         # NOTE: Not-Has is just the negation of this bool
 

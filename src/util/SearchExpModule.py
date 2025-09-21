@@ -111,6 +111,7 @@ class SearchExp(object):
             "Symbols used for SearchExp Parsing"
             # TODO: Think about how this is handled
             DOUBLE_QUOTE = '"' # TODO: Handle brackets and quotes
+            SINGLE_QUOTE = "'"
             PERIOD = '.'
             SPACE = ' '
             COMMA = ','
@@ -118,20 +119,10 @@ class SearchExp(object):
             OPEN_SQ_BRACKET = '['
             CLOSE_SQ_BRACKET = ']'
 
+            QUOTE_DELIMIT = nonmember(set([SINGLE_QUOTE, DOUBLE_QUOTE]))
+
     PropType = float | int | str | datetime | bool
     PropTypeNSeq = PropType | List[PropType]
-    
-    # ValidType = float | int | str | bool
-    # AllValidType = ValidType | Sequence[ValidType]
-
-    # class PropTypeConstant(object):
-    #     NUMERIC = [datetime, float, int]
-
-    #     NUMERIC_APPROX = 0.1
-    #     NUMERIC_APPROX_LOW = 1-NUMERIC_APPROX
-    #     NUMERIC_APPROX_HIGH = 1+NUMERIC_APPROX
-    #     SEQ_APPROX = 0.1
-    #     DT_APPROX = timedelta(weeks=1)
 
     def __init__(self, search_str:str=None) -> None:
         """
@@ -374,17 +365,14 @@ class SearchExp(object):
                     return False
                 currChain = currChain.next
             return True
-    
-    # class TextFormat(object):
-    #     """
-    #     Coloring scheme for different parts of SearchExps
-    #     """
-    #     OBJ             = makeTextCharFormat(QColor("darkorange"), None)
-    #     PROP            = makeTextCharFormat(QColor("Orange"), None)
-    #     VALUE           = makeTextCharFormat(QColor("DarkTurquoise"), None)
-    #     COMPAREOP       = makeTextCharFormat(QColor("LightBlue"), None)
-    #     OPERATOR        = makeTextCharFormat(QColor("White"), None)
-    #     KeyError        = makeTextCharFormat(QColor("DarkRed"), None)
+        
+        def isChainAlmostValid(self) -> bool:
+            """
+            Return True if SearchExp contains prop cmp OR prop value
+            """
+            pass # TODO: Need to find balance between 
+            # search_str almost SearchExp
+            # and search_str is obviously a string, especially when compare object is skipped
 
     class CmpObj(object):
         """
@@ -430,6 +418,10 @@ class SearchExp(object):
             else:
                 self.castType(type(val))
 
+        @property
+        def isIterable(self):
+            "Return if sequence or string"
+            return self.isSeq or self.valType == self.ValueType.STRING
 
         def castType(self, pythonType:Type):
             """Cast compare object type from Python type"""
@@ -456,6 +448,15 @@ class SearchExp(object):
                 self.val = set(self.val)
                 return True
             return False
+        
+        def getStrRepr(self) -> str:
+            "Convert values to strings"
+            if self.valType == self.ValueType.STRING:
+                return self.val
+            elif self.isSeq:
+                return set([str(el) for el in self.val])
+            else:
+                return str(self.val)
         
         def normalize(self) -> None:
             "Convert values to easily compared values"
@@ -828,12 +829,16 @@ class SearchExp(object):
                     Prop: makeTextCharFormat(QColor("Orange"), None),
                     Val: makeTextCharFormat(QColor("DarkTurquoise"), None),
                     Cmp: makeTextCharFormat(QColor("LightBlue"), None),
+                    Lgc: makeTextCharFormat(QColor("White"), None),
                     Optr: makeTextCharFormat(QColor("White"), None),
+                    Bck: makeTextCharFormat(QColor("Gray"), None),
                     Err: makeTextCharFormat(QColor("DarkRed"), None)
                 })
 
-                def getTextFormat(self) -> QTextCharFormat:
-                    return self.TextFormatMap[self]
+            @property
+            def textFormat(self) -> QTextCharFormat:
+                "Return the text format of this type-hint"
+                return self.THType.TextFormatMap[self.type]
 
         TypeHintType:TypeAlias = TypeHint.THType
 
@@ -859,11 +864,21 @@ class SearchExp(object):
 
                 self.last_period: Optional[int] = None # Keep track of period for obj.prop
 
-                self.in_dbl_quote: bool = False # Keep track of quoted strings
-                self.bracketStack:List[SearchExp.Term.ParseOp] = [] # Stack of square brackets
+                self.leadQuote: SearchExp.Term.ParseOp = None # " or ' to delimit value
+                self.in_quote: bool = False # Keep track of quoted strings
+                self.mark_quote: Optional[SearchExp.Term.ParseOp] = None
+                self.bracketStack:int = 0 # Stack of square brackets
                 
                 self.startChain: "SearchExp.Chain" = None   # Start of chain
                 self.currChain: "SearchExp.Chain" = None   # chain being edited
+
+            def resetIntraState(self):
+                "Clear all intermediate state variables"
+                self.last_period = None
+                
+                self.leadQuote = None
+                self.in_quote = False
+                self.bracketStack = 0
 
             def initChain(self, chain):
                 self.startChain = chain
@@ -1023,9 +1038,6 @@ class SearchExp(object):
                 logicalOpStr:str = state.currStr()
                 if logicalOpStr in SearchExp.Term.LogicOp.ALL:
                     lgcOp:SearchExp.Term.LogicOp = SearchExp.Term.LogicOp(logicalOpStr)
-                    # if state.currChain and state.currChain.isLogicOp:
-                    #     state.currChain.logicOp = lgcOp
-                    # else:    
                     # Always create new logicOp for logicOp
                     state.linkChain(SearchExp.Chain.CreateLogicOp(lgcOp))
                     
@@ -1113,11 +1125,11 @@ class SearchExp(object):
                 else:
                     # TODO: No prop is an error.
                     state.addTypeHint(SearchExp.Parser.TypeHint.THType.Err)
-                state.last_period = None
+                state.resetIntraState()
             
             @staticmethod
             def nextState(peek_lt:str):
-                if peek_lt in SearchExp.Term.CmpOp.ALL: # Valid
+                if peek_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON: # Valid
                     return SearchExp.Parser.State.ParseMode.Comparison
                 elif peek_lt in SearchExp.Term.LogicOp.ALL:
                     # Parser Error, new Logical Operator
@@ -1131,36 +1143,55 @@ class SearchExp(object):
 
             @staticmethod
             def intraStateCheck(state):
-                # Keep track of square brackets and quoted strings
-                if state.peekLt == SearchExp.Term.ParseOp.DOUBLE_QUOTE:
-                    state.in_dbl_quote = not state.in_dbl_quote
-                    return
 
-                if state.in_dbl_quote:
+                ltIsQuote = state.peekLt in SearchExp.Term.ParseOp.QUOTE_DELIMIT
+                # Keep track of square brackets and quoted strings
+
+                if state.mode_pt == state.lt_pt+1: # first letter only
+                    if ltIsQuote:
+                        state.in_quote = not state.in_quote
+                        state.mark_quote = state.peekLt
+                        state.leadQuote = state.peekLt
+                    elif state.peekLt == SearchExp.Term.ParseOp.OPEN_SQ_BRACKET:
+                        state.leadQuote = state.peekLt
+                
+                elif ltIsQuote:
+                    # only swap if same as start type and has quote
+                    if state.leadQuote in SearchExp.Term.ParseOp.QUOTE_DELIMIT:
+                        if state.leadQuote == state.peekLt:
+                            state.in_quote = not state.in_quote
+                    else:
+                        state.in_quote = not state.in_quote
+
+                if state.in_quote:
                     return # ignore everything until outside string
                 
                 if state.peekLt == SearchExp.Term.ParseOp.OPEN_SQ_BRACKET:
-                    state.bracketStack.append(SearchExp.Term.ParseOp.OPEN_SQ_BRACKET)
+                    state.bracketStack += 1
                     # TODO: Add bracket typehint
                 elif state.peekLt == SearchExp.Term.ParseOp.CLOSE_SQ_BRACKET:
-                    # Find and pop latest if exist, otherwise ignore
-                    state.bracketStack.pop()
+                    state.bracketStack -= 1
                     # TODO: Add bracket typehint
 
             @staticmethod
             def exitStateCheck(state:"SearchExp.Parser.State") -> bool:
-                INVALID_UNQUOTED = set(
-                    [SearchExp.Term.ParseOp.SPACE.value]).union(SearchExp.Term.CmpOp.LT_OF_COMPARISON.union(SearchExp.Term.LogicOp.ALL))
-                # TODO Put in a better spot
-                if state.in_dbl_quote:
+                if state.in_quote or state.bracketStack > 0: # still in bracket/quote, ignore
                     return False
-                return len(state.bracketStack) == 0 and state.peekLt in INVALID_UNQUOTED
-                # return not state.in_dbl_quote and len(state.bracketStack) == 0 and \
-                #     state.peekLt in INVALID_UNQUOTED
+                
+                # This never evaluates if in brackets or quotes
+                if state.leadQuote in SearchExp.Term.ParseOp.QUOTE_DELIMIT: # quote was closed
+                    state.lt_pt += 1 # add the trailing quote
+                    return True
+                
+                INVALID_UNQUOTED = set(     # NOTE: Cant put this anywhere else
+                    [SearchExp.Term.ParseOp.SPACE.value]).union(
+                        SearchExp.Term.CmpOp.LT_OF_COMPARISON.union(
+                            SearchExp.Term.LogicOp.ALL))
+                return state.peekLt in INVALID_UNQUOTED
 
             @staticmethod
             def leaveStateProcessor(state:"SearchExp.Parser.State"):
-                if state.in_dbl_quote: # still in quoted string
+                if state.in_quote: # still in quoted string
                     pass    # TODO: This is an error
 
                 if state.bracketStack: # brackets are not closed
@@ -1172,12 +1203,11 @@ class SearchExp(object):
                 
                 state.addTypeHint(SearchExp.Parser.TypeHint.THType.Val)
                 state.currChain.searchExp.value = state.currStr()
-                state.bracketStack.clear()
-                state.in_dbl_quote = False
+                state.resetIntraState()
             
             @staticmethod
             def nextState(peek_lt:str):
-                if peek_lt in SearchExp.Term.CmpOp.ALL: # Valid
+                if peek_lt in SearchExp.Term.CmpOp.LT_OF_COMPARISON: # Valid
                     return SearchExp.Parser.State.ParseMode.Comparison
                 elif peek_lt in SearchExp.Term.LogicOp.ALL:
                     # Parser Error, new Logical Operator
@@ -1209,7 +1239,7 @@ class SearchExp(object):
                 state.mode = SearchExp.Parser.LogicalParser.nextState(state.peekLt)
             return state
         
-        DEBUG_FLAG = True # when true, outputs parser state changes
+        DEBUG_FLAG = False # when true, outputs parser state changes
         
         @staticmethod
         def ParseSearchExpStr(search_string:str, includeTypeHint=False
@@ -1460,7 +1490,7 @@ class SearchExp(object):
                 return SearchExp.Evaluator.RangeComparisonHandler(propCmpObj, compCmpObj, searchCompOp)
             
             elif searchCompOp in SearchExp.Term.CmpOp.SEQUENCE_COMPARISON:
-                retVal = SearchExp.Evaluator.SequenceComparisonHandler(propCmpObj, compCmpObj)
+                retVal = SearchExp.Evaluator.HasComparisonHandler(propCmpObj, compCmpObj)
                 if searchCompOp == SearchExp.Term.CmpOp.NotHas:
                     retVal = not retVal
                 return retVal
@@ -1546,7 +1576,7 @@ class SearchExp(object):
             return missing_lt_num < LEN_APPROX * 1.7
 
         @staticmethod
-        def SequenceComparisonHandler(propCmpObj:"SearchExp.CmpObj", compCmpObj:"SearchExp.CmpObj"):
+        def HasComparisonHandler(propCmpObj:"SearchExp.CmpObj", compCmpObj:"SearchExp.CmpObj"):
             """
             Compares sequences [...] # [...]
             """
@@ -1554,25 +1584,27 @@ class SearchExp(object):
             propCmpObj.normalize()
             compCmpObj.normalize()
 
-            if not propCmpObj.isSeq and propCmpObj.valType != SearchExp.CmpObj.ValueType.STRING:
-                raise Exception(f'Invalid type for Has comparison isSeq:{propCmpObj.isSeq} and type {propCmpObj.valType}')
+            if propCmpObj.isSeq and compCmpObj.isSeq:
+                return compCmpObj.val <= propCmpObj.val # set includes (TODO: test performance)
+
+            # Sort based on iterable
+            rgtObj, leftObj = [propCmpObj, compCmpObj] if propCmpObj.isIterable else [compCmpObj, propCmpObj]
+
+            # FIXME: Update when date is implemented
+            if not rgtObj.isIterable:
+                raise Exception(f'Invalid right type for Has comparison, not iterable isSeq:{rgtObj.isSeq} and type {rgtObj.valType}')
             
             # FIXME: Convert value to string-like type if not isSeq && STRING
 
-            if not propCmpObj.isSeq and not compCmpObj.isSeq and \
-            propCmpObj.valType == SearchExp.CmpObj.ValueType.STRING and \
-            compCmpObj.valType == SearchExp.CmpObj.ValueType.STRING:
+            
+            
+            if rgtObj.isSeq and not leftObj.isSeq:
+                return leftObj.val in rgtObj.val
+            elif propCmpObj.valType == SearchExp.CmpObj.ValueType.STRING and \
+                compCmpObj.valType == SearchExp.CmpObj.ValueType.STRING:
                 return compCmpObj.val in propCmpObj.val # string includes
-
-            elif propCmpObj.isSeq and compCmpObj.isSeq:
-                return compCmpObj.val <= propCmpObj.val # set includes (TODO: test performance)
-            
-            elif propCmpObj.isSeq and not compCmpObj.isSeq:
-                return compCmpObj.val in propCmpObj.val      # FIXME: Convert value to string if string
-            
-            elif compCmpObj.isSeq and not propCmpObj.isSeq:     # Reverse comparison
-                return propCmpObj.val in compCmpObj.val
-            
+            elif leftObj.valType != SearchExp.CmpObj.ValueType.STRING:
+                return leftObj.getStrRepr() in propCmpObj.val
             # TODO: Implement abstract date thingy
             elif propCmpObj.valType in [SearchExp.CmpObj.ValueType.ABSTRACT_DATE]:
                 pass
@@ -1669,6 +1701,7 @@ class SearchExp(object):
         "Helper function to only return SearchExp.Chain"
         return SearchExp.Parse(search_string, False)[0]
     
+    @staticmethod
     def Eval(compValues:List["SearchExp.PropTypeNSeq"], 
                  validSearchExpChain:"SearchExp.Chain") -> bool:
         """
@@ -1677,3 +1710,8 @@ class SearchExp(object):
         return SearchExp.Evaluator.EvalChain(
             compValues=compValues, 
             validSearchExpChain=validSearchExpChain)
+    
+    @staticmethod
+    def Validate(searchExp:"SearchExp.Chain", getPartial=True):
+        "Helper function to run validation"
+        return SearchExp.Evaluator.ValidateChain(searchExp, getPartial)

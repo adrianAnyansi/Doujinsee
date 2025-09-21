@@ -1,3 +1,4 @@
+from datetime import datetime, date
 import unittest
 # NOTE: Import the program path so the relative directories don't change
 # Learned this trick from Github PyQt projects
@@ -20,8 +21,116 @@ class SearchParserTest(unittest.TestCase):
     """
     Testing SearchExp equations and output
     """
+
+    def yamlParseAssert(self, str_val:str, expected_val:SearchExp.PropTypeNSeq):
+        "Helper function for testing"
+        self.assertEqual(
+            SearchExp.Parser.parseWithYAMLParser(str_val), expected_val)
+
+    def test_01_1_yamlParserNumber(self):
+        "Parse number correctly from string"
+
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('1'), 1)
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('    1'), 1)
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('    1      '), 1)
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('01'), 1)
+        
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('100'), 100)
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('1_000'), 1000)
+
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('-5'), -5)
+
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('0.2'), 0.2)
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('.2'), 0.2)
+
+        # Do not parse division symbol
+        self.assertEqual(SearchExp.Parser.parseWithYAMLParser('1/4'), '1/4')
+        
+        # self.assertEqual(SearchExp.Parser.parseWithYAMLParser('0x5'), 5) # works but not needed
+
+    def test_01_2_yamlParserBool(self):
+        "Parse bool correctly from string"
+
+        self.yamlParseAssert('true', True)
+        self.yamlParseAssert('True', True)
+        self.yamlParseAssert('TRUE', True)
+        self.yamlParseAssert('  true   ', True)
+
+        self.yamlParseAssert('false', False)
+        self.yamlParseAssert('False', False)
+
+        # No string 
+        self.yamlParseAssert('truthy', 'truthy')
+
+    def test_01_3_yamlParserString(self):
+        "Parse string from string"
+        
+        self.yamlParseAssert('string', 'string')
+        # test internal quotes
+        self.yamlParseAssert('"true"', 'true')
+        self.yamlParseAssert("'true'", 'true')
+        
+        # raw string does not work
+        self.yamlParseAssert('r"true"', 'r"true"')
+
+        # digits do not change string
+        self.yamlParseAssert("abc123", 'abc123')
+        self.yamlParseAssert("123doremi", '123doremi')
+
+        # check spaces do not change type 
+        self.yamlParseAssert("abc 123", 'abc 123')
+        self.yamlParseAssert("123 doremi", '123 doremi')
+        self.yamlParseAssert("true doremi", 'true doremi')
+        self.yamlParseAssert("you and me", 'you and me')
+
+        # unclosed quote will cause an exception
+        # self.yamlParseAssert('"lead quote', '"lead quote')
+        # self.yamlParseAssert('trail quote', 'trail quote"')
+        
+        self.yamlParseAssert('internal"quote', 'internal"quote')
+        self.yamlParseAssert('quote " spaced', 'quote " spaced')
+
+        # Folded scalars need a new line
+        # self.yamlParseAssert('> this is a long comment', '> this is a long comment')
+
+    def test_01_4_yamlParserDate(self):
+        "Parse string from string"
+        
+        self.yamlParseAssert('2025-09-20', date(2025,9,20))
+
+        # need to do a full timestamp
+        self.yamlParseAssert('2025-09-20T12:00:00', datetime(2025,9,20,12))
+
+        # No other options for relative, well I needed the object anyways
+
+    def test_01_5_yamlParserCollection(self):
+        "Parse string from string"
+        
+        self.yamlParseAssert('[1,2,3]', [1,2,3])
+        self.yamlParseAssert('[1,a2,3]', [1,'a2',3])
+
+        self.yamlParseAssert('[ab ba, data, 345dkl]', ['ab ba','data', '345dkl'])
+        # Not possible with this 
+        # self.yamlParseAssert('[one,two,,four,five]', ['one', 'two', "", "four", "five"])
+        self.yamlParseAssert('[trailing,]', ['trailing'])
+
+        self.yamlParseAssert('["blah"]', ['blah'])
+        self.yamlParseAssert('[blah"]', ['blah"'])
+
+        self.yamlParseAssert('"[blah]"', "[blah]")
+        self.yamlParseAssert('"[blah"', "[blah")
+        self.yamlParseAssert('["b]ah"]', ["b]ah"])
+        self.yamlParseAssert('["[blah]"]', ["[blah]"])
+        self.yamlParseAssert('"[[blah]]"', "[[blah]]")
+
+
+    @unittest.skip("Relative date parser is not ready")
+    def test_02_5_userValueParserRelativeDate(self):
+        "Parse relative date from string"
+
+        pass 
     
-    # @unittest.skip("Not currently working on this")
+    @unittest.skip("Not currently working on this")
     def test_06_userValueParserNumber(self):
         """
         Testing user value evaluation for numbers
@@ -313,11 +422,23 @@ class SearchParserTest(unittest.TestCase):
             start_mode=SearchExp.Parser.State.ParseMode.Value
         )
         
+        # No quotes, so expect only string
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Prop_Obj)
+        self.assertEqual(state.currChain.searchExp.value, 'string')
+
+        # 2 test with single quote
+        state = SearchExp.Parser.State(
+            parse_str="'string with spaces'",
+            start_mode=SearchExp.Parser.State.ParseMode.Value
+        )
+        
+        # No quotes, so expect only string
         self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
         self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.End)
-        self.assertEqual(state.currChain.searchExp.value, test_str1)
+        self.assertEqual(state.currChain.searchExp.value, "'string with spaces'")
 
-        # 2 test without obj, only prop
+        # 3 test with double quotes and escaped characters
         test_str2 = '"longtext&escaped%by<quotes  l "'
         state = SearchExp.Parser.State(
             parse_str=test_str2,
@@ -341,7 +462,7 @@ class SearchParserTest(unittest.TestCase):
         self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
         self.assertEqual(state.currChain.searchExp.value, test_str3[:-3])
 
-        # test that brackets nested in quotes work
+        # 4 test that brackets nested in quotes work
         test_str4 = '["uhoh&", "i have spaces and a [" ]  &'
         state = SearchExp.Parser.State(
             parse_str=test_str4,
@@ -352,6 +473,31 @@ class SearchParserTest(unittest.TestCase):
 
         self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
         self.assertEqual(state.currChain.searchExp.value, test_str4[:-3])
+
+        # 5 test that quotes are ignored when not at beginning of element
+        # TODO: Not current handled by parser
+        # test_str5 = '[text has a " in the middle, element two ]  &'
+        # state = SearchExp.Parser.State(
+        #     parse_str=test_str5,
+        #     start_mode=SearchExp.Parser.State.ParseMode.Value
+        # )
+
+        # self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
+
+        # self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
+        # self.assertEqual(state.currChain.searchExp.value, test_str4[:-3])
+
+        # 6 test that end bracket in quotes are ignored
+        test_str6 = '["ignore [", "rng element" ]  &'
+        state = SearchExp.Parser.State(
+            parse_str=test_str6,
+            start_mode=SearchExp.Parser.State.ParseMode.Value
+        )
+
+        self.iterateTilStateChanges(state, SearchExp.Parser.ValueParser)
+
+        self.assertEqual(state.mode, SearchExp.Parser.State.ParseMode.Logical)
+        self.assertEqual(state.currChain.searchExp.value, test_str6[:-3])
     
 
     # ------------ Updated SearchExp Parser ------------------

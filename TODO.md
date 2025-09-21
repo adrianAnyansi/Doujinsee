@@ -9,6 +9,21 @@ Disclaimer
 
 # Active thoughts
 
+  Spent all day figuring out the best string parser logic
+  The main issue is this:
+    <value_word1> <value_word2> <cmpOp> = <value_word1> <prop> <cmpOp>
+    <value_word1> <value_word_starting_with_logic/cmpOp> = <value_word1> <cmpOp/logicOp>
+  are identical. Using cmpOp as a delimiter means that I have to guess on the following chain. Adding a new delimiter does the same if the delimiter is optional, which it will be. And why not use quotes if you're putting 1 delimiter?
+
+  So value = "spaced string" and starting quotes will delimit.
+  Also need to cover quotes in a square brackets during parsers, but thats cool.
+  My only concern is escaped characters, but no one has solved that problem except by using 2 quote versions so screw it, single quote joins the battle
+
+  Ok I need to handle quotes within brackets.
+  This means I gotta be able to detect when a quote is a the start of an element and not in the middle, which involves basically an array parser.
+  Which isn't hard to do, the problem is I don't want another fucking internal state to manage, parser was not intended to nest states, I'm nashing my teeth over this AAAA.
+  
+
   Still working on SearchExp and Partial before SHelving
   Also pausing brackets, I don't want to write that code
   Once that's done I will take a break likely
