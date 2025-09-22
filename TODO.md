@@ -3,30 +3,29 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Work for today-ish
-  - Consider splitting EvalChain testing from Readable testing
-  - Move UserParser to class & separate file
-  - Fix TypeHint for widget
+  - Think about filters
+  - Write filters to database
+  - Mock UI for filters
+  - Add Filter widget and functions to Library
+
+  - Don't think about how SearchExp Partial was a complete failure
+  - UserParser will be worked on later but still move to new file
 
 # Active thoughts
 
-  Spent all day figuring out the best string parser logic
-  The main issue is this:
-    <value_word1> <value_word2> <cmpOp> = <value_word1> <prop> <cmpOp>
-    <value_word1> <value_word_starting_with_logic/cmpOp> = <value_word1> <cmpOp/logicOp>
-  are identical. Using cmpOp as a delimiter means that I have to guess on the following chain. Adding a new delimiter does the same if the delimiter is optional, which it will be. And why not use quotes if you're putting 1 delimiter?
+So Shelving is outdated. Ha I know its a small thing but its funny that after all this work and refactoring, I'm switching the organizaiton to have stackable filters.
+That's it.
+Library should still support multiple tabs, but I probably don't care at this point. Not right now.
 
-  So value = "spaced string" and starting quotes will delimit.
-  Also need to cover quotes in a square brackets during parsers, but thats cool.
-  My only concern is escaped characters, but no one has solved that problem except by using 2 quote versions so screw it, single quote joins the battle
+First, data structure. Make sure to save the searchExp Chain instead of the text so parser changes don't break things.
 
-  Ok I need to handle quotes within brackets.
-  This means I gotta be able to detect when a quote is a the start of an element and not in the middle, which involves basically an array parser.
-  Which isn't hard to do, the problem is I don't want another fucking internal state to manage, parser was not intended to nest states, I'm nashing my teeth over this AAAA.
-  
+## Filter
+  Name: str
+  filter: SearchExp.Chain (must be valid)
+  color: color_name
+  desc: long term description
 
-  Still working on SearchExp and Partial before SHelving
-  Also pausing brackets, I don't want to write that code
-  Once that's done I will take a break likely
+## Random thoughts from the past  
 
   I really hate the TableWidget implementation so I'll write my own sometime
 

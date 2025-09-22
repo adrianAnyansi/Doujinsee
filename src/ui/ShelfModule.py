@@ -171,6 +171,15 @@ class ComicPanel (QFrame):
         self.gridLayout.addWidget(self.artistLabel, 4, 0, 1, 2, Qt.AlignmentFlag.AlignCenter)
         self.gridLayout.addWidget(self.titleLabel, 5, 0, 1, 2, Qt.AlignmentFlag.AlignCenter)
 
+        self.setStyleSheet(
+            f"""
+                QFrame:hover {{
+                    background-color: {AppPalette.comic_panel_highlight}
+                }}
+            """
+        )
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
         self.setMouseTracking(True)
         self.setLayout(self.gridLayout)
 
@@ -275,11 +284,11 @@ class ComicPanel (QFrame):
             self.imageLabel.setFixedSize(img_width, ComicPanel.COVER_PAGE_H_HEIGHT)
             self.titleLabel.setMaximumWidth(img_width + int(self.gridLayout.horizontalSpacing()) )
 
-    def enterEvent(self, event:QMouseEvent) -> None:
-        self.setStyleSheet("QFrame {background-color: %s}" % AppPalette.comic_panel_highlight)
+    # def enterEvent(self, event:QMouseEvent) -> None:
+    #     self.setStyleSheet("QFrame {background-color: %s}" % AppPalette.comic_panel_highlight)
 
-    def leaveEvent(self, event:QMouseEvent) -> None:
-        self.setStyleSheet("") # reset the stylesheet
+    # def leaveEvent(self, event:QMouseEvent) -> None:
+    #     self.setStyleSheet("") # reset the stylesheet
 
     def mouseDoubleClickEvent(self, event:QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:

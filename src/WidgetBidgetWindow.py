@@ -52,7 +52,7 @@ class WidgetBidgetWindow(QMainWindow):
         self.tag2.move(000, 100)
         self.tag2.closeTagSgl.connect(lambda: self.tag2.deleteLater())
 
-        self.tag1 = TagWidget(parent=self.centerWidget, text="Texty text", closeBtn=False)
+        self.tag1 = TagWidget(parent=self.centerWidget, text="Texty text", showCloseBtn=False)
         self.tag1.move(100, 400)
 
     def addQuickTag(self):

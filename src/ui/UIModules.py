@@ -7,14 +7,15 @@ from functools import partial
 
 from PyQt6.QtWidgets import QScrollArea, QVBoxLayout, QWidget, QLabel, QComboBox, \
     QListWidget, QMenu, QPushButton, QFileDialog, QCheckBox, QSizePolicy, QToolButton, \
-        QFontComboBox, QFrame
+        QFontComboBox, QFrame, QBoxLayout, QHBoxLayout
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QFont, QColor, QContextMenuEvent, QIcon, QAction
 
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppSettings, AppPalette
 from dds_utils import getDataFile
-
+from ui.SearchFilterModule import SearchFilter, SearchFilterDisplayPanel
+from util.SearchExpModule import SearchExp
 
 class MainSideBar(QFrame):
     """
@@ -64,55 +65,17 @@ class MainSideBar(QFrame):
         self.vLayout.setSpacing(10)
         self.vLayout.setContentsMargins(10,0,10,0)
 
-        font = QFont("Candara", 10, QFont.Weight.Bold)
+        # Setup buttons
+        btn_list = self.CreateButtons()
 
-        self.libraryBtn = QPushButton("Library")
-        self.libraryBtn.setIcon(QIcon(str(getDataFile("open-book.png", extra_path="icons").absolute())))
-        self.libraryBtn.setFont(font)
-        # self.libraryBtn.setFlat(True)
-        # self.libraryBtn.clicked.connect(self.openLibraryTab)
+        # Add Filter
 
-        self.shelfBtn = QPushButton("Shelves")
-        self.shelfBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
-        self.shelfBtn.setDisabled(True) # NOTE: Disabled until Shelves become a thing
-        # self.shelfBtn.setFlat(True)
-        # TODO: This should be a collapseable widget
+        # NOTE: Test
+        filters = [SearchFilter('Short', SearchExp.Parse('pg <= 20'), 'blue'),
+                   SearchFilter('Example2', SearchExp.Parse('tg = []'), 'orange'),
+                   SearchFilter('>User:Gen', None, 'transparent')]
+        self.filterPane = SearchFilterDisplayPanel(filters=filters)
 
-        self.db_viewerBtn = QPushButton("DB Manager")
-        # self.db_viewerBtn.setIcon(QIcon(str(getDataFile("books.png", extra_path="icons").absolute())))
-        # self.db_viewerBtn.setFlat(True)
-        # self.db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
-
-        self.optionBtn = QPushButton("Options")
-        self.optionBtn.setIcon(QIcon(str(getDataFile("setting.png", extra_path="icons").absolute())))
-        # self.optionBtn.setFlat(True)
-        # self.optionBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
-
-        self.newComicBtn = QToolButton()
-        self.newComicBtn.setText('Add New...')
-        self.newComicBtn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        # self.newComicBtn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.newComicBtn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        # self.newComicBtn.setFixedWidth(90)
-        # self.newComicBtn.setArrowType(Qt.ArrowType.RightArrow)
-        # self.newComicBtn.setAutoRaise(False)
-
-        for btn in [self.libraryBtn, self.db_viewerBtn, self.optionBtn, self.newComicBtn]:
-            btn.setFont(font)
-            btn.setCursor(Qt.CursorShape.ArrowCursor)
-        
-        
-        self.newMenuPopup = QMenu()
-        self.newComicAction = QAction("Comic")
-        self.newVolumeAction = QAction("Volume")
-        self.newShelfAction = QAction("Shelf")
-        
-
-        self.newMenuPopup.addActions([self.newComicAction, self.newVolumeAction, self.newShelfAction])
-        self.newComicBtn.setMenu(self.newMenuPopup)
-        self.newMenuPopup.setStyleSheet(
-            AppPalette.qmenu_stylesheet
-        )
 
         self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
         self.comicTotalLabel.setContentsMargins(10, 0, 0, 10)
@@ -121,6 +84,8 @@ class MainSideBar(QFrame):
         for elem in [self.libraryBtn, self.shelfBtn, 
             self.db_viewerBtn, self.optionBtn, self.newComicBtn, self.comicTotalLabel]:
             self.vLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
+            
+        self.vLayout.addWidget(self.filterPane)
 
         # Add space between sections
         self.vLayout.addStretch(1)
@@ -140,6 +105,88 @@ class MainSideBar(QFrame):
         self.vLayout.addWidget(self.tabPanel, 0)
         self.setLayout(self.vLayout)
 
+    def CreateButtons(self):
+        """ Add main buttons """
+
+        font = QFont("Candara", 10, QFont.Weight.Bold)
+        btn_list = []
+
+        def makeBtn(name:str, icon:str=None):
+            btn = QPushButton(name)
+            if icon:
+                btn.setIcon(QIcon(str(
+                    getDataFile(icon, extra_path="icons").absolute())))
+            btn.setFont(font)
+            btn.setCursor(Qt.CursorShape.ArrowCursor)
+            btn_list.append(btn)
+            return btn
+
+
+        self.libraryBtn = makeBtn('Library', "open-book.png")
+        self.shelfBtn = makeBtn('Shelves', "books.png")
+        self.db_viewerBtn = makeBtn('DB Manager')
+        self.optionBtn = makeBtn('Options', "setting.png")
+        # makeBtn('Library', "open-book.png")
+
+        self.newComicBtn = QToolButton()
+        self.newComicBtn.setText('Add New...')
+        self.newComicBtn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        # self.newComicBtn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.newComicBtn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.newComicBtn.setFont(font)
+        self.newComicBtn.setCursor(Qt.CursorShape.ArrowCursor)
+        # self.newComicBtn.setFixedWidth(90)
+        # self.newComicBtn.setArrowType(Qt.ArrowType.RightArrow)
+        # self.newComicBtn.setAutoRaise(False)
+
+
+        # Create actions for new menu
+        self.newMenuPopup = QMenu()
+        self.newComicAction = QAction("Comic")
+        self.newVolumeAction = QAction("Volume")
+        self.newShelfAction = QAction("Shelf")
+
+        self.newMenuPopup.addActions([self.newComicAction, self.newVolumeAction, 
+                                      self.newShelfAction])
+        self.newComicBtn.setMenu(self.newMenuPopup)
+        self.newMenuPopup.setStyleSheet(
+            AppPalette.qmenu_stylesheet
+        )
+
+        return [self.libraryBtn, self.shelfBtn, self.db_viewerBtn, self.optionBtn, self.newComicBtn]
+    
+
+    def CreateStatsBar(self):
+        "Create the bar showing the displayed Readables"
+
+        self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
+
+        self.comicTotalStat = DBFilterStat("Total")
+        # self.comicTotalLabel.setContentsMargins(10, 0, 0, 10)
+
+class DBFilterStat(QFrame):
+    "container for db stats"
+    def __init__(self, name):
+        self.name = name
+        # self.pct:float = None
+        # self.amount:str = None
+
+        # self.frame = QFrame()
+        self.setLayout(QHBoxLayout())
+        self.layout().setContentsMargins(0,0,0,0)
+        self.titleLabel = QLabel(name)
+        self.amountLbl = QLabel()
+        self.pctLbl = QLabel()
+
+        self.layout().addWidget(self.titleLabel)
+        self.layout().addWidget(self.amountLbl)
+        self.layout().addWidget(self.pctLbl)
+
+    def setStat(self, nom, denom):
+        "set amount and percentage"
+
+        self.amountLbl.setText(f"{nom}/{denom}")
+        self.pctLbl.setText(f"{nom/denom:.1f}%")
 
 class OptionsTab(QScrollArea):
     """

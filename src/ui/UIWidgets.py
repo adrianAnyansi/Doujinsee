@@ -665,21 +665,13 @@ class SearchWidget(QFrame):
         
         # Else parse current text into searchString
         searchChain, textHint = SearchExp.Parse(text_str, includeTypeHint=True)
-        
-        # TODO: Finish iterating
-        if searchChain and not searchChain.isChainValid(): # NOTE: If invalid, try showing the titles
+
+        # TODO: I need a better check for "user is inputting a searchChain that can be parsed"
+        validSearchChain = SearchExp.Validate(searchChain, True)
+         
+        if searchChain and not validSearchChain: # NOTE: If invalid, try showing the titles
             # General search, if at end of string give suggestion
             pass
-            # TODO: Need to review this completely, haven't tested in a while
-            # if self.searchTextEdit.suggestWidget and self.searchTextEdit.suggestWidget.optionList:
-                
-            #     self.searchTextEdit.connectSuggestWidget(self.addSuggestText)
-
-            #     self.searchTextEdit.suggestWidget.filterOptionList(text_str) # filter list
-            #     self.searchTextEdit.suggestWidget.repaintSuggestWidget()
-            #     self.searchTextEdit.showSuggestBelowCursor()
-                
-
         else:
             # Handle highlighting Search Exp
             self.highlightSearchExprs(textHint)
@@ -1588,50 +1580,49 @@ class ComicTabBar(QTabBar):
 class TagWidget(QFrame):
     """
     Create a tagWidget that can be interacted with the mouse
+    This shows a single line of a tag with an optional close button
     """
 
     closeTagSgl = pyqtSignal()
     ICON_SIZE = 12
 
-    def __init__(self, parent=None, closeBtn=True, text="<empty-tag>", background_color="red"):
+    def __init__(self, parent=None,
+                 text="<empty-tag>", background_color="red", 
+                 rounded:bool=True, showCloseBtn=True, boldText=False, outline=False):
         super(TagWidget, self).__init__(parent=parent)
 
-
         self.tagLayout = QHBoxLayout()
-        self.tagLayout.setContentsMargins(10, 0, 0, 0)
+        self.tagLayout.setContentsMargins(6, 0, 0, 0)
         self.setLayout(self.tagLayout)
         # self.layout().setContentsMargins(0,0,0,0)
-
-        self.setStyleSheet(
-            """
-            QFrame {
-                background-color: %(bg)s;
-                color: snow;
-                border-radius: 5px;
-            }
-            """ % {
-                "bg": background_color
-            }
-        )
+        self.radiusSize = 'border-radius: 5px;' if rounded else ''
+        self.outline = 'border: 1px solid white;' if outline else ''
+        self.setObjectName('TagWidget')
 
         self.textWidget = QLabel(text)
         self.tagLayout.addWidget(self.textWidget)
         
-        if closeBtn:
+        self.setTag(text=text, bg_color=background_color)
+        
+        if showCloseBtn:
             self.closeBtn = QPushButton()
             self.closeBtn.setIcon(QIcon(str(getDataFile(IconLibrary.exit, extra_path='icons').absolute())))
             self.closeBtn.setIconSize(QSize(TagWidget.ICON_SIZE, TagWidget.ICON_SIZE))
             self.closeBtn.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.closeBtn.setFixedWidth(30)
+            self.closeBtn.setFixedWidth(20)
             self.closeBtn.setStyleSheet(
                 """
                 QPushButton {
                     color: snow;
+                    background-color: transparent;
+                    border-top-right-radius: 5px; 
+                    border-bottom-right-radius: 5px;
+                }
+                QPushButton:hover {
+                    background-color: rgba(0, 0, 255, 100);
                 }
                 QPushButton:pressed {
                     background-color: gray;
-                    border-top-right-radius: 5px; 
-                    border-bottom-right-radius: 5px;
                 }
                 """
             )
@@ -1657,11 +1648,20 @@ class TagWidget(QFrame):
             """
             QFrame {
                 background-color: %(bg)s;
-                color: snow;
-                border-radius: 5px;
+                color: %(color)s;
+                %(radiusSize)s
+            }
+            QFrame#TagWidget {
+                %(outline)s
+            }
+            QPushButton {
+                background-color: transparent;
             }
             """ % {
-                "bg": bg_color
+                "bg": bg_color,
+                "color": color,
+                "radiusSize": self.radiusSize,
+                "outline": self.outline
             }
         )
 

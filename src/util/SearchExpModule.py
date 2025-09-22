@@ -1389,7 +1389,7 @@ class SearchExp(object):
                 partialChain = partialChain.prev
                 partialChain.next = None
 
-            if getPartial:
+            if getPartial and partialChain != None:
                 # iterate to start
                 while (partialChain.prev != None):
                     partialChain = partialChain.prev
