@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 
 from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, \
         getDataFile, msToHUnits, VERSION
+from ui.SearchFilterModule import SearchFilterSelect
 from ui.UIModules import OptionsTab, MainSideBar
 from ui.ShelfModule import ComicPanel, ComicReader, ReadableLibrary, DetailsPane, PageEditor
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit, ComicTabBar
@@ -114,6 +115,11 @@ class MainWindow(QMainWindow):
         self.leftSideBar.optionBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
         
         self.leftSideBar.newVolumeAction.triggered.connect(partial(self.createNewReadable, volume=True))
+
+        self.leftSideBar.filterPane.add_filter_btn.clicked.connect(
+            self.showAddFilterPane
+        )
+        self.addFilterPane = SearchFilterSelect(self.DB_Manager.filters)
 
         # TODO: Change the reference maybe :shrug:
         self.tabPanel:QWidget = self.leftSideBar.tabPanel
@@ -671,7 +677,11 @@ class MainWindow(QMainWindow):
             newVolume = DB_Manager.createEmptyVolume()
             self.createDetailsPane.setReadable(newVolume)
             self.createDetailsPane.show()
-    
+
+    def showAddFilterPane(self, checked:bool):
+        "Show the filter add sequence"
+
+        self.logger.info(f"Show Filter add now {checked}")
     
     def quitApplicationHandler(self):
         "Main Window is closing, save database and other cleanup"

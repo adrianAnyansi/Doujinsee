@@ -4,6 +4,7 @@ from PyQt6.QtCore import *
 import logging
 import sys
 
+from ui.SearchFilterModule import SearchFilter, SearchFilterSelect
 from ui.ShelfModule import *
 from ui.ReadableEditModule import *
 from ui.UIWidgets import *
@@ -37,11 +38,12 @@ class WidgetBidgetWindow(QMainWindow):
         loadDBRet = DB_Manager.loadRootDatabase()
         # print(f"Load DB result {loadDBRet}")
 
-        self.addPageEditor()
+        self.addSearchFilterTest()
+        # self.addTagTestUI()
 
-    def addTestUI(self):
+    def addTagTestUI(self):
         """
-        Whatever widget I'm testing gets added here
+        Tag testing
         """
 
         # Add bidget
@@ -52,6 +54,30 @@ class WidgetBidgetWindow(QMainWindow):
         self.tag2.move(000, 100)
         self.tag2.closeTagSgl.connect(lambda: self.tag2.deleteLater())
 
+        self.tag1 = TagWidget(parent=self.centerWidget, text="Texty text", showCloseBtn=False)
+        self.tag1.move(100, 400)
+
+    def addSearchFilterTest(self):
+
+        exp_filters = [SearchFilter('Short', SearchExp.Parse('pg <= 20'), 'blue'),
+                   SearchFilter('Example2', SearchExp.Parse('tg = []'), 'orange'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'transparent'),
+                   SearchFilter('>User:Gen', None, 'red'),
+                   ]
+
+        self.searchFilterSelect = SearchFilterSelect(parent=self.centerWidget, 
+                                                     filterList=exp_filters)
+        self.searchFilterSelect.move(100, 100)
+        
         self.tag1 = TagWidget(parent=self.centerWidget, text="Texty text", showCloseBtn=False)
         self.tag1.move(100, 400)
 

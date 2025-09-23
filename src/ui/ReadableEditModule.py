@@ -39,6 +39,7 @@ class QuickTagPanel(QFrame):
         self.currTagList = list(DB_Manager.tagMasterIndexSet) #TODO: grab ref to all tags, store set and use list in objlist func
         self.undoQueue:List[Tuple[str, bool]] = [] # Keep track of all actions and allow for undo
 
+        self.setObjectName("QuickTagPanel")
         self.setStyleSheet(
             f"""
             QWidget {{

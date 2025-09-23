@@ -4,8 +4,10 @@ from random import randint, random, shuffle, choice
 # from random import choice as randchoice
 import logging
 from string import ascii_letters
+import json
 
 # from dds_utils import *
+from data.DatabaseModules import ComicJSONEncoder
 from util.SearchExpModule import SearchExp
 
 unittestLogger = logging.getLogger(__name__)
@@ -198,6 +200,66 @@ class SearchComparison(unittest.TestCase):
             rangeCompare(num3, [num2, num3], SearchExp.Term.CmpOp.RangeRE) )
         self.assertEqual(num2 <= num3 <= num3, 
             rangeCompare(num3, [num2, num3], SearchExp.Term.CmpOp.RangeLRE) )
+        
+    def test_06_SearchExpJSONOutput(self):
+        "Test dumping SearchExp to JSON and re-encoding it"
+
+        se_chain = SearchExp.ParseText(".prop = 44")
+        se = se_chain[0].searchExp
+        json_obj = se.toJSON()
+        se1 = SearchExp.fromJSON(json_obj)
+
+        self.assertEqual(se.obj, se1.obj)
+        self.assertEqual(se.prop, se1.prop)
+        self.assertEqual(se.compareOp, se1.compareOp)
+        self.assertEqual(se.value, se1.value)
+
+        # Parse string
+        se_chain2 = SearchExp.ParseText("bob.prop = 'stringer'")
+        seC2 = se_chain2[0].searchExp
+        json_obj = seC2.toJSON()
+        json_str = json.dumps(json_obj)
+        json_reconstr = json.loads(json_str)
+        se2 = SearchExp.fromJSON(json_reconstr)
+
+        self.assertEqual(seC2.obj, se2.obj)
+        self.assertEqual(seC2.prop, se2.prop)
+        self.assertEqual(seC2.compareOp, se2.compareOp)
+        self.assertEqual(seC2.value, se2.value)
+
+    def test_07_SearchExpChainJSONOutput(self):
+        "Test dumping SearchExp.Chain to JSON and recalculating"
+
+        se_chain = SearchExp.ParseText(".prop = 44 | readable.prop2 <> [43, 67]")
+        se_chain_json_obj = se_chain.toJSON()
+
+        # self.assertEqual(se_chain_json_obj[3], None)
+        self.assertEqual(se_chain_json_obj[0]['type'], SearchExp.Chain.Type.SEARCH_EXP)
+        self.assertEqual(se_chain_json_obj[1]['type'], SearchExp.Chain.Type.LOGICAL_OP)
+        self.assertEqual(se_chain_json_obj[1]['obj'], SearchExp.Term.LogicOp.Or)
+        self.assertEqual(se_chain_json_obj[2]['type'], SearchExp.Chain.Type.SEARCH_EXP)
+
+        json_str = json.dumps(se_chain_json_obj, cls=ComicJSONEncoder)
+        json_reconstr = json.loads(json_str)
+        se2_chain = SearchExp.Chain.fromJSON(json_reconstr)
+
+        # SearchExp check
+        self.assertEqual(se2_chain[0].type, SearchExp.Chain.Type.SEARCH_EXP)
+        self.assertEqual(se2_chain[0].searchExp.obj, None)
+        self.assertEqual(se2_chain[0].searchExp.prop, 'prop')
+        self.assertEqual(se2_chain[0].searchExp.compareOp, SearchExp.Term.CmpOp.Equals)
+        self.assertEqual(se2_chain[0].searchExp.value, '44')
+        self.assertEqual(se2_chain[0].searchExp, se_chain[0].searchExp)
+        # LogicOp check
+        self.assertEqual(se2_chain[1].type, SearchExp.Chain.Type.LOGICAL_OP)
+        self.assertEqual(se2_chain[1].obj, SearchExp.Term.LogicOp.Or)
+        # SearchExp check 2
+        self.assertEqual(se2_chain[2].type, SearchExp.Chain.Type.SEARCH_EXP)
+        self.assertEqual(se2_chain[2].searchExp.obj, 'readable')
+        self.assertEqual(se2_chain[2].searchExp.prop, 'prop2')
+        self.assertEqual(se2_chain[2].searchExp.compareOp, SearchExp.Term.CmpOp.Range)
+        self.assertEqual(se2_chain[2].searchExp.value, '[43, 67]')
+        self.assertEqual(se2_chain[2].searchExp, se_chain[2].searchExp)
 
     def test_10_parseSE(self):
         """

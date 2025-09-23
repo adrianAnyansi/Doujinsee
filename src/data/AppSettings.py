@@ -200,6 +200,7 @@ class AppSettings(object):
     COMIC_FILE_INT_DB:str = "comicFile" # TODO: Make these constant
     READABLE_INT_DB:str = "readable"
     VOLUME_INT_DB:str = "volume"
+    FILTERS_INT_DB:str = "filters"
 
     AUTO_IMPORT:bool = True
     AUTO_SAVE:bool = True

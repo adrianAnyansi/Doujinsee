@@ -10,6 +10,7 @@ import logging
 from PyQt6.QtGui import QColor, QTextCharFormat
 from string import digits as STRING_DIGITS
 from string import ascii_letters
+from json import dumps
 # from warnings import deprecated
 
 class SearchExp(object):
@@ -110,7 +111,7 @@ class SearchExp(object):
         class ParseOp(StrEnum):
             "Symbols used for SearchExp Parsing"
             # TODO: Think about how this is handled
-            DOUBLE_QUOTE = '"' # TODO: Handle brackets and quotes
+            DOUBLE_QUOTE = '"'
             SINGLE_QUOTE = "'"
             PERIOD = '.'
             SPACE = ' '
@@ -162,7 +163,7 @@ class SearchExp(object):
             return SearchExp.Parser.parseWUserParser(value_str)
 
     @property
-    def valid(self):
+    def valid(self) -> bool:
         "Return if this SearchExp is valid"
         return bool(self.prop) and bool(self.compareOp) and bool(self.value)
 
@@ -173,6 +174,34 @@ class SearchExp(object):
         else:
             fullProp = f".{self.prop}"
         return f"{fullProp} {self.compareOp} {self.value}"
+    
+    def __eq__(self, value):
+        if isinstance(value, SearchExp):
+            return (
+                self.obj == value.obj and \
+                self.prop == value.prop and \
+                self.compareOp == value.compareOp and \
+                self.value == value.value 
+            )
+        else:
+            return super.__eq__(self, value)
+    
+    def toJSON(self) -> object:
+        return {
+            'obj': self.obj,
+            'prop': self.prop,
+            'cmpOp': self.compareOp,
+            'valueStr': self.value
+        }
+    
+    @staticmethod
+    def fromJSON(json) -> "SearchExp":
+        se = SearchExp()
+        se.obj = json['obj']
+        se.prop = json['prop']
+        se.compareOp = json['cmpOp']
+        se.value = json['valueStr']
+        return se
 
     ValidChainObj = Term.LogicOp | Self # Self is the SearchExp itself
 
@@ -373,6 +402,46 @@ class SearchExp(object):
             pass # TODO: Need to find balance between 
             # search_str almost SearchExp
             # and search_str is obviously a string, especially when compare object is skipped
+
+        def toJSON(self) -> List[Any]:
+            """
+            Return list of chain JSON objects
+            """
+            json_arr = []
+            currChain = self
+            while (currChain):
+                json_arr.append(
+                    {
+                        'type': currChain.type,
+                        'obj': currChain.obj
+                    }
+                )
+                currChain = currChain.next
+            
+            return json_arr
+        
+        @staticmethod
+        def fromJSON(json_arr:List[Any]) -> "SearchExp.Chain":
+            """
+            Build SearchChain from JSON object
+            """
+            chainLink = None
+            # startChain = None
+            for json_obj in json_arr:
+                chain_type = SearchExp.Chain.Type(json_obj['type'])
+                
+                if chain_type == SearchExp.Chain.Type.LOGICAL_OP:
+                    chain = SearchExp.Chain(json_obj['obj'], chain_type)
+                elif chain_type == SearchExp.Chain.Type.SEARCH_EXP:
+                    se = SearchExp.fromJSON(json_obj['obj'])
+                    chain = SearchExp.Chain(se, chain_type)
+
+                chainLink = chainLink.link(chain) if chainLink else chain
+            
+            startChain = chainLink
+            while startChain.prev:  # NOTE: I'm lazy, iterating backwards
+                startChain = startChain.prev
+            return startChain
 
     class CmpObj(object):
         """
@@ -1697,7 +1766,7 @@ class SearchExp(object):
             includeTypeHint=includeTypeHint)
     
     @staticmethod
-    def ParseText(search_string:str) -> List["SearchExp.Chain"]:
+    def ParseText(search_string:str) -> "SearchExp.Chain":
         "Helper function to only return SearchExp.Chain"
         return SearchExp.Parse(search_string, False)[0]
     

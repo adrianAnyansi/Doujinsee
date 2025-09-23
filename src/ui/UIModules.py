@@ -68,14 +68,12 @@ class MainSideBar(QFrame):
         # Setup buttons
         btn_list = self.CreateButtons()
 
-        # Add Filter
 
         # NOTE: Test
         filters = [SearchFilter('Short', SearchExp.Parse('pg <= 20'), 'blue'),
                    SearchFilter('Example2', SearchExp.Parse('tg = []'), 'orange'),
                    SearchFilter('>User:Gen', None, 'transparent')]
         self.filterPane = SearchFilterDisplayPanel(filters=filters)
-
 
         self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
         self.comicTotalLabel.setContentsMargins(10, 0, 0, 10)

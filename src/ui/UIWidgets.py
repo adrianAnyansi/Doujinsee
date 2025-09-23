@@ -472,11 +472,11 @@ class SearchWidget(QFrame):
     It mimics the Ctrl+F finder of visual studio code.
     Up to the parent to position it.
     """
-    propFmt:QTextCharFormat = None
-    objFmt:QTextCharFormat = None
-    compareFmt:QTextCharFormat = None
-    valueFmt:QTextCharFormat = None
-    operatorFmt:QTextCharFormat = None
+    # propFmt:QTextCharFormat = None
+    # objFmt:QTextCharFormat = None
+    # compareFmt:QTextCharFormat = None
+    # valueFmt:QTextCharFormat = None
+    # operatorFmt:QTextCharFormat = None
 
     # suggestionSignal = pyqtSignal(str) # Set suggestion string 
     closeSearchWidgetSgl = pyqtSignal()
@@ -484,32 +484,32 @@ class SearchWidget(QFrame):
     searchExpChangedSgl = pyqtSignal(list)
 
     # TODO: Move color to searchExpModule and use color instead of format
-    def setCharFormats(logger:logging.Logger):
-        "Set class formats"
-        SearchWidget.propFmt = QTextCharFormat()
-        SearchWidget.propFmt.setForeground(QBrush(QColor('orange')))
+    # def setCharFormats(logger:logging.Logger):
+    #     "Set class formats"
+    #     SearchWidget.propFmt = QTextCharFormat()
+    #     SearchWidget.propFmt.setForeground(QBrush(QColor('orange')))
 
-        SearchWidget.objFmt = QTextCharFormat()
-        SearchWidget.objFmt.setForeground(QBrush(QColor('darkorange')))
+    #     SearchWidget.objFmt = QTextCharFormat()
+    #     SearchWidget.objFmt.setForeground(QBrush(QColor('darkorange')))
         
-        SearchWidget.compareFmt = QTextCharFormat()
-        SearchWidget.compareFmt.setForeground(QBrush(QColor('lightblue')))
+    #     SearchWidget.compareFmt = QTextCharFormat()
+    #     SearchWidget.compareFmt.setForeground(QBrush(QColor('lightblue')))
 
-        SearchWidget.valueFmt = QTextCharFormat()
-        SearchWidget.valueFmt.setForeground(QBrush(QColor('DarkTurquoise')))
+    #     SearchWidget.valueFmt = QTextCharFormat()
+    #     SearchWidget.valueFmt.setForeground(QBrush(QColor('DarkTurquoise')))
 
-        SearchWidget.operatorFmt = QTextCharFormat()
-        SearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
+    #     SearchWidget.operatorFmt = QTextCharFormat()
+    #     SearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
 
-        logger.debug("Set char formats for syntax")
+    #     logger.debug("Set char formats for syntax")
 
     def __init__(self, parent:Optional[QWidget]=None, suggestWidget:Optional[SuggestionWidget]=None, 
             optionList:List[Any]=[]):
         # Create and set search bar
         super().__init__(parent=parent)
         self.logger:logging.Logger = logging.getLogger('SearchWidget')
-        if not SearchWidget.propFmt:
-            SearchWidget.setCharFormats(self.logger)
+        # if not SearchWidget.propFmt:
+        #     SearchWidget.setCharFormats(self.logger)
         
         self.setLayout(QHBoxLayout())
         self.setObjectName('SearchWidget')
@@ -767,6 +767,7 @@ class QCustomTextEdit(QTextEdit):
 
         self.lastText:str = ""
         self.logger:logging.Logger = logging.getLogger('CustomText')
+        self.setObjectName("QCustomTextEdit")
 
         self.suggestWidget = None
         self.suggestWidgetConn = None
@@ -1588,13 +1589,14 @@ class TagWidget(QFrame):
 
     def __init__(self, parent=None,
                  text="<empty-tag>", background_color="red", 
-                 rounded:bool=True, showCloseBtn=True, boldText=False, outline=False):
+                 rounded:bool=True, showCloseBtn=True, boldText=False, 
+                 outline=False, icon=IconLibrary.exit):
         super(TagWidget, self).__init__(parent=parent)
 
         self.tagLayout = QHBoxLayout()
         self.tagLayout.setContentsMargins(6, 0, 0, 0)
         self.setLayout(self.tagLayout)
-        # self.layout().setContentsMargins(0,0,0,0)
+        # self.setContentsMargins(0,0,0,0)
         self.radiusSize = 'border-radius: 5px;' if rounded else ''
         self.outline = 'border: 1px solid white;' if outline else ''
         self.setObjectName('TagWidget')
@@ -1606,10 +1608,12 @@ class TagWidget(QFrame):
         
         if showCloseBtn:
             self.closeBtn = QPushButton()
-            self.closeBtn.setIcon(QIcon(str(getDataFile(IconLibrary.exit, extra_path='icons').absolute())))
+            self.closeBtn.setIcon(QIcon(str(getDataFile(icon, extra_path='icons').absolute())))
             self.closeBtn.setIconSize(QSize(TagWidget.ICON_SIZE, TagWidget.ICON_SIZE))
             self.closeBtn.setCursor(Qt.CursorShape.PointingHandCursor)
             self.closeBtn.setFixedWidth(20)
+            # self.closeBtn.setFixedHeight(20)
+            self.closeBtn.setMinimumHeight(20)
             self.closeBtn.setStyleSheet(
                 """
                 QPushButton {
@@ -1619,7 +1623,7 @@ class TagWidget(QFrame):
                     border-bottom-right-radius: 5px;
                 }
                 QPushButton:hover {
-                    background-color: rgba(0, 0, 255, 100);
+                    background-color: rgba(100, 100, 255, 100);
                 }
                 QPushButton:pressed {
                     background-color: gray;
@@ -1630,10 +1634,10 @@ class TagWidget(QFrame):
             self.tagLayout.addWidget(self.closeBtn)
             self.closeBtn.clicked.connect(lambda: self.closeTagSgl.emit())
         else:
-            self.setContentsMargins(10, 0, 10, 0)
+            self.layout().setContentsMargins(0, 0, 6, 0)
         
         self.setFixedHeight(24)
-        self.setMinimumSize(50, 18)
+        self.setMinimumSize(50, 20)
         # self.setFixedWidth(280)
         self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Minimum)
 
@@ -1668,3 +1672,4 @@ class TagWidget(QFrame):
     def getTag(self):
         "Helper function: Retrieves text from tag"
         return self.textWidget.text()
+    

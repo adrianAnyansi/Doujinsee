@@ -1,15 +1,16 @@
-from PyQt6.QtWidgets import (QFrame, QVBoxLayout, 
-                             QHBoxLayout, QWidget, QLabel, QPushButton)
+from PyQt6.QtWidgets import (QFrame, QVBoxLayout, QToolButton,
+                             QHBoxLayout, QWidget, QLabel, QPushButton,
+                             QScrollArea)
 from PyQt6.QtGui import QFont, QColor, QIcon
 from PyQt6.QtCore import pyqtSignal, Qt
 import logging
-from typing import List
+from typing import Any, List
 
 
 from data.AppSettings import AppPalette, IconLibrary
 from dds_utils import getDataFile
-from ui.UIUtilityModule import CreateFrameWidget
-from ui.UIWidgets import TagWidget
+from ui.UIUtilityModule import CreateFrameWidget, getUIIcon, updateLayoutWithTags
+from ui.UIWidgets import QCustomTextEdit, SearchWidget, TagWidget
 from util.SearchExpModule import SearchExp
 
 
@@ -24,9 +25,20 @@ class SearchFilter(object):
         self.color = color
         self.notSaved = False
 
-    def __repr__(self):
-        "Get text representation of this"
-        return ""
+    def toJSON(self) -> Any:
+        "To JSON"
+        return {
+            'name': self.name,
+            'searchChain': self.searchChain,
+            'color': self.color
+        }
+    
+    @staticmethod
+    def fromJSON(json_obj):
+        return SearchFilter(json_obj['name'], 
+                            json_obj['searchChain'], 
+                            json_obj['color'])
+        
 
 class SearchFilterDisplayPanel(QFrame):
     """
@@ -71,14 +83,6 @@ class SearchFilterDisplayPanel(QFrame):
                                       border-radius: 2px
                                       """)
         self.headerFrame.layout().addWidget(self.filter_num)
-        # add 
-        self.add_filter_btn = QPushButton()
-        self.add_filter_btn.setIcon(
-            QIcon(str(getDataFile(IconLibrary.plus, extra_path='icons').absolute())))
-        self.add_filter_btn.setFixedWidth(15)
-        # setup this button correctly
-        self.add_filter_btn.setFlat(True)
-        fullLayout.layout().addWidget(self.add_filter_btn)
 
         self.filterPanel = CreateFrameWidget(useVLayout=True, qwgts=[])
         self.filterPanel.layout().setContentsMargins(0,0,0,4)
@@ -86,13 +90,35 @@ class SearchFilterDisplayPanel(QFrame):
         self.filterPanel.setStyleSheet(
             """
                 QFrame#Filter {
-                    border-bottom: 1px solid white;
+                    border-bottom: 2px dashed white;
                 }
             """
         )
         fullLayout.addWidget(self.filterPanel)
+        
+        # add footer take
+        self.add_filter_btn = QPushButton()
+        self.add_filter_btn.setCheckable(True)
+        self.add_filter_btn.setIcon(
+            QIcon(str(getDataFile(IconLibrary.plus, extra_path='icons').absolute())))
+        self.add_filter_btn.setFixedWidth(15)
+        # setup this button correctly
+        self.add_filter_btn.setFlat(True)
 
-        # TODO: save single, save whole stack buttons at bottom
+        self.save_single_btn = QPushButton("S")
+        self.save_single_btn.setFixedWidth(20)
+        self.save_single_btn.setFlat(True)
+
+        self.save_multi_btn = QPushButton("M")
+        self.save_multi_btn.setFixedWidth(20)
+        self.save_multi_btn.setFlat(True)
+
+        self.footerFrame = CreateFrameWidget(
+            [self.add_filter_btn, self.save_single_btn, self.save_multi_btn],
+            useVLayout=False)
+
+        fullLayout.layout().addWidget(self.footerFrame)
+
         self.setObjectName('SearchFilterDisplayPanel')
         self.setStyleSheet(
             f"""
@@ -110,25 +136,11 @@ class SearchFilterDisplayPanel(QFrame):
         self.filters = filters
         self.filter_num.setText(str(len(self.filters)))
 
-        # Put this filters in order
-        filterLayout = self.filterPanel.layout()
-        
-        # Have to remove the spacer
-        # filterLayout.removeItem(self.spacer)
-
-        while filterLayout.count() < len(self.filters):
-            new_filter = TagWidget(rounded=False, outline=True)
-            # new_filter.closeTagSgl.connect() # TODO: Impl
-            filterLayout.addWidget(new_filter)
-
-        for idx in range(filterLayout.count()):
-            item = filterLayout.itemAt(idx)
-            filterWgt:TagWidget = item.widget()
-            showWgt = idx < len(self.filters)
-            filterWgt.setHidden(False)
-            if showWgt:
-                filterWgt.setTag(self.filters[idx].name,
-                                 self.filters[idx].color)
+        updateLayoutWithTags(self.filterPanel.layout(),
+                             self.filters, 
+                             lambda tag,idx: tag.setTag(self.filters[idx].name,
+                                 self.filters[idx].color))
+        return
 
         # TODO: Add spacer if needed
         # tagLayout.addItem(self.spacer)
@@ -136,4 +148,89 @@ class SearchFilterDisplayPanel(QFrame):
     def updateAllFiltersList(self, allFilters=List[SearchFilter]):
         "Update all filters for the addFilter pane"
 
-        self.allFilters= allFilters
+        self.allFilters = allFilters
+
+
+class SearchFilterSelect(QFrame):
+    """
+    Select Frame for all filters to add
+    """
+
+    def __init__(self, parent=None, filterList:List[SearchFilter]=None):
+        super(SearchFilterSelect, self).__init__(parent=parent)
+
+        self.allFilters:List[SearchFilter] = []
+        
+        self.setMinimumWidth(200)
+        # self.setMinimumHeight(200)
+        # self.setMaximumHeight(10000)
+
+        # Create header stuff
+        self.title = QLabel("Add Filter")
+        self.title.setFont(QFont(AppPalette.font_name, 12, QFont.Weight.Bold))
+
+        self.searchWidget = QCustomTextEdit(singleLine=True)
+        # self.searchWidget.closeBtn.setHidden(True)
+        self.searchWidget.setHidden(True)
+
+        self.searchIcon = QToolButton()
+        self.searchIcon.setCheckable(True)
+
+        def toggleSearchBox(checked:bool):
+            self.searchWidget.setHidden(not checked)
+            self.title.setHidden(checked)
+
+        self.searchIcon.toggled.connect(toggleSearchBox)
+        self.searchIcon.setIcon(getUIIcon('visible_icon'))
+        
+        self.headerFrame = CreateFrameWidget(
+            [self.searchWidget,  self.title, self.searchIcon],
+            useVLayout=False)
+
+        self.filterFrame = CreateFrameWidget([], useVLayout=True)
+        self.filterScrollArea = QScrollArea()
+        # self.filterFrame.layout().insertStretch(-1, 0)
+        self.filterScrollArea.setWidget(self.filterFrame)
+        self.filterScrollArea.setWidgetResizable(True)
+
+        self.setLayout(QVBoxLayout())
+        self.layout().addWidget(self.headerFrame)
+        self.layout().addWidget(self.filterScrollArea)
+        # self.layout().addWidget(self.filterFrame)
+        # self.layout().addWidget(QLabel('the end'))
+
+        self.updateAllFilters(filterList or [])
+
+        self.setStyleSheet(
+            f"""
+            QFrame {{
+                background-color: {AppPalette.popup_bg_color};
+                color: {AppPalette.font_color}
+            }}
+            QWidget#QCustomTextEdit {{
+                background-color: {AppPalette.popup_alt_color}
+            }}
+            
+            """
+        )
+        
+    def updateAllFilters(self, filters):
+        "Update available filters"
+
+        self.allFilters = filters
+
+        # Update filter list in scrollarea
+        updateLayoutWithTags(self.filterFrame.layout(), 
+                             self.allFilters, 
+                             tagCallable=self.updateTagContent,
+                             tagCreate=self.defaultTag)
+        
+    def updateTagContent(self, tag:TagWidget, idx:int):
+        "Update tag based on filter"
+        filter = self.allFilters[idx]
+        tag.outline = 'border: 1px dotted white' if filter.searchChain == None else ''
+        tag.setTag(filter.name, filter.color)
+
+    @staticmethod
+    def defaultTag():
+        return TagWidget(icon=IconLibrary.plus)

@@ -1,10 +1,11 @@
 # Database Modules (data)
+from enum import Enum, StrEnum
 from io import BufferedWriter
 from os import listdir, scandir, getcwd, environ
 import logging, json, time
 from pathlib import Path
 from types import MethodType
-from typing import Any, List, Tuple, Set, Dict, Iterable, Callable, Union
+from typing import Any, List, Optional, Tuple, Set, Dict, Iterable, Callable, Union
 from datetime import datetime
 from traceback import format_exc
 from threading import Lock
@@ -19,6 +20,7 @@ from data.IndexModule import IndexSet, IndexTerm, IndexValidator
 from data.ReadableModule import Readable, Comic, Volume
 from data.AppSettings import AppSettings
 from data.TorrentFileModule import TorrentFileInfo
+from ui.SearchFilterModule import SearchFilter
 
 
 # ====================================================================================
@@ -43,6 +45,10 @@ class ComicJSONEncoder(json.JSONEncoder):
             return 'qimage'
         elif isinstance(obj, datetime):
             return obj.isoformat()
+        elif isinstance(obj, StrEnum) or isinstance(obj, Enum):
+            return obj.value
+        # elif isinstance(obj, SearchFilter):
+        #     return obj.filterStr
         
         return json.JSONEncoder.default(self, obj)
 
@@ -157,6 +163,11 @@ class DB_Manager(object):
     comicById:Dict[str, Comic] = {} # Comics by id
 
     volumeObjList:List[Volume] = [] # All volumes
+
+    # ========================================================================
+
+    filters:List[SearchFilter] = []
+    # ========================================================================
     
 
     # shelfObjList:List["Shelf"] = [] # All shelf objects
@@ -792,9 +803,29 @@ class DB_Manager(object):
             logger.warning(f"Generic exception {db_save_filename} as {e}")
 
         return loadedDB
+    
+    @staticmethod
+    def loadSearchFilters(json_obj:Any):
+        """
+        Load search Filters into the database
+        """
+        logger = logging.getLogger('DBManager:RootDBLoad')
+
+        for filter_json in json_obj[AppSettings.FILTERS_INT_DB]:
+            if DB_Manager.stopThread:
+                logger.warning("Stop rootLoad thread early")
+                return
+            try:
+                n_filter:SearchFilter = SearchFilter.fromJSON(filter_json)
+                DB_Manager.filters.append(n_filter)
+                DB_Manager.updateStatusText(len(DB_Manager.filters), "Read {length} filters")
+            except Exception as e:
+                logger.warning(f"Failed to load filter {filter_json}, exception: {str(e)}")
+        
+        logger.info(f"Read {len(DB_Manager.filters)} filters from Root DB")
 
     @staticmethod   
-    def writeRootDatabase(db_save_filename:Path=None) -> bool:
+    def writeRootDatabase(db_save_filename:Optional[Path]=None) -> bool:
         """
         Write database to file. 
         Create a valid JSON UTF8 string and write to file.
@@ -811,6 +842,7 @@ class DB_Manager(object):
         root_obj = {AppSettings.COMIC_FILE_INT_DB:[],
                     AppSettings.READABLE_INT_DB: [],
                     AppSettings.VOLUME_INT_DB: [],
+                    AppSettings.FILTERS_INT_DB: [],
                     'write_date': datetime.now(),
                     'version':  VERSION,
                     "namespace": namespace,
@@ -829,6 +861,8 @@ class DB_Manager(object):
         root_obj[AppSettings.READABLE_INT_DB] = DB_Manager.comicObjList
 
         root_obj[AppSettings.VOLUME_INT_DB] = DB_Manager.volumeObjList
+
+        root_obj[AppSettings.FILTERS_INT_DB] = DB_Manager.filters
 
         # TODO: Write to temp file before overwriting?
         # FIXME: If an object fails to deserialize, must handle crash and retry
