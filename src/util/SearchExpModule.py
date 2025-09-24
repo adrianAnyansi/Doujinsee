@@ -442,6 +442,21 @@ class SearchExp(object):
             while startChain.prev:  # NOTE: I'm lazy, iterating backwards
                 startChain = startChain.prev
             return startChain
+        
+        @staticmethod
+        def MergeAll(searchExpList:List["SearchExp"], 
+                     logicOp:"SearchExp.Term.LogicOp"=None
+                    ) -> "SearchExp.Chain":
+            "Return the appening of all searchExps"
+            
+            logicOp = logicOp or SearchExp.Term.LogicOp.And
+            currChain = SearchExp.Chain.CreateSearchExp(searchExpList[0])
+            startChain = currChain
+            for se in searchExpList[1:]:
+                currChain.link(SearchExp.Chain.CreateLogicOp(logicOp))
+                currChain.link(SearchExp.Chain.CreateSearchExp(se))
+
+            return startChain
 
     class CmpObj(object):
         """

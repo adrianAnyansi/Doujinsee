@@ -790,6 +790,9 @@ class DB_Manager(object):
 
                 logger.info(f"Built {len(DB_Manager.volumeObjList)} volumes from Root DB")
 
+                # Load JSON object
+                DB_Manager.loadSearchFilters(json_obj)
+
                 # Clean-up DB stuff
                 loadedDB['load'] = True
                 # AppSettings.QUICK_LOAD = False  # Set quick load to false after
@@ -822,7 +825,7 @@ class DB_Manager(object):
             except Exception as e:
                 logger.warning(f"Failed to load filter {filter_json}, exception: {str(e)}")
         
-        logger.info(f"Read {len(DB_Manager.filters)} filters from Root DB")
+        logger.info(f"Added {len(DB_Manager.filters)} filters from Root DB")
 
     @staticmethod   
     def writeRootDatabase(db_save_filename:Optional[Path]=None) -> bool:
@@ -849,15 +852,9 @@ class DB_Manager(object):
                     "authority": "MAIN"}
         
         # Write all comicFiles
-        # comicFileRef:List = root_obj[AppSettings.COMIC_FILE_INT_DB]
-        # for comicFile in DB_Manager.comicFileSet:
-        #     comicFileRef.append(comicFile)
         root_obj[AppSettings.COMIC_FILE_INT_DB] = DB_Manager.comicFileSet
         
         # TODO: Write all readables
-        # readableRef:List = root_obj[AppSettings.READABLE_INT_DB]
-        # for comic in DB_Manager.comicObjList:
-        #     readableRef.append(comic)
         root_obj[AppSettings.READABLE_INT_DB] = DB_Manager.comicObjList
 
         root_obj[AppSettings.VOLUME_INT_DB] = DB_Manager.volumeObjList

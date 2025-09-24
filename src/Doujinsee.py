@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 
 from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, \
         getDataFile, msToHUnits, VERSION
-from ui.SearchFilterModule import SearchFilterSelect
+from ui.SearchFilterModule import SearchFilter, SearchFilterSelect
 from ui.UIModules import OptionsTab, MainSideBar
 from ui.ShelfModule import ComicPanel, ComicReader, ReadableLibrary, DetailsPane, PageEditor
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit, ComicTabBar
@@ -119,7 +119,10 @@ class MainWindow(QMainWindow):
         self.leftSideBar.filterPane.add_filter_btn.clicked.connect(
             self.showAddFilterPane
         )
-        self.addFilterPane = SearchFilterSelect(self.DB_Manager.filters)
+        self.addFilterPane = SearchFilterSelect(filterList=[], parent=self)
+        self.addFilterPane.setHidden(True)
+        self.addFilterPane.addNewFilter.connect(lambda filter: self.logger.info(f"Adding filter {filter}"))
+        self.addFilterPane.move(50, 400) # find the position on screen
 
         # TODO: Change the reference maybe :shrug:
         self.tabPanel:QWidget = self.leftSideBar.tabPanel
@@ -402,6 +405,7 @@ class MainWindow(QMainWindow):
             self.statusBarLabel.setText(f"({len(DB_Manager.comicObjList)}) loaded from Root DB")
         
         # If library is open, load root database comics into it
+        self.addFilterPane.updateAllFilters(self.DB_Manager.filters)
         # self.libraryWidget.startComicQueueTimer()
         # self.libraryWidget.setReadableList(self.DB_Manager.comicObjList)
         self.logger.info("Set comicPanels")
@@ -678,10 +682,32 @@ class MainWindow(QMainWindow):
             self.createDetailsPane.setReadable(newVolume)
             self.createDetailsPane.show()
 
+    # ==================== FILTER LOGIC ==============================
+    
     def showAddFilterPane(self, checked:bool):
         "Show the filter add sequence"
 
         self.logger.info(f"Show Filter add now {checked}")
+        self.addFilterPane.setHidden(not checked)
+
+    def addSearchFilter(self, filter:SearchFilter):
+        "Add filter to Library and FilterPane"
+
+        # add to sidebar
+        self.leftSideBar.filterPane.addFilter(filter)
+        # remove from library
+        self.libraryWidget.addSearchFilter(filter)
+        # update totals after library
+
+    def removeSearchFilter(self, filter:SearchFilter):
+        "Remove filter from Library and FilterPane"
+
+        # remove from sidebar
+        self.leftSideBar.filterPane.removeFilter(filter)
+        # remove from library
+        self.libraryWidget.removeSearchFilter(filter)
+        # update totals after library
+
     
     def quitApplicationHandler(self):
         "Main Window is closing, save database and other cleanup"

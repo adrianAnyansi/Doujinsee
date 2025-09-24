@@ -34,6 +34,7 @@ from data.ReadableModule import Readable, Volume
 from data.ComicFileSystem import GIF_Reference, ComicFile, QImageNotFoundError
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
+from ui.SearchFilterModule import SearchFilter
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
      TransparentScrollBar, SettingsProperty, QCustomTextEdit
 from dds_utils import Image_Framing, LLNode, AppTiming, fuzz, \
@@ -348,8 +349,10 @@ class ReadableLibrary(QScrollArea):
     # TODO: I don't have filtering working on Volume details yet, but can check by id
     # volumeFilter = SearchExp("")
     
-    def __init__(self:"ReadableLibrary", suggestWidget:SuggestionWidget, initReadableList:List[Readable]=None,
-        shelfFilter:SearchExp=None):
+    def __init__(self:"ReadableLibrary", 
+                 suggestWidget:SuggestionWidget, 
+                 initReadableList:List[Readable]=None,
+                shelfFilter:SearchExp=None):
         """
         Create Readable Library
         """
@@ -373,11 +376,12 @@ class ReadableLibrary(QScrollArea):
         # self.timing = AppTiming()
         self.loadComicPanelsTimer:PerfTimer = None # debug timer
         self.filterId:int = -1
-        self.filterIdLock:Lock = Lock()
+        self.filterIdLock:Lock = Lock() # Lock used to prevent multiple filter threads
         self.displayedFilterStatusTxt:str = 'Total:'
 
         # Shelf Filter
         self.shelfFilter:SearchExp = shelfFilter # filter
+        self.searchFilters:List[SearchFilter] = [] # list of filters
         DB_Manager.DB_ANTENNA.comicAddedSgl.connect(self.queueComic)
         DB_Manager.DB_ANTENNA.volumeAddedSgl.connect(self.queueComic)
         DB_Manager.DB_ANTENNA.comicDeletedSgl.connect(self.removeComic)
@@ -792,6 +796,25 @@ class ReadableLibrary(QScrollArea):
             self.searchWidget.show()
             self.searchWidget.searchTextEdit.setFocus()
             self.searchWidget.searchTextEdit.selectAll()
+
+    def addSearchFilter(self, search_filter:SearchFilter):
+        "Add new SearchFilter"
+        
+        if search_filter not in self.searchFilters:
+            self.searchFilters.append(search_filter)
+            self.queueFilterThread('') # Need a blank preprocess function
+
+    def removeSearchFilter(self, search_filter:SearchFilter):
+        "Remove curr SearchFilter"
+        
+        if search_filter in self.searchFilters:
+            self.searchFilters.remove(search_filter)
+            self.queueFilterThread('') # Need a blank preprocess function
+
+    def buildFilterQuery(self):
+        "Build the full query for parsing the Library"
+
+        fullQuery = SearchExp.Chain.MergeAll(self.searchFilters)
 
     def queueFilterThread(self, search_txt:str):
         """

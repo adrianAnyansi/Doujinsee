@@ -1,3 +1,4 @@
+from functools import partial
 from PyQt6.QtWidgets import (QFrame, QVBoxLayout, QToolButton,
                              QHBoxLayout, QWidget, QLabel, QPushButton,
                              QScrollArea)
@@ -22,7 +23,7 @@ class SearchFilter(object):
     def __init__(self, name:str, searchChain:SearchExp.Chain, color:str=''):
         self.name:str = name
         self.searchChain = searchChain
-        self.color = color
+        self.color:str = color
         self.notSaved = False
 
     def toJSON(self) -> Any:
@@ -36,7 +37,7 @@ class SearchFilter(object):
     @staticmethod
     def fromJSON(json_obj):
         return SearchFilter(json_obj['name'], 
-                            json_obj['searchChain'], 
+                            SearchExp.Chain.fromJSON(json_obj['searchChain']), 
                             json_obj['color'])
         
 
@@ -128,6 +129,7 @@ class SearchFilterDisplayPanel(QFrame):
             }}
             """
         )
+        self.filters = []
         self.updateFilterList(filters or [])
 
     def updateFilterList(self, filters=List[SearchFilter]):
@@ -144,25 +146,31 @@ class SearchFilterDisplayPanel(QFrame):
 
         # TODO: Add spacer if needed
         # tagLayout.addItem(self.spacer)
+    
+    def removeFilter(self, filter:SearchFilter):
 
-    def updateAllFiltersList(self, allFilters=List[SearchFilter]):
-        "Update all filters for the addFilter pane"
+        self.filters.remove(filter)
+        self.updateFilterList(self.filters)
 
-        self.allFilters = allFilters
+    def addFilter(self, filter:SearchFilter):
+
+        self.filters.append(filter)
+        self.updateFilterList(self.filters)
+
 
 
 class SearchFilterSelect(QFrame):
     """
     Select Frame for all filters to add
     """
+    addNewFilter = pyqtSignal(SearchFilter)
 
     def __init__(self, parent=None, filterList:List[SearchFilter]=None):
         super(SearchFilterSelect, self).__init__(parent=parent)
 
-        self.allFilters:List[SearchFilter] = []
         
         self.setMinimumWidth(200)
-        # self.setMinimumHeight(200)
+        self.setMinimumHeight(200)
         # self.setMaximumHeight(10000)
 
         # Create header stuff
@@ -199,6 +207,7 @@ class SearchFilterSelect(QFrame):
         # self.layout().addWidget(self.filterFrame)
         # self.layout().addWidget(QLabel('the end'))
 
+        self.allFilters:List[SearchFilter] = []
         self.updateAllFilters(filterList or [])
 
         self.setStyleSheet(
@@ -214,7 +223,7 @@ class SearchFilterSelect(QFrame):
             """
         )
         
-    def updateAllFilters(self, filters):
+    def updateAllFilters(self, filters:List[SearchFilter]):
         "Update available filters"
 
         self.allFilters = filters
@@ -223,7 +232,7 @@ class SearchFilterSelect(QFrame):
         updateLayoutWithTags(self.filterFrame.layout(), 
                              self.allFilters, 
                              tagCallable=self.updateTagContent,
-                             tagCreate=self.defaultTag)
+                             tagCreate=partial(self.defaultTag))
         
     def updateTagContent(self, tag:TagWidget, idx:int):
         "Update tag based on filter"
@@ -231,6 +240,12 @@ class SearchFilterSelect(QFrame):
         tag.outline = 'border: 1px dotted white' if filter.searchChain == None else ''
         tag.setTag(filter.name, filter.color)
 
-    @staticmethod
-    def defaultTag():
-        return TagWidget(icon=IconLibrary.plus)
+    def emitFilterByName(self, filterName:str):
+        filtersMatched = [filter for filter in self.allFilters if filter.name == filterName]
+        self.addNewFilter.emit(filtersMatched[0])
+        return filtersMatched[0]
+
+    def defaultTag(self):
+        tag = TagWidget(icon=IconLibrary.plus)
+        tag.closeTagSgl.connect(lambda: self.emitFilterByName(tag.getTag()))
+        return tag

@@ -8,6 +8,7 @@ import json
 
 # from dds_utils import *
 from data.DatabaseModules import ComicJSONEncoder
+from ui.SearchFilterModule import SearchFilter
 from util.SearchExpModule import SearchExp
 
 unittestLogger = logging.getLogger(__name__)
