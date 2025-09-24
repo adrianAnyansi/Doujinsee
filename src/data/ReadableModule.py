@@ -3,7 +3,7 @@
 from PyQt6.QtGui import QImage, QMovie
 from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from datetime import datetime
-from typing import Dict, Set, List, Tuple, Any, Sequence, Union
+from typing import Dict, Optional, Set, List, Tuple, Any, Sequence, Union
 import logging
 from pathlib import Path
 from bisect import bisect_left
@@ -328,9 +328,11 @@ class Readable(object):
 
         return None
 
-    def matchSearchChain(self, validSearchChain:SearchExp.Chain) -> bool:
+    def matchSearchChain(self, validSearchChain:Optional[SearchExp.Chain]) -> bool:
         "Helper: Compare a detail/property of a Readable to a SearchExp"
 
+        if validSearchChain == None:
+            return True
         propValues:List[SearchExp.PropTypeNSeq] = []
         
         currChain = validSearchChain

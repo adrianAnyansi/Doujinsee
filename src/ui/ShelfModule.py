@@ -17,7 +17,7 @@ from PyQt6.QtGui import * # TODO: Reduce imports but searching for every stupid 
 # from PyQt6.QtCore import QRect, Qt, pyqtSignal, pyqtSlot, QTimer, QTimerEvent, QSize 
 from PyQt6.QtCore import *
         
-from typing import Iterator, List, Set, Tuple, Dict, Any, Optional
+from typing import Callable, Iterator, List, Set, Tuple, Dict, Any, Optional
 from functools import reduce, partial
 from queue import Queue
 from random import randint
@@ -367,7 +367,6 @@ class ReadableLibrary(QScrollArea):
         # Adding multiple widgets seems to have a rate-limiting effect, these numbers arent important
         # Also tested on a mid-CPU with a HDD
         # no QUICK_LOAD takes around 36s, while other takes 1s
-        # TODO: change properly when setting is flipped
         if AppSettings.QUICK_LOAD:  # Quick load library
             ReadableLibrary.QUEUE_COVER_TIME = 0 # load everything in one run
         else:
@@ -401,7 +400,8 @@ class ReadableLibrary(QScrollArea):
         self.logger:logging.Logger = logging.getLogger("ReadableLibrary")
 
         # Set UI elements around main scrollarea
-        # ---------------------------------------
+        # ---------------------------------------------------------------------
+        # ---------------------------------------------------------------------
         self.resizeEvent = self.libSAResizeHandler
         self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, 
             bg_color=AppPalette.tab_bg_color, widthPx=14))
@@ -451,6 +451,7 @@ class ReadableLibrary(QScrollArea):
         self.searchWidget.closeSearchWidgetSgl.connect(self.showHideSearch)
         self.searchWidget.hide()
 
+        # Actions
         self.searchAction:QAction = QAction('Find/Search')
         self.searchAction.setShortcut(QKeySequence.StandardKey.Find)
         self.searchTimer:QTimer = QTimer()
@@ -577,11 +578,11 @@ class ReadableLibrary(QScrollArea):
         "Queue readable to visible stuff"
 
         # Filter based on shelf_filter
-        if self.shelfFilter:
-            if readable.matchSearchChain(self.shelfFilter):
-                self.comicLoadQueue.append(readable)
-        else: # If no filter, add anyway
-            self.comicLoadQueue.append(readable)
+        # if self.shelfFilter:
+        #     if readable.matchSearchChain(self.shelfFilter):
+        #         self.comicLoadQueue.append(readable)
+        # else: # If no filter, add anyway
+        self.comicLoadQueue.append(readable)
         
         # Manual add if queue is not running
         if not self.comicLoadTimer.isActive():
@@ -802,21 +803,23 @@ class ReadableLibrary(QScrollArea):
         
         if search_filter not in self.searchFilters:
             self.searchFilters.append(search_filter)
-            self.queueFilterThread('') # Need a blank preprocess function
+            self.queueFilterThread() # Need a blank preprocess function
 
     def removeSearchFilter(self, search_filter:SearchFilter):
         "Remove curr SearchFilter"
         
         if search_filter in self.searchFilters:
             self.searchFilters.remove(search_filter)
-            self.queueFilterThread('') # Need a blank preprocess function
+            self.queueFilterThread() # Need a blank preprocess function
 
-    def buildFilterQuery(self):
+    def buildFilterQuery(self) -> SearchExp.Chain:
         "Build the full query for parsing the Library"
 
-        fullQuery = SearchExp.Chain.MergeAll(self.searchFilters)
+        fullQuery = SearchExp.Chain.MergeAll(
+            [searchFilter.searchChain for searchFilter in self.searchFilters])
+        return fullQuery
 
-    def queueFilterThread(self, search_txt:str):
+    def queueFilterThread(self, search_txt:Optional[str]=None):
         """
         Setup a single shot timer to run filter code
         """
@@ -825,13 +828,86 @@ class ReadableLibrary(QScrollArea):
             self.filterId = (self.filterId + 1) % 999
             currFilterId = self.filterId
 
-        # self.filterTimer = QTimer()
-        # self.filterTimer.timeout.connect(self.filterLibrary, search_txt, currFilterId)
+        if search_txt == None:
+            search_txt = self.searchWidget.getText()
 
         # TODO: I should be using a queue here and looking at the last input, not this
         # And then asynchronously have a thread that filters the library
         # TODO: I can also use a fixed QTimer so I can reset instead of queuing with filterLock
-        QTimer.singleShot(10, partial(self.filterLibrary, search_txt=search_txt, currFilterId=currFilterId))
+        QTimer.singleShot(10, partial(self.filterAllLibrary, 
+                                      search_txt=search_txt, currFilterId=currFilterId))
+
+    def shouldFilterReadable(self, 
+            readable:Readable, 
+            mergedFilter:SearchExp.Chain, 
+            search_txt:str) -> bool:
+        """
+        Show/hide Readable based on shelfMergedFilter
+        search_txt should only be used for text comparison
+        Return comicPanel.isVisible
+        """
+        staticPass = (
+            readable.isVirtual == self.virtualFilterBool and 
+            # TODO: Add volume filter if needed
+            readable.matchSearchChain(mergedFilter)
+        )
+        if not search_txt or search_txt.strip() == "":
+            return staticPass
+        
+        return (
+            staticPass and
+            ReadableLibrary.isSearchTxtInReadable(readable, search_txt)
+        )
+    
+    def filterAllLibrary(self, search_txt:str, currFilterId:int=None, nonSearch:bool=False):
+        """
+        Filter the entire library to show comicPanels not affected by filter
+        if nonSearch is set, filter only virtual/volume tags
+        """
+
+        def filterInterrupt() -> bool:
+            interruptChk = currFilterId != self.filterId
+            # time.sleep(0.01)
+            if interruptChk:
+                self.logger.info("Filter interrupt!!")
+            return interruptChk
+        
+        self.lastSearchStr:str = search_txt
+        cmPanel:ComicPanel
+
+        self.containerWidget.hide() # repaint will only trigger when shown
+
+        # get & build SearchExpChain if possible
+        mergedFilter = self.buildFilterQuery()
+        searchExpChain = SearchExp.ParseText(search_txt)
+        useSearchChain = searchExpChain and searchExpChain.isChainAlmostValid() # bool to check if X should be used
+        validChain = SearchExp.Validate(searchExpChain, getPartial=True)
+
+        if useSearchChain and validChain: # update merged filter
+            mergedFilter = SearchExp.Chain.MergeAll([mergedFilter, validChain])
+
+        passedFilter:int = 0    # Track number of matches
+        p_timer = PerfTimer()
+        for cmPanel in self.panelList:
+            if filterInterrupt(): return
+            showPanel = True
+            try:
+                showPanel = self.shouldFilterReadable(cmPanel.readable, mergedFilter,
+                                search_txt=(None if useSearchChain else search_txt))
+                FlowLayout.setHiddenFlag(cmPanel, not showPanel)
+            except Exception as e:
+                self.logger.debug(f"Search parse exception: {e} Early quit")
+            
+            if showPanel:
+                passedFilter += 1
+        self.logger.log(logging.NOTSET, f"Compound search took {p_timer.readHStr()}")
+
+        searchFlag = f"{'M' if mergedFilter else ''}+{'S' if useSearchChain else 'T'}"
+        self.updateComicDisplayLabel(f'{searchFlag}\n{passedFilter} | {(passedFilter/len(self.displayReadableList)*100):.1f}%')
+
+        self.containerWidget.show()
+
+
 
     def filterLibrary(self, search_txt:str, currFilterId:int=None):
         "Filter current library to show relevant comics"
@@ -1376,11 +1452,6 @@ class DetailsPane(QScrollArea):
         self.titleStng.setValue(title.strip())
         self.jpnTitleStng.setValue(jpn_title.strip())
 
-@dataclass
-class ScrollKeyMap:
-    "Class to keep keydirection"
-    down: bool = False
-    up: bool = False
 
 class ComicReader(QScrollArea):
     """

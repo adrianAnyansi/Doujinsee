@@ -49,8 +49,8 @@ class SearchFilterDisplayPanel(QFrame):
 
     MAX_HEIGHT = 400
     updateActiveFilters = pyqtSignal(list)
-    # closeTagSgl = pyqtSignal()
-    # ICON_SIZE = 12
+    removeFilterSgl = pyqtSignal(SearchFilter)
+    ICON_SIZE = 24
 
     def __init__(self, parent:QWidget=None, filters:List[SearchFilter]=None):
         super(SearchFilterDisplayPanel, self).__init__(parent=parent)
@@ -83,6 +83,7 @@ class SearchFilterDisplayPanel(QFrame):
                                     background-color: green;
                                       border-radius: 2px
                                       """)
+        self.filter_num.setMaximumWidth(24)
         self.headerFrame.layout().addWidget(self.filter_num)
 
         self.filterPanel = CreateFrameWidget(useVLayout=True, qwgts=[])
@@ -98,25 +99,26 @@ class SearchFilterDisplayPanel(QFrame):
         fullLayout.addWidget(self.filterPanel)
         
         # add footer take
-        self.add_filter_btn = QPushButton()
-        self.add_filter_btn.setCheckable(True)
-        self.add_filter_btn.setIcon(
+        self.show_add_filter_btn = QPushButton()
+        self.show_add_filter_btn.setCheckable(True)
+        self.show_add_filter_btn.setIcon(
             QIcon(str(getDataFile(IconLibrary.plus, extra_path='icons').absolute())))
-        self.add_filter_btn.setFixedWidth(15)
+        self.show_add_filter_btn.setFixedWidth(self.ICON_SIZE)
         # setup this button correctly
-        self.add_filter_btn.setFlat(True)
+        self.show_add_filter_btn.setFlat(True)
 
         self.save_single_btn = QPushButton("S")
-        self.save_single_btn.setFixedWidth(20)
+        self.save_single_btn.setFixedWidth(self.ICON_SIZE)
         self.save_single_btn.setFlat(True)
 
         self.save_multi_btn = QPushButton("M")
-        self.save_multi_btn.setFixedWidth(20)
+        self.save_multi_btn.setFixedWidth(self.ICON_SIZE)
         self.save_multi_btn.setFlat(True)
 
         self.footerFrame = CreateFrameWidget(
-            [self.add_filter_btn, self.save_single_btn, self.save_multi_btn],
+            [self.show_add_filter_btn, self.save_single_btn, self.save_multi_btn],
             useVLayout=False)
+        self.footerFrame.layout().setContentsMargins(0,0,0,4)
 
         fullLayout.layout().addWidget(self.footerFrame)
 
@@ -132,7 +134,7 @@ class SearchFilterDisplayPanel(QFrame):
         self.filters = []
         self.updateFilterList(filters or [])
 
-    def updateFilterList(self, filters=List[SearchFilter]):
+    def updateFilterList(self, filters:List[SearchFilter]):
         "Update internal filter list. Should be ordered"
 
         self.filters = filters
@@ -140,8 +142,9 @@ class SearchFilterDisplayPanel(QFrame):
 
         updateLayoutWithTags(self.filterPanel.layout(),
                              self.filters, 
-                             lambda tag,idx: tag.setTag(self.filters[idx].name,
-                                 self.filters[idx].color))
+                             lambda tag, idx: tag.setTag(self.filters[idx].name,
+                                 self.filters[idx].color),
+                            tagCreate=partial(self.defaultTag))
         return
 
         # TODO: Add spacer if needed
@@ -149,21 +152,34 @@ class SearchFilterDisplayPanel(QFrame):
     
     def removeFilter(self, filter:SearchFilter):
 
-        self.filters.remove(filter)
-        self.updateFilterList(self.filters)
+        if filter in self.filters:
+            self.filters.remove(filter)
+            self.updateFilterList(self.filters)
 
     def addFilter(self, filter:SearchFilter):
 
-        self.filters.append(filter)
-        self.updateFilterList(self.filters)
+        if filter not in self.filters:
+            self.filters.append(filter)
+            self.updateFilterList(self.filters)
 
+    # NOTE: Naive name comparison check
+    def emitFilterByName(self, filterName:str):
+        filtersMatched = [filter for filter in self.filters if filter.name == filterName]
+        self.removeFilterSgl.emit(filtersMatched[0])
+        return filtersMatched[0]
+
+    def defaultTag(self):
+        "Create Tag"
+        tag = TagWidget(icon=IconLibrary.minus)
+        tag.closeTagSgl.connect(lambda: self.emitFilterByName(tag.getTag()))
+        return tag
 
 
 class SearchFilterSelect(QFrame):
     """
     Select Frame for all filters to add
     """
-    addNewFilter = pyqtSignal(SearchFilter)
+    addFilterSgl = pyqtSignal(SearchFilter)
 
     def __init__(self, parent=None, filterList:List[SearchFilter]=None):
         super(SearchFilterSelect, self).__init__(parent=parent)
@@ -242,7 +258,7 @@ class SearchFilterSelect(QFrame):
 
     def emitFilterByName(self, filterName:str):
         filtersMatched = [filter for filter in self.allFilters if filter.name == filterName]
-        self.addNewFilter.emit(filtersMatched[0])
+        self.addFilterSgl.emit(filtersMatched[0])
         return filtersMatched[0]
 
     def defaultTag(self):

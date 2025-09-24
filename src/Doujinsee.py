@@ -116,12 +116,15 @@ class MainWindow(QMainWindow):
         
         self.leftSideBar.newVolumeAction.triggered.connect(partial(self.createNewReadable, volume=True))
 
-        self.leftSideBar.filterPane.add_filter_btn.clicked.connect(
+        self.leftSideBar.filterPane.show_add_filter_btn.clicked.connect(
             self.showAddFilterPane
+        )
+        self.leftSideBar.filterPane.removeFilterSgl.connect(
+            self.removeSearchFilter
         )
         self.addFilterPane = SearchFilterSelect(filterList=[], parent=self)
         self.addFilterPane.setHidden(True)
-        self.addFilterPane.addNewFilter.connect(lambda filter: self.logger.info(f"Adding filter {filter}"))
+        self.addFilterPane.addFilterSgl.connect(self.addSearchFilter)
         self.addFilterPane.move(50, 400) # find the position on screen
 
         # TODO: Change the reference maybe :shrug:
@@ -692,7 +695,8 @@ class MainWindow(QMainWindow):
 
     def addSearchFilter(self, filter:SearchFilter):
         "Add filter to Library and FilterPane"
-
+        
+        self.logger.info(f"Adding filter {filter}")
         # add to sidebar
         self.leftSideBar.filterPane.addFilter(filter)
         # remove from library
@@ -708,6 +712,7 @@ class MainWindow(QMainWindow):
         self.libraryWidget.removeSearchFilter(filter)
         # update totals after library
 
+    # ===================== QUIT =================================
     
     def quitApplicationHandler(self):
         "Main Window is closing, save database and other cleanup"

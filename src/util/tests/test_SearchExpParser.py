@@ -726,6 +726,9 @@ class SearchParserTest(unittest.TestCase):
         readable = Comic('test_id', comic_details=comic_details_test)
         readable.pageMapping = list(range(20))
 
+        # Empty comparison should be true
+        self.assertEqual(readable.matchSearchChain(None), True)
+
         # Test sequence comparisons here
         self.assertEqual(readable.matchSearchChain(searchExpChain), False)
 
@@ -781,10 +784,10 @@ class SearchParserTest(unittest.TestCase):
 
         # Test truncated syntax
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('t=m')), False)
-        # self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('t=Test Title')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('t="Test Title"')), True)
 
         # Test list comparison
-        # self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('a #  bad artist ')), False)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('a #  "bad artist" ')), False)
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # here')), True)
 
         # Test list length numeric comparison

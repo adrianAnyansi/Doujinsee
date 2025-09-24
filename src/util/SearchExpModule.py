@@ -355,6 +355,18 @@ class SearchExp(object):
         def clone(self):
             "Return shallow copy of object"
             return SearchExp.Chain(self.obj, self.type)
+        
+        def cloneChain(self):
+            "Return copy of entire chain"
+            startChain = self.clone()
+            currChain = startChain
+            
+            nextChain = self.next
+            while nextChain:
+                currChain = currChain.link(nextChain.clone())
+                nextChain = nextChain.next
+            return startChain
+
 
         # @deprecated("Unused")
         def nextSearchType(self, searchTypeFlag:bool=True) -> "SearchExp.Chain":
@@ -364,6 +376,14 @@ class SearchExp(object):
             """
             currChain = self.next
             while currChain and (not currChain.isSearchExp if searchTypeFlag else currChain.isSearchExp):
+                currChain = currChain.next
+            return currChain
+        
+        def getLastLink(self):
+            "Return the last link"
+
+            currChain = self
+            while currChain.next:
                 currChain = currChain.next
             return currChain
         
@@ -399,7 +419,8 @@ class SearchExp(object):
             """
             Return True if SearchExp contains prop cmp OR prop value
             """
-            pass # TODO: Need to find balance between 
+            return self.isSearchExp and self.searchExp.prop and self.searchExp.compareOp
+            pass # TODO: Need to find balance between "working" and not
             # search_str almost SearchExp
             # and search_str is obviously a string, especially when compare object is skipped
 
@@ -448,15 +469,41 @@ class SearchExp(object):
                      logicOp:"SearchExp.Term.LogicOp"=None
                     ) -> "SearchExp.Chain":
             "Return the appening of all searchExps"
+
+            if not searchExpList:
+                return None
+            
+            searchExpList = [se for se in searchExpList if se != None]
+
+            def createLink(se:SearchExp|SearchExp.Chain):
+                if isinstance(se, SearchExp.Chain):
+                    return se.cloneChain() # TODO: Need to clone the whole chain
+                else:
+                    return SearchExp.Chain.CreateSearchExp(se)
             
             logicOp = logicOp or SearchExp.Term.LogicOp.And
-            currChain = SearchExp.Chain.CreateSearchExp(searchExpList[0])
-            startChain = currChain
+            startChain = createLink(searchExpList[0])
+            currChain = startChain.getLastLink()
+
             for se in searchExpList[1:]:
-                currChain.link(SearchExp.Chain.CreateLogicOp(logicOp))
-                currChain.link(SearchExp.Chain.CreateSearchExp(se))
+                currChain = currChain.link(SearchExp.Chain.CreateLogicOp(logicOp))
+                currChain = currChain.link(createLink(se))
+                currChain = currChain.getLastLink()
 
             return startChain
+        
+        def addSearchExp(self, searchExp:"SearchExp", 
+                    logicOp:"SearchExp.Term.LogicOp"=None) -> "SearchExp.Chain":
+            "Add SearchExp to the end of this chain with logicOp "
+
+            logicOp = logicOp or SearchExp.Term.LogicOp.And 
+            currChain = self
+            while currChain.next:
+                currChain = currChain.next
+            
+            currChain = currChain.link(SearchExp.Chain.CreateLogicOp(logicOp))
+            currChain = currChain.link(SearchExp.Chain.CreateSearchExp(searchExp))
+            return self
 
     class CmpObj(object):
         """
@@ -1473,7 +1520,9 @@ class SearchExp(object):
                 partialChain = partialChain.prev
                 partialChain.next = None
 
-            if getPartial and partialChain != None:
+            if getPartial: 
+                if partialChain == None:
+                    return None
                 # iterate to start
                 while (partialChain.prev != None):
                     partialChain = partialChain.prev
@@ -1522,9 +1571,12 @@ class SearchExp(object):
                     if (    logicOp == SearchExp.Term.LogicOp.Or and      evalBuffer[-1] or
                             logicOp == SearchExp.Term.LogicOp.And and not evalBuffer[-1]):
                         logicOp = None
+                        
                         # skip following SearchExp & logicOp* (if exists)
                         currChain = currChain.next
-                        if currChain.isLogicOp:
+                        if currChain:
+                            currChain = currChain.next
+                        if currChain and currChain.isLogicOp:
                             currChain = currChain.next
                         continue # skip bool func, eval next
                 else:

@@ -703,6 +703,10 @@ class SearchWidget(QFrame):
     #     else:
     #         self.searchTextEdit.superKeyPressEvent(keyEvent)
 
+    def getText(self) -> str:
+        "Return editable text"
+        return self.searchTextEdit.getEditablePlainText()
+
 # ====================================================================================
 
 

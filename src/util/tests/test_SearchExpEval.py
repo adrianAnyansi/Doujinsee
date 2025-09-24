@@ -262,6 +262,32 @@ class SearchComparison(unittest.TestCase):
         self.assertEqual(se2_chain[2].searchExp.value, '[43, 67]')
         self.assertEqual(se2_chain[2].searchExp, se_chain[2].searchExp)
 
+    def test_08_SearchExpChainMerge(self):
+        "Check merging SearchExps"
+
+        se1 = SearchExp("bop1 < 2")
+        se2 = SearchExp.ParseText('bop2 # 3')[0].searchExp
+
+        seChain = SearchExp.Chain.MergeAll([se1, se2])
+
+        self.assertEqual(seChain[0].obj, se1)
+        self.assertEqual(seChain[1].obj, SearchExp.Term.LogicOp.And)
+        self.assertEqual(seChain[2].obj, se2)
+
+        se3Chain = SearchExp.ParseText(".prop = 4 & .prop2 = 5")
+        se2Chain = SearchExp.Chain.MergeAll([se3Chain, se1])
+
+        self.assertEqual(se2Chain[0].searchExp.value, '4')
+        self.assertEqual(se2Chain[1].obj, SearchExp.Term.LogicOp.And)
+        self.assertEqual(se2Chain[2].searchExp.value, '5')
+        self.assertEqual(se2Chain[3].obj, SearchExp.Term.LogicOp.And)
+        self.assertEqual(se2Chain[4].searchExp.value, '2')
+
+
+        se4Empty = None
+        mseChain = SearchExp.Chain.MergeAll([se4Empty, se1])
+        self.assertEqual(mseChain[0].searchExp, se1)
+
     def test_10_parseSE(self):
         """
         Tests ensuring the correct operators are picked for comparisons
