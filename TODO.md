@@ -36,6 +36,7 @@ First, data structure. Make sure to save the searchExp Chain instead of the text
   - Shelves [0.2.1]
   - Options & Index Manager [0.2.2]
   - UI tweaks??
+  - Clean up dds_utils, its been a little silly for too long
 
   I'm fixing up SearchExp so Shelving can work, then I'll make UI
   I'm going to make a sidebar like in VSCode that shows Shelves in scroll-wheel

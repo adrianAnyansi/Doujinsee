@@ -729,8 +729,8 @@ class DB_Manager(object):
         #       its rare a single error can kill the ingest
         loadedDB = {'load':False, 'file':False, 'json':False}
 
-        highestComicId = 0 # NOTE: Still track used ids and update DB
-        highestVolumeId = 0
+        highestComicId:int = 0 # NOTE: Still track used ids and update DB
+        highestVolumeId:int = 0
 
         # Begin ingest
         try:
@@ -814,7 +814,7 @@ class DB_Manager(object):
         """
         logger = logging.getLogger('DBManager:RootDBLoad')
 
-        for filter_json in json_obj[AppSettings.FILTERS_INT_DB]:
+        for filter_json in json_obj.get(AppSettings.FILTERS_INT_DB, []):
             if DB_Manager.stopThread:
                 logger.warning("Stop rootLoad thread early")
                 return
@@ -864,7 +864,7 @@ class DB_Manager(object):
         # TODO: Write to temp file before overwriting?
         # FIXME: If an object fails to deserialize, must handle crash and retry
         try:
-            json_str = json.dumps(root_obj, ensure_ascii=False, cls=ComicJSONEncoder)
+            json_str = json.dumps(root_obj, ensure_ascii=False, cls=ComicJSONEncoder, indent=2)
             root_db_file:BufferedWriter = open(db_save_filename, mode='w', encoding='utf8')
             root_db_file.write(json_str)
             root_db_file.close()

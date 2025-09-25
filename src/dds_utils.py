@@ -910,7 +910,6 @@ def ternaryIfIfElse(cond1:bool, cond2:bool, val1:Any, val2:Any, val3:Any) -> Any
         return val3
 
 
-
 def minmax(min_value:int, value:int, max_value:int):
     """
     Return value within min/max

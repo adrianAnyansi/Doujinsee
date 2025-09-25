@@ -859,10 +859,9 @@ class ReadableLibrary(QScrollArea):
             ReadableLibrary.isSearchTxtInReadable(readable, search_txt)
         )
     
-    def filterAllLibrary(self, search_txt:str, currFilterId:int=None, nonSearch:bool=False):
+    def filterAllLibrary(self, search_txt:str, currFilterId:int=None):
         """
         Filter the entire library to show comicPanels not affected by filter
-        if nonSearch is set, filter only virtual/volume tags
         """
 
         def filterInterrupt() -> bool:
@@ -887,6 +886,7 @@ class ReadableLibrary(QScrollArea):
             mergedFilter = SearchExp.Chain.MergeAll([mergedFilter, validChain])
 
         passedFilter:int = 0    # Track number of matches
+        errorFilter:int = 0
         p_timer = PerfTimer()
         for cmPanel in self.panelList:
             if filterInterrupt(): return
@@ -897,13 +897,19 @@ class ReadableLibrary(QScrollArea):
                 FlowLayout.setHiddenFlag(cmPanel, not showPanel)
             except Exception as e:
                 self.logger.debug(f"Search parse exception: {e} Early quit")
+                errorFilter += 1
             
             if showPanel:
                 passedFilter += 1
         self.logger.log(logging.NOTSET, f"Compound search took {p_timer.readHStr()}")
 
-        searchFlag = f"{'M' if mergedFilter else ''}+{'S' if useSearchChain else 'T'}"
-        self.updateComicDisplayLabel(f'{searchFlag}\n{passedFilter} | {(passedFilter/len(self.displayReadableList)*100):.1f}%')
+        searchFilterLt = ternaryIfIfElse(useSearchChain, search_txt == "", 'S', '-', 'T')
+        searchFlag = f"{'M+' if mergedFilter else ''}{searchFilterLt}"
+        self.updateComicDisplayLabel('\n'.join([
+            f'{searchFlag}',
+            f'{passedFilter} | {(passedFilter/len(self.displayReadableList)*100):.1f}%', 
+            f'E: {errorFilter}'
+        ]))
 
         self.containerWidget.show()
 

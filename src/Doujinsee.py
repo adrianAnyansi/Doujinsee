@@ -421,6 +421,9 @@ class MainWindow(QMainWindow):
             folderRunnables = [QR_LoadMonitoredFolder(self.DB_Manager, folder) for folder in monitoredFolders]
             ChainRunnable.series(*folderRunnables, finalSlot=self.directoriesLoadedSlot)
             self.logger.info(f"Started Directory Ingest thread with {monitoredFolders}")
+        else:
+            self.directoriesLoadedSlot()
+            self.logger.info(f"No monitored folders.")
 
     def directoriesLoadedSlot(self):
         "Show all the comics in the library"

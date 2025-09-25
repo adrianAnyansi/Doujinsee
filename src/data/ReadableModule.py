@@ -321,7 +321,9 @@ class Readable(object):
             Readable.READABLE_DETAILS_ATTR_MAP = {attr.lower():attr for attr in self.details.__dict__}
         detailsLowerDict = Readable.READABLE_DETAILS_ATTR_MAP
         if attrName in detailsLowerDict:
-            propValue = self.details.__dict__.get(detailsLowerDict[attrName], None)
+            # propValue = self.details.__dict__.get(detailsLowerDict[attrName], None)
+            # NOTE: volume uses computed properties, so attr is better for this
+            propValue = getattr(self.details, detailsLowerDict[attrName], None)
             if isinstance(propValue, IndexSet):
                 propValue = propValue.strList
             return propValue
@@ -351,7 +353,8 @@ class Readable(object):
     # Thumbnail code
     # ==========================================================================================
 
-    def saveThumbnailToDisk(self, coverImg:QImage, imgFileName:Path=None) -> Tuple[QImage, str]:
+    def saveThumbnailToDisk(self, coverImg:QImage, 
+                            imgFileName:Optional[Path]=None) -> Tuple[QImage, str]:
         """Saves an image to a random filename in the thumbnail directory.
         Returns the scaledImg, filename
         """
@@ -371,7 +374,8 @@ class Readable(object):
             if not (attempts < 100):
                 raise Exception("Couldnt generate unqiue thumbnail name")
             else:
-                self.logger.info(f"Generated new thumbnail for {self} in ({attempts}) attempts")
+                self.logger.info(f"Generated new thumbnail for {self} in ({attempts}) attempts.")
+                self.logger.debug(f"Saved image at {imgFileName}")
         
         coverImg.save(str(imgFileName), AppSettings.IMG_SAVE_FORMAT, quality=100)
         return (coverImg, imgFileName)
