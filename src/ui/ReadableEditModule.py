@@ -723,6 +723,7 @@ class PageEditorAdv(QFrame):
             cf_dictToVComic:Dict[ComicFile, List[Readable.FullPageMapping]] = {}
             
             # Chapter must cover all active pages, or PageEditor will not allow a save
+            # TODO: Move that check & raise exception
             currComicFile:ComicFile = None
             currVComicPgMap:Readable.FullPageMapping = None
             contentListWPages:List[Tuple[ComicFile, int, Readable.FullPageMapping] | Comic] = []

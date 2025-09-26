@@ -621,6 +621,7 @@ class DB_Manager(object):
                 CF_ForChp[CF] -= 1
                 v_comic_for_update = pgMapToVComic.get((CF, file_st_idx))
                 if v_comic_for_update:
+                    # TODO: Need to check if v_comic is used by another volume, could cause sync issues
                     v_comic_for_update.setFullPageMapping(fullPageMapping)
                     newContentList.append(v_comic_for_update)
                     del pgMapToVComic[(CF, file_st_idx)]

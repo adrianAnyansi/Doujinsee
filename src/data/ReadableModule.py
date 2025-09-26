@@ -282,7 +282,8 @@ class Readable(object):
         'a':'artists',
         't':'title',
         'tg':'tags',
-        'pg':'pageCount'
+        'pg':'pageCount',
+        'vol': 'isVolume'
     }
 
     COMIC_BASIC_ATTR_MAP = None

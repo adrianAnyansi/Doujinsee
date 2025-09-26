@@ -1533,8 +1533,8 @@ class ComicReader(QScrollArea):
         self.stackPagesWidget.setStyleSheet('background-color: blue')
         self.stackPagesWidget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
 
-        self.pageWidgets:List[LLNode] = LLNode.CreateLinkedList([QLabel() for page_idx in range(min(self.prefetchPageCount, self.pageCount))], circular=True) # list of pages
-        self.currPageWidgetNode:LLNode = self.pageWidgets[0]
+        self.pageWidgets:List[LLNode[QLabel]] = LLNode.CreateLinkedList([QLabel() for page_idx in range(min(self.prefetchPageCount, self.pageCount))], circular=True) # list of pages
+        self.currPageWidgetNode:LLNode[QLabel] = self.pageWidgets[0]
 
         self.resizeQueue:Set[QLabel] = set() # Use this queue for resizing check
         self.resizeTimer:QTimer = QTimer()
@@ -1623,6 +1623,7 @@ class ComicReader(QScrollArea):
         def scrollKeyEvent(keyEvent:QKeyEvent, pressed:bool):
             "Handle scrollKeyEvent"
             
+            # print(f"key{keyEvent.key()} was pressed? {pressed}")
             if keyEvent.key() in [Qt.Key.Key_Down, Qt.Key.Key_Up]:
                 self.scrollMap[keyEvent.key()] = pressed
                 keyEvent.accept()
@@ -1831,6 +1832,10 @@ class ComicReader(QScrollArea):
 
             # self.quickTag.move(20,30)
             self.quickTag.panelCloseSgl.connect(self.toggleQuickTag)
+            self.quickTag.tagsTextBox.ignoreKeyCombinations = [
+                QKeyCombination(Qt.Modifier.CTRL | Qt.Key.Key_Down),
+                QKeyCombination(Qt.Modifier.CTRL | Qt.Key.Key_Up),
+            ]
             self.closePanel = QShortcut(Qt.Key.Key_Escape, self.quickTag)
             self.closePanel.activated.connect(self.toggleQuickTag)
 

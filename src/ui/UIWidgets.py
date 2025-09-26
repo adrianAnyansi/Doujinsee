@@ -740,6 +740,8 @@ class QCustomTextEdit(QTextEdit):
         # TODO: Change to insertFromMimeData to override?
         self.setAcceptRichText(allowRichText)
 
+        self.ignoreKeyCombinations:List[QKeyCombination] = []
+
         self.singleLine = singleLine
         fontMetrics = self.fontMetrics()
         if singleLine:
@@ -1000,9 +1002,10 @@ class QCustomTextEdit(QTextEdit):
         "Handle basic keyEvents"
         # self.logger.info("Key on the custom text edit")
 
-        # if keyEvent.keyCombination() == QKeyCombination(Qt.Modifier.CTRL | Qt.Modifier.SHIFT, Qt.Key.Key_T):
-        #     self.logger.info("combination was pressed")
-        #     return
+        if keyEvent.keyCombination() in self.ignoreKeyCombinations:
+            # self.logger.info("Combination was pressed, ignoring...")
+            super().keyPressEvent(keyEvent)
+            return
 
         if self.singleLine and (keyEvent.key() in [Qt.Key.Key_Enter, Qt.Key.Key_Return]):
             self.keyPressAfterEvent(keyEvent)

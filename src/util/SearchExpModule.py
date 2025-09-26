@@ -1573,11 +1573,11 @@ class SearchExp(object):
                         logicOp = None
                         
                         # skip following SearchExp & logicOp* (if exists)
-                        currChain = currChain.next
-                        if currChain:
+                        currChain = currChain.next # skip this logicOp
+                        if currChain and currChain.isSearchExp: # skip compared searchExp
                             currChain = currChain.next
-                        if currChain and currChain.isLogicOp:
-                            currChain = currChain.next
+                        # if currChain and currChain.isLogicOp:
+                        #     currChain = currChain.next
                         continue # skip bool func, eval next
                 else:
                     raise Exception(f"Invalid chainType {currChain.type} detected, exiting")

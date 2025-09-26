@@ -812,6 +812,7 @@ class SearchParserTest(unittest.TestCase):
 
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # [here, Pokemon] | .tags # Pikachu')), False)
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # [here, unique] | .tags # Marcargo')), True)
+        self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('tags # [here, unique] | .tags # Marcargo | a # 343')), True)
 
         # Testing number comparisons
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount=20')), True)
@@ -822,6 +823,41 @@ class SearchParserTest(unittest.TestCase):
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~21')), True)
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~24')), False)
         self.assertEqual(readable.matchSearchChain(SearchExp.ParseText('pageCount~20.1')), True)
+
+    def test_11_3_searchExpEvalTest(self):
+        "Directly test logic collapse"
+
+        self.assertEqual(SearchExp.Eval([True], SearchExp.ParseText("prop = True")), True)
+        self.assertEqual(SearchExp.Eval([True], SearchExp.ParseText("prop = False")), False)
+
+        self.assertEqual(SearchExp.Eval([True, True], 
+                         SearchExp.ParseText("prop = True & prop = True")), True)
+        # shortcut OR, 2nd is not evaluated
+        self.assertEqual(SearchExp.Eval([True, False], 
+                         SearchExp.ParseText("prop = True | prop ## False")), True)
+        # shortcut AND, 2nd is not evaluated
+        self.assertEqual(SearchExp.Eval([False, True], 
+                         SearchExp.ParseText("prop = True & prop ## True")), False)
+        
+        # AND all
+        self.assertEqual(SearchExp.Eval([True, True, True], 
+                         SearchExp.ParseText("prop = True & prop = True & prop = True")), True)
+        # shortcut AND, 2nd & 3rd are ignored
+        self.assertEqual(SearchExp.Eval([False, True, True], 
+                         SearchExp.ParseText("prop = True & prop = True & prop ## True")), False)
+        # shortcut AND, skipping 2 but check OR 3
+        self.assertEqual(SearchExp.Eval([False, True, True], 
+                         SearchExp.ParseText("prop = True & prop ## True | prop = True")), True)
+        
+        # OR all
+        self.assertEqual(SearchExp.Eval([True, True, True], 
+                         SearchExp.ParseText("prop = False | prop = False | prop = True")), True)
+        # shortcut OR, 2nd & 3rd are ignored
+        self.assertEqual(SearchExp.Eval([True, True, True], 
+                         SearchExp.ParseText("prop = True | prop ## False | prop ## True")), True)
+        # shortcut OR, skip 2 but check AND 3
+        self.assertEqual(SearchExp.Eval([True, True, False], 
+                         SearchExp.ParseText("prop = True | prop ## False & prop = True")), True)
 
     @unittest.skip("You guessed it, more performance. Also object caching means its irrelevant")
     def test_07_2_ParserPerformance(self):

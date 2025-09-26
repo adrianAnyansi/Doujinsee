@@ -4,7 +4,7 @@ import heapq
 from threading import Lock
 import sys
 from string import ascii_letters
-from typing import FrozenSet, Iterable, Set, Tuple, List, Union, Dict, \
+from typing import FrozenSet, Generic, Iterable, Set, Tuple, List, Union, Dict, \
         Any, Callable, Sequence, Type, TypeVar, Optional
 import logging, time
 from pathlib import Path
@@ -310,17 +310,17 @@ class AppTiming(object):
     def clearWatch(self, watchName):
         del self.timers[watchName]
 
-def CreateLinkedList(iterable:Iterable, circular=False) -> "LLNode":
-    return LLNode.CreateLinkedList(iterable, circular)
-
 NodeValue = TypeVar("NodeValue")
 
-class LLNode(object):
+def CreateLinkedList(iterable:Iterable[NodeValue], circular=False) -> "LLNode[NodeValue]":
+    return LLNode.CreateLinkedList(iterable, circular)
+
+class LLNode(Generic[NodeValue]):
     """
     Single Linked List (Node). 
     """
 
-    def CreateLinkedList(iterable:Iterable[NodeValue], circular:bool=False) -> "LLNode":
+    def CreateLinkedList(iterable:Iterable[NodeValue], circular:bool=False) -> "LLNode[NodeValue]":
         head:LLNode = None
         lastNode:LLNode = None
 
