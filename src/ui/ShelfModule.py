@@ -847,7 +847,7 @@ class ReadableLibrary(QScrollArea):
         Return comicPanel.isVisible
         """
         staticPass = (
-            readable.isVirtual == self.virtualFilterBool and 
+            (self.virtualFilterBool or not readable.isVirtual) and 
             # TODO: Add volume filter if needed
             readable.matchSearchChain(mergedFilter)
         )
@@ -901,7 +901,7 @@ class ReadableLibrary(QScrollArea):
             
             if showPanel:
                 passedFilter += 1
-        self.logger.log(logging.NOTSET, f"Compound search took {p_timer.readHStr()}")
+        self.logger.log(logging.DEBUG, f"Compound search took {p_timer.readHStr()}")
 
         searchFilterLt = ternaryIfIfElse(useSearchChain, search_txt == "", 'S', '-', 'T')
         searchFlag = f"{'M+' if mergedFilter else ''}{searchFilterLt}"

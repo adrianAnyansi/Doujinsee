@@ -1,4 +1,5 @@
 *.py[codz]
+*.pyc.*
 comicrack_reference/*
 example_comics/*
 cover_pages/*

@@ -306,3 +306,18 @@ class SearchComparison(unittest.TestCase):
         self.assertTrue(evalCompare('str', 'STR', '='))
         self.assertTrue(evalCompare('madness', 'mad', '#'))
         self.assertTrue(evalCompare('madness', '4', '>'))
+
+    
+    def test_debug_test(self):
+        searchF = SearchFilter(
+            name="untagged",
+            searchChain=SearchExp.ParseText("tg = [] | tg # untagged"),
+            color="lightgreen"
+        )
+        print(json.dumps(searchF.toJSON(), cls=ComicJSONEncoder))
+
+        searchF = SearchFilter(
+            name="transf",
+            searchChain=SearchExp.ParseText("tg # [transformation]"),
+            color="purple"
+        )

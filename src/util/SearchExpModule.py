@@ -158,7 +158,10 @@ class SearchExp(object):
     def parseRawValue(value_str:str) -> Any:
         "Parse raw value to valid Python type"
         if SearchExp.UseYAMLValueParser:
-            return SearchExp.Parser.parseWithYAMLParser(value_str)
+            try:
+                return SearchExp.Parser.parseWithYAMLParser(value_str)
+            except:
+                return value_str
         else:
             return SearchExp.Parser.parseWUserParser(value_str)
 
