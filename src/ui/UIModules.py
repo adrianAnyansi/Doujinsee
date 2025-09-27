@@ -74,7 +74,7 @@ class MainSideBar(QFrame):
         self.comicTotalLabel.setContentsMargins(10, 0, 0, 10)
         
         self.vLayout.addSpacing(20) # NOTE: Might add something (icon) here instead
-        for elem in [self.libraryBtn, self.shelfBtn, 
+        for elem in [self.libraryBtn, 
             self.db_viewerBtn, self.optionBtn, self.newComicBtn, self.comicTotalLabel]:
             self.vLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
             
@@ -116,7 +116,6 @@ class MainSideBar(QFrame):
 
 
         self.libraryBtn = makeBtn('Library', "open-book.png")
-        self.shelfBtn = makeBtn('Shelves', "books.png")
         self.db_viewerBtn = makeBtn('DB Manager')
         self.optionBtn = makeBtn('Options', "setting.png")
         # makeBtn('Library', "open-book.png")
@@ -137,16 +136,15 @@ class MainSideBar(QFrame):
         self.newMenuPopup = QMenu()
         self.newComicAction = QAction("Comic")
         self.newVolumeAction = QAction("Volume")
-        self.newShelfAction = QAction("Shelf")
 
         self.newMenuPopup.addActions([self.newComicAction, self.newVolumeAction, 
-                                      self.newShelfAction])
+                                      ])
         self.newComicBtn.setMenu(self.newMenuPopup)
         self.newMenuPopup.setStyleSheet(
             AppPalette.qmenu_stylesheet
         )
 
-        return [self.libraryBtn, self.shelfBtn, self.db_viewerBtn, self.optionBtn, self.newComicBtn]
+        return [self.libraryBtn, self.db_viewerBtn, self.optionBtn, self.newComicBtn]
     
 
     def CreateStatsBar(self):

@@ -205,6 +205,9 @@ class MainWindow(QMainWindow):
         self.libraryWidget.openAndReadComicSignal.connect(partial(self.openReadable, switchTab=True))
         self.centerTabWidget.addTab(self.libraryWidget, "◆Library")
 
+        self.goToLibrary = QAction("Goto Library")
+        self.goToLibrary.setShortcuts([QKeySequence('Ctrl+Q')])
+        self.goToLibrary.triggered.connect(self.openLibraryTab)
 
 
         # --------- Detail Pane ------- shown when new readable is made
@@ -233,7 +236,7 @@ class MainWindow(QMainWindow):
         # TODO: Re-open in order?
 
         self.centerTabWidget.addActions([self.closeTabAction, self.reopenTabAction,
-            self.cycleFwdAction, self.cycleBackAction])
+            self.cycleFwdAction, self.cycleBackAction, self.goToLibrary])
 
         self.centerTabWidget.keyPressEvent = self.keyPressEvent
 

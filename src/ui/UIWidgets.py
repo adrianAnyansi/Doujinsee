@@ -741,6 +741,7 @@ class QCustomTextEdit(QTextEdit):
         self.setAcceptRichText(allowRichText)
 
         self.ignoreKeyCombinations:List[QKeyCombination] = []
+        self.ignoreKeys:List[Qt.Key] = []
 
         self.singleLine = singleLine
         fontMetrics = self.fontMetrics()
@@ -1002,9 +1003,12 @@ class QCustomTextEdit(QTextEdit):
         "Handle basic keyEvents"
         # self.logger.info("Key on the custom text edit")
 
-        if keyEvent.keyCombination() in self.ignoreKeyCombinations:
+        if (keyEvent.keyCombination() in self.ignoreKeyCombinations or 
+            keyEvent.key() in self.ignoreKeys):
             # self.logger.info("Combination was pressed, ignoring...")
             super().keyPressEvent(keyEvent)
+            # if self.parent():
+            #     self.parent().keyPressEvent(keyEvent)
             return
 
         if self.singleLine and (keyEvent.key() in [Qt.Key.Key_Enter, Qt.Key.Key_Return]):
@@ -1331,28 +1335,32 @@ class SettingsProperty(QWidget):
 
         # self.vLayout.addStretch(1)
 
-    def setValue(self, value:str):
+    def setValue(self, value:str, updateInternalValue:bool=True):
         """
         Set the value of the current text object (or other object)
         Still deciding what types to add to this
         """
 
-        self.value = value
+        if updateInternalValue:
+            self.value = value
         self.indexList = None
         self.textBox.setText(value)
 
-    def setIndexValue(self, value:IndexSet, optObjList:List[IndexTerm]=[]):
+    def setIndexValue(self, indexList:IndexSet, 
+                      optObjList:List[IndexTerm]=[], 
+                      updateInternalValue:bool=True):
         """
         Set an indexlist as the value and update the option list
         Currently optionlist will not be dynamically updated
         """
-        self.indexList:IndexSet = value
+        if updateInternalValue:
+            self.indexList:IndexSet = indexList
         self.value = None
 
         self.textBox.clearReadOnlyText()
         self.textBox.setText('')
         
-        for indexTerm in self.indexList:
+        for indexTerm in indexList:
             tagColor:QColor = IndexTagColor.calcColor(indexTerm)
             self.addPaddedIndexStr(indexTerm.true_str, bg_color=tagColor)
         
@@ -1360,7 +1368,7 @@ class SettingsProperty(QWidget):
             self.textBox.suggestWidget.hide()
 
         # If set to nothing, dirty is not updated
-        if not self.indexList.int_indexSet:
+        if not indexList.int_indexSet:
             self.handleDirtyFlagChange(self.isIndexValueDiff())
         
         hasFocus = self.textBox.hasFocus()

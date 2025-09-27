@@ -1175,9 +1175,9 @@ class DetailsPane(QScrollArea):
         
         # TODO: Change icon when text is selected
         def updateCursorSplitIcon():
-            text = ("SplitRight" 
+            text = ("SplitRightToJpn" 
                     if self.titleStng.textBox.textCursor().selectedText() == '' 
-                    else "SplitSelect")
+                    else "SplitSelectToJpn")
             self.cursorSplitBtn.setText(text)
 
         self.titleStng.textBox.selectionChanged.connect(
@@ -1448,15 +1448,17 @@ class DetailsPane(QScrollArea):
         """Split the title of the Readable between English & Japanese"""
 
         title = self.titleStng.value
-        jpn_title, selection_idxes = self.titleStng.getSelectedText()
+        jpn_title, [st_idx, _end_idx] = self.titleStng.getSelectedText()
 
         # if selection is None, right side of cursor is english name
         if (jpn_title == ''):
             cursor_loc = self.titleStng.textBox.textCursor().anchor()
             jpn_title, title = title[:cursor_loc], title[cursor_loc:]
+        else:
+            title = title[:st_idx]
 
-        self.titleStng.setValue(title.strip())
-        self.jpnTitleStng.setValue(jpn_title.strip())
+        self.titleStng.setValue(title.strip(), False)
+        self.jpnTitleStng.setValue(jpn_title.strip(), False)
 
 
 class ComicReader(QScrollArea):
@@ -1498,7 +1500,7 @@ class ComicReader(QScrollArea):
         if prefetchAmount % 2 == 0:
             self.logger.warning(f"Prefetch page count was {prefetchAmount}. Correcting to {self.prefetchPageCount}")
         self.currPageIdx:int = initialPageIdx
-        self.pageCount:int = readable.pageCount
+        # self.pageCount:int = readable.pageCount
 
         self.buildActionControls() # Moved up here to supercede left/right mouse controls
 
@@ -1533,7 +1535,7 @@ class ComicReader(QScrollArea):
         self.stackPagesWidget.setStyleSheet('background-color: blue')
         self.stackPagesWidget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
 
-        self.pageWidgets:List[LLNode[QLabel]] = LLNode.CreateLinkedList([QLabel() for page_idx in range(min(self.prefetchPageCount, self.pageCount))], circular=True) # list of pages
+        self.pageWidgets:List[LLNode[QLabel]] = LLNode.CreateLinkedList([QLabel() for page_idx in range(min(self.prefetchPageCount, self.readable.pageCount))], circular=True) # list of pages
         self.currPageWidgetNode:LLNode[QLabel] = self.pageWidgets[0]
 
         self.resizeQueue:Set[QLabel] = set() # Use this queue for resizing check
@@ -1592,13 +1594,21 @@ class ComicReader(QScrollArea):
         # Key controls [Actions]
         # Page move actions [left/right]
         self.nextPageAction = QAction(self)
-        self.nextPageAction.setShortcuts([Qt.Key.Key_Period, Qt.Key.Key_Right, 
-                QKeySequence(QKeyCombination(Qt.KeyboardModifier.ControlModifier, Qt.Key.Key_Period))]) #Qt.Key.Key_L, 
+        self.nextPageAction.setShortcuts([
+                Qt.Key.Key_Period, 
+                Qt.Key.Key_Right, 
+                QKeySequence(QKeyCombination(Qt.KeyboardModifier.ControlModifier, Qt.Key.Key_Period)),
+                Qt.Key.Key_PageDown,
+        ])
         self.nextPageAction.triggered.connect(partial(self.changeOnePage, forwards=True))
         
         self.prevPageAction = QAction(self)
-        self.prevPageAction.setShortcuts([Qt.Key.Key_Comma, Qt.Key.Key_Left
-            , QKeySequence(QKeyCombination(Qt.KeyboardModifier.ControlModifier, Qt.Key.Key_Comma))])
+        self.prevPageAction.setShortcuts([
+            Qt.Key.Key_Comma, 
+            Qt.Key.Key_Left,
+            QKeySequence(QKeyCombination(Qt.KeyboardModifier.ControlModifier, Qt.Key.Key_Comma)),
+            Qt.Key.Key_PageUp,
+            ])
         self.prevPageAction.triggered.connect(partial(self.changeOnePage, forwards=False))
 
         # Setup scroll actions [up/down]
@@ -1620,12 +1630,20 @@ class ComicReader(QScrollArea):
         self.scrollTimer.timeout.connect(performScroll)
         self.scrollTimer.start(1_000 // 60)
 
+        KEY_ALIAS = {
+            Qt.Key.Key_Home: Qt.Key.Key_Up,
+            Qt.Key.Key_K: Qt.Key.Key_Up,
+            Qt.Key.Key_End: Qt.Key.Key_Down,
+            Qt.Key.Key_M: Qt.Key.Key_Down
+        }
+
         def scrollKeyEvent(keyEvent:QKeyEvent, pressed:bool):
             "Handle scrollKeyEvent"
             
             # print(f"key{keyEvent.key()} was pressed? {pressed}")
-            if keyEvent.key() in [Qt.Key.Key_Down, Qt.Key.Key_Up]:
-                self.scrollMap[keyEvent.key()] = pressed
+            key_map = KEY_ALIAS.get(keyEvent.key(), keyEvent.key())
+            if key_map in [Qt.Key.Key_Down, Qt.Key.Key_Up]:
+                self.scrollMap[key_map] = pressed
                 keyEvent.accept()
 
         self.keyPressEvent = partial(scrollKeyEvent, pressed=True)
@@ -1719,7 +1737,7 @@ class ComicReader(QScrollArea):
         """
 
         if self.debug:
-            self.pageNumLabel.setText(f"{self.currPageIdx+1}/{self.pageCount}")
+            self.pageNumLabel.setText(f"{self.currPageIdx+1}/{self.readable.pageCount}")
             self.pageNumLabel.adjustSize()
             
             cf, pg_map_idx = self.readable.mapToComicFileAndFileIdx(self.currPageIdx)
@@ -1835,6 +1853,14 @@ class ComicReader(QScrollArea):
             self.quickTag.tagsTextBox.ignoreKeyCombinations = [
                 QKeyCombination(Qt.Modifier.CTRL | Qt.Key.Key_Down),
                 QKeyCombination(Qt.Modifier.CTRL | Qt.Key.Key_Up),
+                QKeyCombination(Qt.Modifier.CTRL | Qt.Key.Key_K),
+                QKeyCombination(Qt.Modifier.CTRL | Qt.Key.Key_M),
+            ]
+            self.quickTag.tagsTextBox.ignoreKeys = [
+                # Qt.Key.Key_Home, # for some reason, cant ignore this
+                # Qt.Key.Key_End,
+                Qt.Key.Key_PageUp,
+                Qt.Key.Key_PageDown
             ]
             self.closePanel = QShortcut(Qt.Key.Key_Escape, self.quickTag)
             self.closePanel.activated.connect(self.toggleQuickTag)
@@ -2166,7 +2192,7 @@ class ComicReader(QScrollArea):
         dir:int = 1 if forwards else -1
         displayPageIdx:int = self.currPageIdx + dir
 
-        if displayPageIdx < 0 or displayPageIdx >= self.pageCount:
+        if displayPageIdx < 0 or displayPageIdx >= self.readable.pageCount:
             self.logger.debug(f"Page {displayPageIdx} out of range")
             return
         else:
@@ -2181,8 +2207,8 @@ class ComicReader(QScrollArea):
         preloadOffset:int = dir*(self.prefetchPageCount//2)
         preloadPageIdx:int = self.currPageIdx + preloadOffset
         
-        if preloadPageIdx >= 0 and preloadPageIdx < self.pageCount and preloadPageIdx not in list(self.getPageRange(self.currPageIdx-dir)):
-            self.logger.log(logging.NOTSET, f"Preload page {preloadPageIdx}")
+        if preloadPageIdx >= 0 and preloadPageIdx < self.readable.pageCount and preloadPageIdx not in list(self.getPageRange(self.currPageIdx-dir)):
+            self.logger.log(logging.NOTSET, f"Preloading page {preloadPageIdx}")
             lastPageWidget = self.currPageWidgetNode[preloadOffset]
             self.loadPageFromReadable(lastPageWidget.val, preloadPageIdx, hardLoad=False)
             
@@ -2205,7 +2231,7 @@ class ComicReader(QScrollArea):
         dir:int = 1 if forwards else -1
         displayPageIdx:int = self.currPageIdx + dir
 
-        if displayPageIdx < 0 or displayPageIdx >= self.pageCount:
+        if displayPageIdx < 0 or displayPageIdx >= self.readable.pageCount:
             self.logger.debug(f"Page {displayPageIdx} out of range")
             return
         else:
@@ -2296,9 +2322,9 @@ class ComicReader(QScrollArea):
         currPageIdx:int = self.currPageIdx if currPageIdx == None else currPageIdx
 
         if (currPageIdx - self.prefetchPageCount//2) < 0:
-            return range(0, min(self.prefetchPageCount, self.pageCount))
-        elif (currPageIdx + self.prefetchPageCount//2) >= self.pageCount:
-            return range(self.pageCount - self.prefetchPageCount, self.pageCount) # FIXME: wrong, first one is unbounded
+            return range(0, min(self.prefetchPageCount, self.readable.pageCount))
+        elif (currPageIdx + self.prefetchPageCount//2) >= self.readable.pageCount:
+            return range(self.readable.pageCount - self.prefetchPageCount, self.readable.pageCount) # FIXME: wrong, first one is unbounded
         else:
             return range(currPageIdx-self.prefetchPageCount//2, currPageIdx + self.prefetchPageCount//2+1)
 

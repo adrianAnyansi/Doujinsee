@@ -432,7 +432,6 @@ class PageEditorAdv(QFrame):
         # self.pageTblWidget.item(1,1).setFlags(Qt.ItemFlag.ItemIsSelectable)
         # self.pageListWidget.rowMoved.connect(lambda: print("moved row"))
 
-
         # NOTE: Resize cells
         self.pageTblWidget.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for idx in range(1, self.pageTblWidget.horizontalHeader().count()):
@@ -443,7 +442,7 @@ class PageEditorAdv(QFrame):
         # Add right image sidebar
         mainGridLayout.addWidget(QLabel('Image Preview'), 0, 3)
         self.imgPreview = QLabel()
-        # TODO: Set the page for 
+        # TODO: Set the page for image preview? (forgot actual note)
         # page = self.readable.getPage(len(self.readable.pageMapping)//2, cacheOnly=False)
         # self.imgPreview.setPixmap(QPixmap.fromImage(page.scaledToHeight(PageEditorAdv.IMG_PREVIEW_WIDTH), Qt.ImageConversionFlag.AutoDither))
         self.imgPreview.setFixedHeight(PageEditorAdv.IMG_PREVIEW_HEIGHT)
@@ -453,7 +452,13 @@ class PageEditorAdv(QFrame):
         saveBtn.clicked.connect(self.saveFullMapping)
         saveBtn.setStyleSheet(f"background: {AppPalette.confirm_color}; color: {AppPalette.font_color}")
 
-        self.cellChanged(0, 0, None, None)
+        self.cellChanged(0, 0, None, None) # force set page preview
+
+        # Set actions
+        self.hideKBAction = QAction(self)
+        self.hideKBAction.setShortcut(Qt.Key.Key_H)
+        self.hideKBAction.triggered.connect(self.triggerHide)
+        self.addAction(self.hideKBAction)
 
         self.layout().addWidget(headerFrame)
         self.layout().addWidget(contentFrame)
@@ -607,18 +612,13 @@ class PageEditorAdv(QFrame):
         "Handles specific toggles of cells when double-clicked"
 
         if (col_idx == PageEditorAdv.VISIBLE_COL):
-            # toggle hidden
+            # toggle hidden/chapter flag
             editItem = self.pageTblWidget.item(row_idx, col_idx)
             
-            editItem.setData(Qt.ItemDataRole.UserRole, not editItem.data(Qt.ItemDataRole.UserRole))
+            editItem.setData(Qt.ItemDataRole.UserRole, 
+                             not editItem.data(Qt.ItemDataRole.UserRole))
             
             self.setCellDisplay(row_idx, col_idx)
-            # checked = not editItem.data(Qt.ItemDataRole.UserRole)
-            # icon_path = str(getDataFile("visible_icon.png", extra_path="icons")) if checked else \
-            #     str(getDataFile("hidden_icon.png", extra_path="icons"))
-            # # editItem.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-            # editItem.setIcon(QIcon(icon_path))
-            # editItem.setData(Qt.ItemDataRole.UserRole, checked)
         
     def setCellDisplay(self, row_idx:int, col_idx:int):
         "Change display of cell based on page content"
@@ -782,3 +782,12 @@ class PageEditorAdv(QFrame):
             self.readable.setFullPageMapping(fullPageMapping)
 
         self.panelCloseSgl.emit()
+
+    def triggerHide(self):
+        "Hide selection"
+
+        selIdxList:List[QModelIndex] = self.pageTblWidget.selectedIndexes()
+        selRows = {midx.row() for midx in selIdxList}
+
+        for row in selRows:
+            self.sngClickedCell(row, PageEditorAdv.VISIBLE_COL)
