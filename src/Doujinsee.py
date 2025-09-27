@@ -9,32 +9,29 @@ from PyQt6.QtGui import *
 #         QThreadPool, QMessageLogger, qInstallMessageHandler, qInfo, QtMsgType, QMessageLogContext, \
 #             QTimer
 from PyQt6.QtCore import *
-from PyQt6 import uic
 
-import sys, time, logging, os
+import sys,  logging, os
 import traceback
 from logging.handlers import RotatingFileHandler
 from random import randint, random
 from queue import Empty, Queue
 from typing import List, Set, Tuple, Dict
 from functools import partial
-# from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from pathlib import Path
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
 
-from dds_utils import AppTiming, is_release, GLOBAL_REF_OBJECT, PerfTimer, \
-        getDataFile, msToHUnits, VERSION
+from dds_utils import (is_release, GLOBAL_REF_OBJECT, PerfTimer,
+        msToHUnits, VERSION)
 from ui.SearchFilterModule import SearchFilter, SearchFilterSelect
 from ui.UIModules import OptionsTab, MainSideBar
-from ui.ShelfModule import ComicPanel, ComicReader, ReadableLibrary, DetailsPane, PageEditor
+from ui.ShelfModule import ComicReader, ReadableLibrary, DetailsPane
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit, ComicTabBar
-from ui.UIDataView import DatabaseView, CollapsableWidget
+from ui.UIDataView import DatabaseView
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
-from data.ReadableModule import Readable, Volume
-# from data.IndexModule import IndexValidator
+from data.ReadableModule import Readable
 from Scripting import QR_LoadMonitoredFolder, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
         ChainRunnable, TestRunnable
 
@@ -47,8 +44,6 @@ class MainWindow(QMainWindow):
         self.logger.debug("\n\n") # Spacing for log file
         self.logger.info("Main Application Started")
 
-        # self.timing:AppTiming = AppTiming()
-        # self.timing.startWatch('startup')
         self.startupTimer = PerfTimer("Startup")
 
         self.setWindowTitle(f"Doujinsee {VERSION}{'-debug' if not is_release() else ''}")
@@ -74,17 +69,6 @@ class MainWindow(QMainWindow):
         # QApplication.setOverrideCursor(cursor)
         # QApplication.changeOverrideCursor(cursor)
 
-        # self.setStyleSheet(
-        #     """
-        # QToolTip {
-        #         background-color: white;
-        #         font: 12px "Roboto" purple;
-        #         color: white;
-        #         padding: 1px;
-        #         border: none;
-        #     }
-                           
-        # """)
 
         # Initialize main widgets and add layout for size 
         self.centerTabWidget = QTabWidget()
@@ -106,11 +90,9 @@ class MainWindow(QMainWindow):
         self.mainWindowWidget.setContentsMargins(0, 0, 0, 0)
         self.setCentralWidget(self.mainWindowWidget)
         self.setContentsMargins(0,0,0,0)
-        # self.setmar
         
         # self.leftSideBar:MainSideBar = MainSideBar()
         self.leftSideBar.libraryBtn.clicked.connect(self.openLibraryTab)
-        # Shelf button not enabled
         self.leftSideBar.db_viewerBtn.clicked.connect(partial(self.addTabToMain, tabClass=DatabaseView, tabName="Database"))
         self.leftSideBar.optionBtn.clicked.connect(partial(self.addTabToMain, tabClass=OptionsTab, tabName="Options"))
         
@@ -125,7 +107,6 @@ class MainWindow(QMainWindow):
         self.addFilterPane = SearchFilterSelect(filterList=[], parent=self)
         self.addFilterPane.setHidden(True)
         self.addFilterPane.addFilterSgl.connect(self.addSearchFilter)
-        self.addFilterPane.move(50, 400) # find the position on screen
 
         # TODO: Change the reference maybe :shrug:
         self.tabPanel:QWidget = self.leftSideBar.tabPanel
@@ -696,7 +677,12 @@ class MainWindow(QMainWindow):
     def showAddFilterPane(self, checked:bool):
         "Show the filter add sequence"
 
-        self.logger.info(f"Show Filter add now {checked}")
+        self.logger.debug(f"Show Filter add now {checked}")
+        add_crn_pos = self.leftSideBar.filterPane.show_add_filter_btn.geometry().bottomRight()
+        rel_pos = self.leftSideBar.filterPane.show_add_filter_btn.mapTo(self, add_crn_pos)
+        OFFSET = 7
+        self.addFilterPane.move(rel_pos.x()+OFFSET, rel_pos.y()+OFFSET) # find the position on screen
+
         self.addFilterPane.setHidden(not checked)
 
     def addSearchFilter(self, filter:SearchFilter):

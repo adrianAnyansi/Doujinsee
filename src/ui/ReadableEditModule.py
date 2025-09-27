@@ -1,19 +1,21 @@
 # Contains UI that edits Readable content
 
+from functools import partial
 import logging
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
 from PyQt6.QtCore import *
 
 from data.ReadableModule import Readable, ComicFile, Comic, Volume
+from ui.UIDataView import VolumeComicListEditor
 from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
      TransparentScrollBar, SettingsProperty, QCustomTextEdit, TagWidget
 
 from data.DatabaseModules import DB_Manager
 from data.IndexModule import IndexSet, IndexTerm, IndexTagColor
 from data.AppSettings import AppPalette, IconLibrary
-from typing import List, Tuple, Dict, Union
-from dds_utils import getDataFile, trunString
+from typing import List, Set, Tuple, Dict, Union
+from dds_utils import bytesToUnits, getDataFile, trunString
 
 class QuickTagPanel(QFrame):
     """
@@ -791,3 +793,431 @@ class PageEditorAdv(QFrame):
 
         for row in selRows:
             self.sngClickedCell(row, PageEditorAdv.VISIBLE_COL)
+
+
+class DetailsPane(QScrollArea):
+    """
+    A panel that's available for editing comic/volume data.
+    This shows up in both ComicReader & Library/Shelf objects and can edit the readable details object.
+    (this means that I must handle locks for editing the details urgh)
+    When opened, this shows a Settings page that the user can edit.
+    When the edit is saved, a signal is produced with the new information
+
+    DetailsPanel should be reusable
+    """
+
+    backgroundColor = 'rgba(97, 58, 153, 100%)'
+
+    MAX_HEIGHT = 800
+
+    # detailsChanged = pyqtSignal()
+    detailsCloseSgl = pyqtSignal()
+
+    def __init__(self, gblSuggestWidget, parent:QWidget = None) -> None:
+        "Create DetailsPanel, readable to be added later"
+        super().__init__(parent)
+
+        # Variable declare
+        self.readable:Readable = None  # readable to be edited
+        self.locked:bool = True             # locked editing
+        self.dirtyFlags:Set = set()         # ref to dirty values
+        self.logger:logging.Logger = logging.getLogger("DetailsPane")
+        self.gblSuggestWdg:SuggestionWidget = gblSuggestWidget
+
+        # Internal Widgets and styling
+        self.containerWidget = QWidget()
+        self.contnLayout = QVBoxLayout()
+        self.containerWidget.setLayout(self.contnLayout)
+        
+        self.setWidget(self.containerWidget)
+        self.setVerticalScrollBar(TransparentScrollBar(autoHide=False, bg_color=AppPalette.scroll_pink_color))
+        # self.verticalScrollBar()
+        # TODO: Size should be editable via style sheet
+        # TODO: Disable horizontal, should never be larger than main window
+        self.setObjectName("DetailPane")
+        self.setStyleSheet(f"""
+        QFrame[objectName*="DetailPane"] {{
+            border: 1px solid %s;
+        }}
+        """ % AppPalette.popup_border_color)
+
+        self.resizeEvent = self.resizeHandler # override resize
+        # self.containerWidget.resize(450, DetailsPane.MAX_HEIGHT)
+        self.setMinimumSize(450, 450)
+        self.containerWidget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
+
+        self.containerWidget.setStyleSheet("""
+        QWidget {
+            background: %(popup_bg)s;
+            color: %(font_color)s;
+        }
+        QToolTip {
+                background-color: %(tooltip_bg)s;
+                font: %(tooltip_font)s;
+                color: %(font_color)s;
+                padding: 1px;
+                border: none;
+            }
+        """ % {
+            "popup_bg": AppPalette.popup_bg_color,
+            "font_color": AppPalette.font_color,
+            "tooltip_font": AppPalette.tooltip_font,
+            "tooltip_bg": AppPalette.tooltip_bg,
+        }
+        )
+        # NOTE: There's a bug in PyQt6 that affects tooltip colors. This is a bandaid til that's fixed
+
+        # Header
+        self.header = QFrame()
+        self.header.setLayout(QHBoxLayout())
+        self.header.layout().setAlignment(Qt.AlignmentFlag.AlignBottom)
+
+        # Add editable fields within the container widget.
+        # TODO: Make ☰ an icon instead
+        self.indpTitle = QLabel("☰Details Pane")
+        self.indpTitle.setFont(QFont("Candara", 18, QFont.Weight.Bold))
+        self.indpTitle.setStyleSheet("color: white")
+
+        self.virtualCheckbox = QCheckBox("Virtual")
+        self.virtualCheckbox.setFont(QFont(AppPalette.font_name, 12, QFont.Weight.Bold))
+        self.virtualCheckbox.setStyleSheet(f"""
+            {AppPalette.qcheckbox_stylesheet}""")
+        self.virtualCheckbox.checkStateChanged.connect(self.updateVirtualState)
+
+        self.header.layout().addWidget(self.indpTitle)
+        self.header.layout().addWidget(self.virtualCheckbox)
+
+        self.byteSize = QLabel("Size")
+        self.byteSize.setFont(QFont("Candara", 8))
+        self.byteSize.setStyleSheet("color: lightgray")
+
+        self.buttonContnr = QWidget()
+        self.buttonContnr.setLayout(QHBoxLayout())
+        self.dragBtn = QPushButton("Drag")
+        self.saveChgBtn = QPushButton("Save")
+        self.exitBtn = QPushButton("Exit")
+
+        self.openPageEditor = QPushButton("PageEditor")
+
+        self.dragBtn.setMaximumWidth(100)
+        
+        self.saveChgBtn.setDisabled(True)
+        self.saveChgBtn.setStyleSheet("""
+            QPushButton {background: forestgreen}
+            QPushButton::disabled {background: gray}""")
+        self.saveChgBtn.clicked.connect(self.updateReadableDetails)
+
+        self.exitBtn.setStyleSheet("background: red")
+        self.exitBtn.clicked.connect(lambda: self.detailsCloseSgl.emit())
+
+        def openPageEditor(mouseEvent:QMouseEvent):
+            pg = PageEditorAdv(self.readable, self.parentWidget())
+            pg.show()
+            # pg.move(30, 30)
+            pg.panelCloseSgl.connect(lambda: pg.deleteLater())
+
+        self.openPageEditor.clicked.connect(openPageEditor)
+        # I need variables to tie text -> properties
+
+        # self.buttonContnr.layout().addWidget(self.dragBtn)
+        self.buttonContnr.layout().addWidget(self.saveChgBtn)
+        self.buttonContnr.layout().addWidget(self.exitBtn) 
+        self.buttonContnr.layout().addWidget(self.openPageEditor) 
+        # self.buttonContnr.layout().addWidget(self.cursorSplitBtn)
+        
+        self.header.layout().addWidget(self.dragBtn)
+        # self.header.layout().addWidget(self.exitBtn)
+
+        self.comicFileDetails = QLabel("ComicFileDetails")
+        self.comicFileDetails.setFont(QFont("Consolas", 9))
+        self.comicFileDetails.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        
+        # NOTE: Adding variables to display 
+        self.titleStng = SettingsProperty(title='Title', 
+            desc='Default Readable title, usually in English or Romanji', 
+            type=SettingsProperty.Type.STRING, value='title here')
+        
+        self.cursorSplitBtn = QPushButton("TitleSplit")
+        self.cursorSplitBtn.clicked.connect(self.splitTitle)
+        # TODO: Would love this btn to be where the dirtyFlag is
+        self.titleStng.addHeaderButton(self.cursorSplitBtn)
+        
+        # TODO: Change icon when text is selected
+        def updateCursorSplitIcon():
+            text = ("SplitLeftToJpn" 
+                    if self.titleStng.textBox.textCursor().selectedText() == '' 
+                    else "SplitSelectToJpn")
+            self.cursorSplitBtn.setText(text)
+
+        self.titleStng.textBox.selectionChanged.connect(
+            updateCursorSplitIcon
+        )
+        # -------------------------------------------------
+        
+        self.jpnTitleStng = SettingsProperty(title='JpnTitle',
+            desc='Japanese title, Romanji or Kanji', 
+            value="jpntitles here:")
+        
+
+        # NOTE: Move descriptions into Comic* instead of 
+        self.artistStng = SettingsProperty(title="Artists:",
+            desc="IndexList of artists that created this work.",
+            value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
+            
+        self.groupStng = SettingsProperty(title="Groups:",
+            desc="IndexList of groups that created this work.",
+            value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
+
+        self.tagsStng = SettingsProperty(title="Tags:",
+            desc="IndexList of tags contained in this work",
+            value=None, type=SettingsProperty.Type.INDEX, suggestWidget=gblSuggestWidget)
+        
+        self.volumeEditor = VolumeComicListEditor()
+
+        self.endLabel = QLabel('End') # NOTE: Helper function
+
+        # Group elements and add them to layout
+        defaultComicElem:List[QWidget] = [
+            self.header, self.comicFileDetails, self.byteSize,
+            self.buttonContnr,
+            self.volumeEditor, # self.pageEditor,
+            self.titleStng, self.jpnTitleStng,
+            self.artistStng, self.groupStng, self.tagsStng,
+            self.endLabel
+        ]
+
+        self.stngs:List[SettingsProperty] = [ # Only for elem focus change
+            self.titleStng, self.jpnTitleStng,
+            self.artistStng, self.groupStng, self.tagsStng
+        ]
+
+        for elem in defaultComicElem:
+            # elem:QWidget
+            elem.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+            # self.logger.info(f"elem is {elem.sizeHint()}")
+            self.contnLayout.addWidget(elem, alignment=Qt.AlignmentFlag.AlignTop)
+            if isinstance(elem, SettingsProperty):
+                elem.isValueDiffSgl.connect(self.handleValueDiffSgl)
+                elem.textBox.focusNextSgl.connect(partial(self.focusNextPrevSetting, checked=None, focusNext=True))
+                elem.textBox.focusPrevSgl.connect(partial(self.focusNextPrevSetting, checked=None, focusNext=False))
+            if isinstance(elem, VolumeComicListEditor):
+                elem.isValueDiffSgl.connect(self.handleValueDiffSgl)
+        
+        self.volumeEditor.isValueDiffSgl.connect(self.handleValueDiffSgl)
+            
+        # TODO: Set minimum size to height of parent
+        self.contnLayout.addStretch(5)
+        self.contnLayout.setSpacing(0)
+
+        # Create prop maps of names TODO: Make static in the class
+        self.indexFlagMap:Dict[SettingsProperty, DB_Manager.IndexBook] = {
+            self.tagsStng: DB_Manager.tagIndexBook,
+            self.artistStng: DB_Manager.artistIndexBook,
+            self.groupStng: DB_Manager.groupIndexBook,
+        }
+
+        self.propMap:Dict[SettingsProperty, str] = {
+            self.titleStng: Readable.Details.Prop.TITLE,
+            self.jpnTitleStng: Readable.Details.Prop.JPN_TITLE
+        }
+
+        self.saveAction = QAction("Save")
+        self.saveAction.setShortcuts([QKeySequence.StandardKey.Save])
+        self.saveAction.triggered.connect(self.updateReadableDetails)
+        self.saveChgBtn.addAction(self.saveAction)
+
+        self.closeAction = QAction("Close")
+        self.closeAction.setShortcuts([QKeySequence(QKeySequence.StandardKey.Cancel)])
+        self.closeAction.triggered.connect(lambda: self.detailsCloseSgl.emit())
+        self.exitBtn.addAction(self.closeAction)
+
+        self.focusNextAction = QAction("Focus Next")
+        self.focusNextAction.setShortcuts([QKeySequence(Qt.Key.Key_Shift, Qt.Key.Key_Down), 
+                                            QKeySequence(Qt.Key.Key_PageDown)])
+        self.focusNextAction.triggered.connect(self.focusNextPrevSetting)
+
+        self.focusPrevAction = QAction("Focus Prev")
+        self.focusPrevAction.setShortcuts([QKeySequence(Qt.Key.Key_Shift + Qt.Key.Key_Up), 
+                                            QKeySequence(Qt.Key.Key_PageUp)])
+        self.focusPrevAction.triggered.connect(partial(self.focusNextPrevSetting, focusNext=False))
+        
+        self.addActions([self.focusNextAction, self.focusPrevAction])
+        
+
+    def focusNextPrevSetting(self, checked, focusNext=True):
+        "Switch focus to the next element"
+
+        # self.logger.info(f"Focusing next? {focusNext}")
+        p_dir:int = 1 if focusNext else -1
+        focusWidget = self.focusWidget()
+        for idx, elem in enumerate(self.stngs):
+            if elem.textBox == focusWidget:
+                self.stngs[(idx+p_dir) % len(self.stngs)].textBox.setFocus(Qt.FocusReason.MouseFocusReason)
+                return
+
+        # not focused on a SettingsProperty, just pick the first one
+        self.stngs[0].textBox.setFocus()
+
+        # self.focusNextPrevChild(focusNext)
+        # while not isinstance(self.focusWidget(), QCustomTextEdit):
+        #     self.logger.info(f"Skip")
+        #     self.focusNextPrevChild(focusNext)
+        self.logger.info(f"{self.focusWidget()} in DetailPane")
+
+    def setReadable(self, readable:Readable):
+        """
+        Set values and editable properties to display
+        Also shift display depending on volume/comic view
+        """
+        
+        # Disconnect last readable
+        if self.readable:
+            self.readable._antenna.detailChangedSgl.disconnect(self.refreshReadableDetails)
+
+        self.readable = readable
+        self.readable._antenna.detailChangedSgl.connect(self.refreshReadableDetails)
+
+        self.refreshReadableDetails()
+        # NOTE: Need to resize the containerWidget here so the scrollbar matches
+        #       But sometimes the parent sizeHint is wrong and it breaks
+        # self.containerWidget.resize(self.sizeHint().width(), self.containerWidget.sizeHint().height())
+
+    def refreshReadableDetails(self):
+        """
+        Update readable details & detail fields
+        """
+
+        if self.readable.isNotInDB:
+            self.saveChgBtn.setText('Create*')
+
+        self.comicFileDetails.setText(','.join([cf.filepath.name for cf in self.readable.getAllComicFiles() if cf]))
+        self.comicFileDetails.setToolTip('\n'.join([str(cf.filepath) for cf in self.readable.getAllComicFiles() if cf]))
+
+        totalBytes:int = sum([cf.getByteSize() for cf in self.readable.getAllComicFiles() if cf])
+        volumeAt:str = '*' if self.readable.isVolume else ''
+        self.byteSize.setText(f'Size: {bytesToUnits(totalBytes)}{volumeAt}')
+
+        self.titleStng.setValue(self.readable.details.title)
+        self.jpnTitleStng.setValue(self.readable.details.jpnTitle)
+
+        self.artistStng.setIndexValue(self.readable.details.artists,
+            list(DB_Manager.bookByArtist.keys()))
+
+        self.groupStng.setIndexValue(self.readable.details.groups,
+            [indexTerm for indexTerm in DB_Manager.bookByGroup.keys()])
+        
+        self.tagsStng.setIndexValue(self.readable.details.tags, 
+            list(DB_Manager.tagMasterIndexSet))
+
+        self.volumeEditor.setVisible(self.readable.isVolume)
+        if self.readable.isVolume:
+            self.volumeEditor.setContentList(self.readable)
+        else:
+            self.volumeEditor.clearValue()
+
+        self.virtualCheckbox.setChecked(self.readable.isVirtual)
+        self.virtualCheckbox.setEnabled(not self.readable.isVolume)
+
+    def resizeHandler(self, resizeEvent:QResizeEvent):
+        " Resize container widget"
+        self.logger.debug(f"Detail Pane SA is {resizeEvent.size()} {resizeEvent.oldSize()}")
+        # Send resize to lib container widget
+        # self.resize(resizeEvent.size().width(), 600)
+        # self.containerWidget.resize(resizeEvent.size().width(), DetailsPane.MAX_HEIGHT)
+        # rs_size = resizeEvent.size()
+        # self.containerWidget.resize(resizeEvent.size().width(), self.containerWidget.sizeHint().height())
+        self.containerWidget.resize(resizeEvent.size().width(), max(resizeEvent.size().height(), self.containerWidget.sizeHint().height()))
+
+    def handleValueDiffSgl(self, setWidget, bool_value):
+        "Keep a running tab of changed values"
+
+        if bool_value:
+            self.dirtyFlags.add(setWidget)
+        elif setWidget in self.dirtyFlags:
+            self.dirtyFlags.remove(setWidget)
+
+        self.saveChgBtn.setDisabled(not (len(self.dirtyFlags) > 0))
+
+    def updateReadableDetails(self):
+        "Detail Pane updates the readable based on current values"
+
+        # Check if Readable is in DB, else add
+        if self.readable.isNotInDB:
+            # NOTE: Adding Volume updates contentList which will set all props and trigger detail update
+            # This causes all data in DetailPane to get overwritten which is not intended
+            self.readable._antenna.detailChangedSgl.disconnect(self.refreshReadableDetails)
+            DB_Manager.addNewReadableToDB(self.readable)
+            self.readable._antenna.detailChangedSgl.connect(self.refreshReadableDetails)
+            self.saveChgBtn.setText('Save')
+
+        dirtySettings:Set[SettingsProperty] = self.dirtyFlags.copy()
+        # NOTE: Flags will be cleared when the values are reset
+        
+        for settingProp in dirtySettings:
+
+            if settingProp in self.propMap:
+                propName = self.propMap[settingProp]
+                old_value = self.readable.details.getProp(propName)
+
+                DB_Manager.modifyReadableProperty(self.readable, propName, settingProp.getValue())
+                # settingProp.setValue(self.readable.details.getProp(propName))
+
+                self.logger.info(f"Saved & Updated prop {propName} from {old_value} to {self.readable.details.getProp(propName)}")
+            
+            elif settingProp in self.indexFlagMap: 
+                indexStrList = settingProp.getValue()
+                currIndexBook = self.indexFlagMap[settingProp]
+
+                indexFlag = self.indexFlagMap[settingProp].indexFlag
+                detailPropName = self.indexFlagMap[settingProp].indexPropName
+                newIndexSet = set([IndexTerm(i_str, indexFlag) for i_str in indexStrList])
+                
+                # NOTE: Inefficient set conversion but can't spend time here
+                readableIndexSet:Set[IndexTerm] = self.readable.details.getProp(detailPropName).int_indexSet
+                removeDiff:Set[IndexTerm] = readableIndexSet - newIndexSet
+                addDiff:Set[IndexTerm] = newIndexSet - readableIndexSet
+
+                oldSet = readableIndexSet.copy()
+
+                DB_Manager.updateReadableProperty(self.readable,
+                    currIndexBook.indexPropName, remove_prop=removeDiff, add_prop=addDiff)
+                
+                # settingProp.setIndexValue(self.readable.details.getProp(detailPropName), 
+                #     optObjList=list(currIndexBook.indexMasterSet))
+        
+                self.logger.info(f"Saved/Updated prop {currIndexBook.indexPropName} from {oldSet} to {newIndexSet}")
+
+            elif settingProp == self.volumeEditor:
+                newContentList:List[Readable] = settingProp.getValue()
+
+                DB_Manager.updateReadableProperty(self.readable, Volume.JSONName.CONTENT_LIST, None, newContentList)
+                pass
+            # elif settingProp == self.pageEditor:
+                # pass
+
+        self.readable._antenna.detailChangedSgl.emit()
+        # NOTE: If wasNew, close this
+
+    def updateVirtualState(self, checkState:int):
+        """
+        Change the virtual flag of this Readable. Will be ignored for Volumes
+        """
+
+        checkBool = checkState == Qt.CheckState.Checked
+        DB_Manager.updateReadableVirtualState(self.readable, checkBool)
+
+    def splitTitle(self):
+        """Split the title of the Readable between English & Japanese"""
+
+        title = self.titleStng.value
+        jpn_title, [st_idx, _end_idx] = self.titleStng.getSelectedText()
+
+        # if selection is None, right side of cursor is english name
+        if (jpn_title == ''):
+            cursor_loc = self.titleStng.textBox.textCursor().anchor()
+            jpn_title, title = title[:cursor_loc], title[cursor_loc:]
+        else:
+            title = title[:st_idx]
+
+        self.titleStng.setValue(title.strip(), False)
+        self.jpnTitleStng.setValue(jpn_title.strip(), False)
