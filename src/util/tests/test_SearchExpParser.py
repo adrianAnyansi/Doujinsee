@@ -857,7 +857,7 @@ class SearchParserTest(unittest.TestCase):
                          SearchExp.ParseText("prop = True | prop ## False | prop ## True")), True)
         # shortcut OR, skip 2 but check AND 3
         self.assertEqual(SearchExp.Eval([True, True, False], 
-                         SearchExp.ParseText("prop = True | prop ## False & prop = True")), True)
+                         SearchExp.ParseText("prop = True | prop ## False & prop = True")), False)
 
     @unittest.skip("You guessed it, more performance. Also object caching means its irrelevant")
     def test_07_2_ParserPerformance(self):

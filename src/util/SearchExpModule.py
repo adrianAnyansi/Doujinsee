@@ -1579,6 +1579,7 @@ class SearchExp(object):
                         currChain = currChain.next # skip this logicOp
                         if currChain and currChain.isSearchExp: # skip compared searchExp
                             currChain = currChain.next
+                            compareValueCopy.pop(0) # pop the value from stack
                         # if currChain and currChain.isLogicOp:
                         #     currChain = currChain.next
                         continue # skip bool func, eval next
