@@ -36,7 +36,23 @@ class AppPalette(object):
 
     # Tooltips
     tooltip_bg = "#5e2565"
+    tooltip_alt_bg = "#46114c"
+
     tooltip_font = '11px "Roboto" yellow'
+
+    suggest_font = "#DFDFDF"
+    suggest_highlight_font = "#FFD700"
+    suggest_hover_bg = "#84418d"
+    suggest_highlight_bg = "#4944b0"
+
+    # old suggestion BG colors
+    old_suggest_font = "#0F0F0F"
+    old_suggest_bg = "#202020"
+    old_suggest_alt_bg = "#2c2d2e"
+    old_suggest_hightlight_bg = "#14264a"
+    old_suggest_hover = "#3b4240"
+
+    settings_prop_value = "#9458e3"
 
     # buttons*
 

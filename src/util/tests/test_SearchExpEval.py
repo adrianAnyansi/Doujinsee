@@ -28,15 +28,15 @@ class SearchComparison(unittest.TestCase):
             return SearchExp.Evaluator.EqualsComparisonHandler(
                     SearchExp.CmpObj(val1), SearchExp.CmpObj(val2))
 
-        val1 = 'strA'
-        val2 = 'strB'
-        val3 = 'stra' # case-insensitive comparison
+        str1 = 'strA'
+        str2 = 'strB'
+        str3 = 'stra' # case-insensitive comparison
 
         # op = SearchExp.Term.Operator.Equals
-        self.assertEqual(compareEquals(val1, val2), False)
-        self.assertEqual(compareEquals(val1, val3), True)
-        self.assertEqual(compareEquals(val3, val1), True)
-        self.assertEqual(compareEquals(val3, val2), False)
+        self.assertEqual(compareEquals(str1, str2), False)
+        self.assertEqual(compareEquals(str1, str3), True)
+        self.assertEqual(compareEquals(str3, str1), True)
+        self.assertEqual(compareEquals(str3, str2), False)
 
         num1 = 5.0
         float2 = 5
@@ -51,6 +51,9 @@ class SearchComparison(unittest.TestCase):
         float3 *= 100
         self.assertTrue(compareEquals(float3, num4))
         # self.assertFuzzyFalse(SearchExp.EqualsComparisonHandler(num1, num4))
+
+        # string <-> number comparisons
+        # self.assertTrue(compareEquals("strlen", 6))
 
         # TODO: Date comparisons
 

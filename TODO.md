@@ -2,57 +2,39 @@ Disclaimer
 ---
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
-# Work for today-ish
-  - Think about filters
-  - Write filters to database
-  - Mock UI for filters
-  - Add Filter widget and functions to Library
+# Current thoughts
+2 things are bothering me
+QML being very difficult to transition to, but I have no plan. Elaborated in [QML](#QML transition)
+Tag UX could get some improvements
 
-  - Don't think about how SearchExp Partial was a complete failure
+# Work for today-ish
+  - Make the tag symbol separate from searching
+  - color grouping code logic?
+    - this code needs to be written from scratch then
+    - I also might want to wait until QML rewrite to see what these look like
   - UserParser will be worked on later but still move to new file
 
 # Active thoughts
 
-So Shelving is outdated. Ha I know its a small thing but its funny that after all this work and refactoring, I'm switching the organizaiton to have stackable filters.
-That's it.
-Library should still support multiple tabs, but I probably don't care at this point. Not right now.
-
-First, data structure. Make sure to save the searchExp Chain instead of the text so parser changes don't break things.
-
-## Filter
-  Name: str
-  filter: SearchExp.Chain (must be valid)
-  color: color_name
-  desc: long term description
-
 ## Random thoughts from the past  
-
-  I really hate the TableWidget implementation so I'll write my own sometime
-
-  Auto-Volume import will also get deferred, that logic is very annoying and the ContainerFolder seems like a weak implementation*
+- I really hate the TableWidget implementation so I'll write my own sometime
+- Auto-Volume import will also get deferred, that logic is very annoying and the ContainerFolder seems like a weak implementation*
 
 # Goals
 ---
   - Shelves [0.2.1]
-  - Options & Index Manager [0.2.2]
-  - UI tweaks??
+  - TagGrouping, descriptions & Aliases [0.2.2]
+  - Options [0.2.3]
+  - UI tweaks?? QML look through [0.3.0]
   - Clean up dds_utils, its been a little silly for too long
+  - QImageLike: DummyPage fix and implement correctly across system
 
   I'm fixing up SearchExp so Shelving can work, then I'll make UI
   I'm going to make a sidebar like in VSCode that shows Shelves in scroll-wheel
 
-  I want to revisit some PyQt stuff- improve the UI with the new Widget improvments
-
   ## PageEditor notes [0.2.0]
     Better drop indicator for rows? (UI update) TableWidget needs a rewrite ngl
     Fix centered UI for icons & etc (later)
-  
-  ## Auto build Volume from ComicFile
-    I wanted a container comicFile, that way I can automatically detect new v_comics in the folder- but I don't monitor folders right now.
-    Only difference is being able to update v_comics independently instead of updating the whole v_comic and changing the chapter list or something
-    I'm also shelving this as its just hard to do and I can't make use of the output. I can later just convert this, its not hard
-    Also checked and the use-case is so small and unnecessary
-    make sure to link the container ComicFile to volume to know which file to update  
 
 # BIG BAD BUG LIST
 
@@ -109,8 +91,10 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 ---
 ## SMALL(ish) FEATURES
 - SearchExp
-  - Make =* into it's own length check to separate from str = num
-  - Make #* for a multi-has; but that will just do a subset check with the smaller version?
+  - Figure out if str has a use-case, I have str >= num but not =?
+  - Make #* be (does seq contain ANY of [seq])? If I have this use-case cause AND statements are long
+    - This would also be a combined statement 
+  - Complete date comparisons and parser
 
 - Tagging
   - Alias thoughts and sub-tag thoughts, tag properties?
@@ -133,21 +117,22 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
     Need to update pageCount when changed
 
 - UI
-  - Add colours & options to cover images (diagonal line for delete)
+  - Add colours & options to cover images (diagonal line for delete tag/deleted on file)
   - Make the search bar more noticeable and on bottom right (dark out the bottom)
   - Remove the bad colorization with tags & etc
 
 - Create temporary virtual comic when dragged to App
-  Don't save this unless required/setting
+  - Don't save this unless asked/setting
+  - Also would be cool to ingest that to a folder automatically
 
-## Misc stuff (low priority)
+## MISC stuff (low priority)
 ---
 - Library Sort by Download Date
-  Move the sorts to a dropdown instead of buttons
+  - Move the sorts to a dropdown instead of buttons
 - Layout optimization?
-  I did the cache test, could do it for the balanced layout
-- Sort by file-size in DB Viewer
-- Page Editor: Double Spread logic
+  - I did the cache test, could do it for the balanced layout
+- Sort by file-size in DB Viewer(use-case?)
+- Page Editor: Double Spread logic or 
 
 ### UI clean-up after mock
   - UI for switching DetailPanes in Volume
@@ -169,33 +154,57 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
   - Open On Disk in context menu
 
 
-### Cover Image 
-  logic is broken for main database - but var is unused
+### Cover Image
+  logic is broken for main database - but var is unused (review if this is still true?)
 
 # Long Thoughts
-
 ---
+
+## Tagging
+  Tagging works pretty great so far, its quick, its reliable, its cheap.
+  In terms of adding tags without Scripting, it couldn't be faster, but there are more features that I want to add to this.
+
+### TagGroups
+  This is essentially just a grouping for tags so they can be the same color and have a description.
+  But I'm thinking there's other things I can use it for-
+    1. Scripting can use it to check a group of tags for requirements
+    2. Coloring can be here instead
+  Its not hard to do but the UI takes time (color picker anyone?)
+
+### Modifiers
+  I prefer direct modifiers as <noun:adjective> instead of <adjective noun>
+  So while I want to support that natively, the search function doesn't care-
+    but it reduces the numbers of clicks. I.E I can do nou- and then scroll down in order?
+  Might think more bout this
+
+### Index Editor
+  Really the only thing is adds is more direct searching/listings, as well as aliases & descriptions.
+  This feels like it should be external? The system doesn't allow for aliases at all now so index editor will need to work around this which requires thought.
 
 ## General - Library Management Backlog for 1.0.0
   - Database control for volume is probably un-tested, I should go back to that.
-  - Index Editor is sort-of hard-coded in, and it's really not as necessary as I thought. I like the [untagged] definition but it needs Scripting.
 
-## Nested folders
+## Database ingestion
 
-  Lets cut to the chase.
-  Multiple nested folders should be volumes.
-  If there's only 1 folder, its a Comic.
+### Nested folders & Auto build
 
-  No other case matters, and it nicely fits into Volume -> v_comic mechanics.
+  Auto build volume & nested folders go together.
+  ComicFile (folder/zip) is designed to hold the entire on-disk thing, so now it has to adapt to virtual comics when creating a volume.
 
-  I don't know the examples so going with previous notes.
+  The initial ComicFile will still be alphabetatical then Volume/Comic generation is determined.
   
+  1. Nested conditions
   [x] Folder -> Folder
-  [ ] Folder -> Zip - ComicFile doesn't handle Folder & Zip extraction, so will need to nest logic.
   [x] Zip -> Folder
-  [ ] Zip -> Zip - Again Zip inside Zip has no logic. Will need to test multiple cases.
+  [ ] Zip -> Zip - Again Zip inside Zip has no logic. Will be similar to nested logic
+  [ ] Folder -> Zip - ComicFile doesn't handle Folder & Zip extraction, so will need to nest logic when zip files are detected
 
-  These cases should be verified with test cases.
+  A single (check if there's a zip in there) will suffice, but I should throw a warning for now.
+  
+  2. If a page grouping can be determined, also put that grouping.
+
+  Once the grouping is decided, I'll use the same virtual_comic creation method that Page Editor already has. The logic of finding those groupings is the hard part.
+
 
 ## Recalculating ComicFiles
 
@@ -216,6 +225,12 @@ So I'm sucking up the QImgLike size cause its prob a pointer and QImage aren't t
 So I need to update the code to check type, and return the right image. GIF_Ref will be hidden from ComicReader.
 Animated pages needs to be found calcDirectoryPages and stored by key in ComicFile; propg up to Readable whenever the pageMapping is changed.
 Last note was: "Lot of work for small detail".
+
+### Dummy Page
+The PageEditor + a certain edge case made it important for me to send a DummyPage when retrieving a file from the ComicPage. It might need a more serious rethink instead, since 
+1. PageEditor wants what's acutally in the pageMapping
+2. ComicReader would just skip if page doesn't exist 
+But really there should be syncing before so an invalid page is never retrieved.
 
 ## Volume
   Volume is done & dusted, all that's left is cleanup and some UI improvements.
@@ -340,15 +355,10 @@ Otherwise they work how you expect, pushing their page_mapping & tags upwards fo
   Also page number but that will go into the volume pagemapping code
 
 
-## QuickTag
-  Completed
 
 ## Shelves
-I want this [so I can track untagged without retyping]
-
-Basically its just library with a filter built-in, I already did the lay-up but I need to make it so library & DB can talk to each other-
-Or the Library can just listen to the detailsChanged and remove it if it fails filter.
-
+Shelves was basically got yeeted for Filters, which is just better.
+I didn't finish the implementation cause of UI stuff again, but its there yes.
 
 ## UI Improvements
 ### Main Menu
@@ -374,6 +384,9 @@ Or the Library can just listen to the detailsChanged and remove it if it fails f
     - Open random 
     - Change View
 
+### Table Widget
+  Tables in QtWidgets look awful. It has the 1999 Excel dumbass row/table line formats instead of something clean.
+  This goes under UI though.
 
 ## Database
 ### Delete files
@@ -394,17 +407,6 @@ Current impl, move this to impl. I've already tested and verified all of this
     Delete Volume from DB and remove indexes
     Go through each comic and remove the volumeLink 
 
-
-## Index Editor
-  Im starting to feel this is a glorified button? With scripting providing the index swap, SearchExp sorting extremely fast and coloring done externally- ok well it's still useful but its not critical. I'll likely not be working on it until the very very end.
-
-  This needs listView AND a collapsable editor.
-  Grouping: Num + Color as collapsible header
-    color range: here
-  tagName (number) v
-    color |   
-    aliases:  (checkbox to replace or add all)
-    desc textbox:
 
 
 ## Scripting
@@ -526,12 +528,8 @@ Important things:
   - All custom widgets as already noted
   - TextInput and Tagging 
 
-### Python 11
-Currently I'm technically on 3.9 & 3.10, 3.10 has this nasty "improvement" where C++ bindings that previously got cast to integers... no longer did- SO it broke a LOT of things since I was never casting anything.
-There are some performance improvements as well and fortunately I don't have much changes that rely on Python versions (maybe some code that I removed a bit ago)
-
-However since versions keep coming out, so this might be a floating target.
-Again, it's just formally required to support this since I've been developing on 3.10 and haven't updated my pip requirements too much.
+### Py 3.11
+Already on this now, I think the integer stuff is fixed.
 
 
 # The Big List

@@ -134,14 +134,6 @@ class SuggestionWidget(QListWidget):
     listObjSelected = pyqtSignal(str, int)
     # Triggered on click and on textedit->interaction
 
-    bgColour = "#202020"
-    bgAlternateColour = "#2c2d2e"
-    bgHighlightColour = "#14264a"
-    bgHoverColour = "#3b4240"
-
-    fontColour = "#DFDFDF"
-    highlightTextColour = "#0F0F0F" # "#3F70CA"
-
     OPT_IDX_ROLE = Qt.ItemDataRole.UserRole
     OPT_STRING_ROLE = Qt.ItemDataRole.UserRole+1
     OPT_BG_ROLE = Qt.ItemDataRole.UserRole+2
@@ -166,7 +158,7 @@ class SuggestionWidget(QListWidget):
             
             # adding optional widget fixes background issues
             if index.row() % 2 == 1:
-                optionViewItem.backgroundBrush = QBrush(QColor(SuggestionWidget.bgAlternateColour))
+                optionViewItem.backgroundBrush = QBrush(QColor(AppPalette.tooltip_alt_bg))
             style.drawControl(QStyle.ControlElement.CE_ItemViewItem, optionViewItem, painter, optionViewItem.widget)
 
             ctx = QAbstractTextDocumentLayout.PaintContext()
@@ -223,18 +215,18 @@ class SuggestionWidget(QListWidget):
         # QListWidget doesn't support alternate, so do check during item-delegate paint
         self.setStyleSheet(f"""
             QListView {{
-                background:{SuggestionWidget.bgColour}; 
+                background:{AppPalette.tooltip_bg}; 
                 alternate-background-color: yellow;
-                color: {SuggestionWidget.fontColour};
+                color: {AppPalette.suggest_font};
                 font-weight: 800;
             }}
             
             QListView::item:selected {{ 
-                background-color: {SuggestionWidget.bgHighlightColour}; 
+                background-color: {AppPalette.suggest_highlight_bg}; 
                 color: yellow;
             }}
             QListView::item:hover {{
-                background-color: "{SuggestionWidget.bgHoverColour}";
+                background-color: "{AppPalette.suggest_hover_bg}";
             }}
             """)
         
@@ -325,11 +317,11 @@ class SuggestionWidget(QListWidget):
 
         itemWidget = self.item(newIdx)
         # NOTE: Background color is 
-        backgroundColor = self.colorList[oldIdx][0] if self.colorList else None
+        backgroundColor = self.colorList[oldIdx][0] if self.colorList else AppPalette.suggest_font
         # if itemWidget.data(SuggestionWidget.OPT_BG_ROLE):
         #     backgroundColor = f"background:{itemWidget.data(SuggestionWidget.OPT_BG_ROLE)}"
         
-        startSpan:str = f'<span style="color:{SuggestionWidget.highlightTextColour}; font-weight:800;">'
+        startSpan:str = f'<span style="color:{AppPalette.suggest_highlight_font}; font-weight:800;">'
         endSpan:str = '</span>'
         htmlArr:List[str] = []
 
@@ -350,9 +342,10 @@ class SuggestionWidget(QListWidget):
         else:
             htmlArr.append(text_str[lastIdx:])
 
-        if backgroundColor:
-            htmlArr = [f'<span style="background:{backgroundColor}">'] + htmlArr + [endSpan]
+        # if backgroundColor:
+        #     htmlArr = [f'<span style="background:{backgroundColor}">'] + htmlArr + [endSpan]
         # self.insertItem(newIdx, item)
+        htmlArr = [f'<span style="color:{backgroundColor}">', "● ", endSpan] + htmlArr
         itemWidget.setText(''.join(htmlArr))
         itemWidget.setData(SuggestionWidget.OPT_IDX_ROLE, oldIdx)
         itemWidget.setData(SuggestionWidget.OPT_BG_ROLE, backgroundColor)
@@ -472,36 +465,11 @@ class SearchWidget(QFrame):
     It mimics the Ctrl+F finder of visual studio code.
     Up to the parent to position it.
     """
-    # propFmt:QTextCharFormat = None
-    # objFmt:QTextCharFormat = None
-    # compareFmt:QTextCharFormat = None
-    # valueFmt:QTextCharFormat = None
-    # operatorFmt:QTextCharFormat = None
 
     # suggestionSignal = pyqtSignal(str) # Set suggestion string 
     closeSearchWidgetSgl = pyqtSignal()
     searchTextChangedSgl = pyqtSignal(str)
     searchExpChangedSgl = pyqtSignal(list)
-
-    # TODO: Move color to searchExpModule and use color instead of format
-    # def setCharFormats(logger:logging.Logger):
-    #     "Set class formats"
-    #     SearchWidget.propFmt = QTextCharFormat()
-    #     SearchWidget.propFmt.setForeground(QBrush(QColor('orange')))
-
-    #     SearchWidget.objFmt = QTextCharFormat()
-    #     SearchWidget.objFmt.setForeground(QBrush(QColor('darkorange')))
-        
-    #     SearchWidget.compareFmt = QTextCharFormat()
-    #     SearchWidget.compareFmt.setForeground(QBrush(QColor('lightblue')))
-
-    #     SearchWidget.valueFmt = QTextCharFormat()
-    #     SearchWidget.valueFmt.setForeground(QBrush(QColor('DarkTurquoise')))
-
-    #     SearchWidget.operatorFmt = QTextCharFormat()
-    #     SearchWidget.operatorFmt.setForeground(QBrush(QColor('white')))
-
-    #     logger.debug("Set char formats for syntax")
 
     def __init__(self, parent:Optional[QWidget]=None, suggestWidget:Optional[SuggestionWidget]=None, 
             optionList:List[Any]=[]):
@@ -1297,8 +1265,8 @@ class SettingsProperty(QWidget):
         if self.type == SettingsProperty.Type.STRING:
             self.textBox = QCustomTextEdit()
             self.textBox.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-            self.textBox.setStyleSheet("""
-                background-color: #9158e3; 
+            self.textBox.setStyleSheet(f"""
+                background-color: {AppPalette.settings_prop_value}; 
                 border: none;
                 font-weight: bold;
             """)
@@ -1311,8 +1279,8 @@ class SettingsProperty(QWidget):
             # Might not be created with an index set
             self.textBox = QCustomTextEdit(singleLine=False)
             self.textBox.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-            self.textBox.setStyleSheet("""
-                background-color: #9458e3; 
+            self.textBox.setStyleSheet(f"""
+                background-color: {AppPalette.settings_prop_value}; 
                 border: none
             """)
             baseFont = QFont('Segoe UI', pointSize=10, weight=600)

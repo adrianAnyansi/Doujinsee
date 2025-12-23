@@ -1255,6 +1255,8 @@ class ComicReader(QScrollArea):
             QKeySequence(QKeyCombination(Qt.Modifier.CTRL, Qt.Key.Key_Slash)), self)
         self.quickTagShortcut.activated.connect(self.toggleQuickTag)
         QShortcut(QKeySequence(Qt.Key.Key_Slash), self).activated.connect(self.toggleQuickTag)
+        self.quickTagAction = QAction('Toggle QuickTag', self)
+        self.quickTagAction.triggered.connect(self.toggleQuickTag)
 
         # Disabled due to DetailPane & this sharing shortcuts
         # self.closePanel = QShortcut(Qt.Key.Key_Escape, self)
@@ -1369,6 +1371,8 @@ class ComicReader(QScrollArea):
 
         ctxMenu:QMenu = QMenu(self)
         ctxMenu.addAction(self.detailAction)
+        ctxMenu.addAction(self.quickTagAction)
+
         closeAction = QAction("Close", self)
         # TODO: Figure out some way to style close Menu
         closeAction.setObjectName("closeMenu")
