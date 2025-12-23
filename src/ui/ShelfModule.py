@@ -1038,6 +1038,7 @@ class ComicReader(QScrollArea):
     PAGE_V_MAX_WIDTH = 1400
     MOUSE_CONTROL_PCT = 0.4 # Must be a value below 0.5 otherwise overlap
     SCROLLBAR_WIDTH = 16
+    SCROLL_AMT = 35 # scroll amount per tick for keyboard inputs
 
     def __init__(self, readable:Readable, inputSize:QSize=None, initialPageIdx:int=0, prefetchAmount:int=3, backgroundLoad:bool=False, parent=None):
         super(ComicReader, self).__init__(parent=parent)
@@ -1159,7 +1160,7 @@ class ComicReader(QScrollArea):
         self.nextPageAction = QAction(self)
         self.nextPageAction.setShortcuts([
                 Qt.Key.Key_Right, 
-                # Qt.Key.Key_Period,
+                Qt.Key.Key_Period,
                 QKeySequence(QKeyCombination(Qt.KeyboardModifier.ControlModifier, Qt.Key.Key_Period)),
                 Qt.Key.Key_PageDown,
         ])
@@ -1181,14 +1182,14 @@ class ComicReader(QScrollArea):
 
         self.scrollMap:Dict[Qt.Key, bool] = {Qt.Key.Key_Down: False, Qt.Key.Key_Up:False}
         self.scrollTimer = QTimer()
-        SCROLL_AMT = 25
+        # SCROLL_AMT = 35
         def performScroll():
             # NOTE: Down overrides up
             amt = 0
             if self.scrollMap[Qt.Key.Key_Down]:
-                amt = -SCROLL_AMT
+                amt = -ComicReader.SCROLL_AMT
             elif self.scrollMap[Qt.Key.Key_Up]:
-                amt = SCROLL_AMT
+                amt = ComicReader.SCROLL_AMT
             if amt != 0:
                 scrollAmount(amt)
         self.scrollTimer.timeout.connect(performScroll)

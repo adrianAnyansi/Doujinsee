@@ -1207,14 +1207,14 @@ class DetailsPane(QScrollArea):
         """Split the title of the Readable between English & Japanese"""
 
         title = self.titleStng.value
-        jpn_title, [st_idx, _end_idx] = self.titleStng.getSelectedText()
+        jpn_title, [st_idx, end_idx] = self.titleStng.getSelectedText()
 
         # if selection is None, right side of cursor is english name
         if (jpn_title == ''):
-            cursor_loc = self.titleStng.textBox.textCursor().anchor()
-            jpn_title, title = title[:cursor_loc], title[cursor_loc:]
+            # cursor_loc = self.titleStng.textBox.textCursor().anchor()
+            jpn_title, title = title[:end_idx], title[end_idx:]
         else:
-            title = title[:st_idx]
+            title = title[end_idx:]
 
         self.titleStng.setValue(title.strip(), False)
         self.jpnTitleStng.setValue(jpn_title.strip(), False)
