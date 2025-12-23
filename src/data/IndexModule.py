@@ -1,6 +1,6 @@
 # Index setting
 
-from typing import Any, List, Tuple, Set, Dict, Iterable
+from typing import Any, List, Optional, Tuple, Set, Dict, Iterable
 from PyQt6.QtGui import QColor
 import logging
 from dds_utils import minmax
@@ -50,7 +50,6 @@ class IndexTerm(object):
     @property
     def displayStr(self) -> str:
         return IndexTerm.toDisplayStr(self.true_str)
-        # return f"「{self.true_str}」"
 
     def validate(self):
         "Do not call this manually, should be called by IndexValidator"
@@ -58,7 +57,6 @@ class IndexTerm(object):
     
     @staticmethod
     def toDisplayStr(string:str):
-        # return f"<{string}>"
         return f"{IndexTerm.LEFT_BRACKET}{string}{IndexTerm.RIGHT_BRACKET}"
     
     @staticmethod
@@ -79,9 +77,6 @@ class IndexTerm(object):
         if allowNonDisplayStr and st_pt != None and st_pt < len(indexTermStr)-1:
             indexes.append(indexTermStr[st_pt:])
         return indexes
-
-
-
 
 class IndexTagColor(object):
 
@@ -122,7 +117,7 @@ class IndexTagColor(object):
         return hash & (2**IndexTagColor.HASH_BIT_WIDTH-1)
 
     @staticmethod
-    def calcColor(indexTerm:IndexTerm=None, flag:IndexTerm.Flag=None) -> QColor:
+    def calcColor(indexTerm:Optional[IndexTerm]=None, flag:Optional[IndexTerm.Flag]=None) -> QColor:
         
         if indexTerm and isinstance(indexTerm, IndexTerm):
             # tagColor:QColor = IndexTagColor.dict.get(indexTerm.flag, IndexTagColor.NEW_INDEX)
@@ -252,7 +247,7 @@ class IndexSet(object):
 class IndexValidator(object):
     """
     This class encapsulates the validation of indexes away from the DB_Manager class
-    It acts  like a singleton
+    It acts like a singleton
     """
 
     # class IndexBook(object):

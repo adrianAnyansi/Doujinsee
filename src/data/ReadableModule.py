@@ -230,21 +230,23 @@ class Readable(object):
         "Return the list of comicFiles* in order"
         raise NotImplementedError("Abstract Readable doesn't have comicFiles")
 
-    def getPage(self, page_idx:int, cacheOnly=True) -> QImage:
+    def getPage(self, page_idx:int, cacheOnly=True, dummyPage=False) -> QImage:
         """
         Return page based on comic page mapping/volume page mapping
         Raise error if page not loaded without flag
         """
         # TODO: Return QImgLike instead of QImage
         cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
-        return cf.getPage(n_page_idx, noPrefetch=True, cacheOnly=cacheOnly)
+        try:
+            return cf.getPage(n_page_idx, cacheOnly=cacheOnly)
+        except IndexError as ie:
+            if dummyPage:
+                return ComicFile.createDummyPage(page_idx)
+            raise ie
 
     def loadPageToCache(self, page_idx:int) -> None:
         "Load QImage/QMoive based on pageMapping without returning value"
-        # cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
-        # return cf.getPage(n_page_idx, noPrefetch=True)
         self.getPage(page_idx, cacheOnly=True)
-        # raise NotImplementedError("Abstract ComicReadable doesn't implement pages")
 
     def hasPage(self, page_idx:int) -> bool:
         "Check page exists within apprioriate comicFile cache"

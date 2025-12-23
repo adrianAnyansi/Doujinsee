@@ -29,20 +29,19 @@ from dataclasses import dataclass
 
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
-from data.IndexModule import IndexTerm
 from data.ReadableModule import Readable, Volume
-from data.ComicFileSystem import GIF_Reference, ComicFile, QImageNotFoundError
+from data.ComicFileSystem import GIF_Reference, QImageNotFoundError
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
 from ui.SearchFilterModule import SearchFilter
-from ui.UIWidgets import SearchWidget, SuggestionWidget, SettingsProperty, \
-     TransparentScrollBar, SettingsProperty, QCustomTextEdit
+from ui.UIWidgets import SearchWidget, SuggestionWidget, \
+     TransparentScrollBar
 from dds_utils import Image_Framing, LLNode, fuzz, \
     genRandomStr, getFirstTrue, is_release, GLOBAL_REF_OBJECT, PerfTimer, bytesToUnits, \
         ternaryIfIfElse, getDataFile, NEWLINE, getFileExtension
 from util.SearchExpModule import SearchExp
 from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
-from ui.ReadableEditModule import DetailsPane, PageEditorAdv, QuickTagPanel
+from ui.ReadableEditModule import DetailsPane, QuickTagPanel
 
 
 class ReadableSignals(object):
@@ -1542,13 +1541,13 @@ class ComicReader(QScrollArea):
         try: # HACK: Calls C++ function to verify C++ object still exists, if error occurs, exit.
             self.parent()
         except RuntimeError as re:
-            self.logger.warn("ComicReader C++ object appears to have been destroyed. Ignoring page handler.")
+            self.logger.warning("ComicReader C++ object appears to have been destroyed. Ignoring page handler.")
             return
 
         preText = ternaryIfIfElse(hardLoad, lazyCallback, 'Hard↓', "Lazy↺", "Lazy⏱")
         self.logger.debug(f"{preText} load page_idx {page_idx} for {self.readable.details.title}")
         if hardLoad or lazyCallback:
-            qobj = self.readable.getPage(page_idx, cacheOnly=False) # hardload if forced
+            qobj = self.readable.getPage(page_idx, cacheOnly=False, dummyPage=True) # hardload if forced
         else: # Send to scheduler and lazy load
             
             # Change the pixmap to show that the qlabel is being loaded

@@ -242,38 +242,11 @@ class ComicFileImageLoader(QRunnable):
             "Load page async"
             # self.logger.debug(f"Executor: loading request {req_id}")
             
-            # self.logger.info("Wait 4")
-            # time_sleep(4)
             # The act of loading here causes slowdown on executor
             
-            # self.logger.info("Load")
             readable.loadPageToCache(page_idx)
-            
-            # for i in range(100):
-            #     test_img = r"C:\Users\Tobe\Videos\Doujinsee\test_comics\NEWLY\[InCase] The Invitation (Ongoing - Chapter 2)\10：10.jpg"
-            #     f = open(test_img, mode="rb", buffering=0)
-            #     img_bytes = f.read()
-            #     # qimg = QImage()
-            #     # qimg = QImage.fromData(img_bytes)
-            #     # qimg.loadFromData(img_bytes)
 
-            #     # qpix = QPixmap()
-            #     # qpix.loadFromData(img_bytes)
-
-            #     # qimgr = QImageReader(test_img)
-            #     # qimg = qimgr.read()
-
-            #     qimg = ComicFile.createQImageFromReader(img_bytes, "jpg")
-            #     self.logger.info(f"qimg size {qimg.sizeInBytes()}")
-                # f.close()
-            # readable.loadPageToCache(page_idx)
-
-            # readable.getPage(page_idx, True)
-            
-            # self.logger.info("Wait 3 after")
-            # time_sleep(3)
-
-            self.signals.loadedPage.emit(req_id) # Check this
+            self.signals.loadedPage.emit(req_id)
             # self.logger.debug(f"Executor: finished {comic}")
 
         if False:

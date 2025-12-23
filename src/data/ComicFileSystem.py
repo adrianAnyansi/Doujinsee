@@ -18,7 +18,7 @@ import ext_lib.rarfile as rarfile
 # from rarfile import RarFile
 rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app location
 
-from PyQt6.QtGui import QImage, QPixmap, QMovie, QImageReader
+from PyQt6.QtGui import QImage, QPixmap, QMovie, QImageReader, QPainter
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 
 class ComicFile(object):
@@ -183,7 +183,7 @@ class ComicFile(object):
         """
         return self.loadedPages and (page_idx < len(self.loadedPages)) and (self.loadedPages[page_idx] != None)
 
-    def getPage(self, page_idx:int, noPrefetch=True, cacheOnly=False) -> QImage:
+    def getPage(self, page_idx:int, cacheOnly=False) -> QImage:
         """
         Return page from cache or load first.
         If prefetch > 1, get other pages ahead of it 
@@ -208,6 +208,21 @@ class ComicFile(object):
         #             break
             
         return self.loadedPages[page_idx]
+    
+    @classmethod
+    def createDummyPage(cls, page_idx:int) -> QImage:
+        "Return a dummy qImage with a page_idx on this"
+
+        [w,h] = [300, 300]
+        qpixmap = QPixmap(300, 300)
+        qpixmap.fill(Qt.GlobalColor.magenta)
+
+        painter = QPainter(qpixmap)
+        painter.drawText(int(w/2), int(h/2), str(page_idx)+'dummy')
+        painter.end()
+
+        return QImage(qpixmap)
+        
 
     def unloadPage(self, page_idx) -> None:
         "Free memory used by QImage"

@@ -653,10 +653,7 @@ class PageEditorAdv(QFrame):
             page = ComicFile.createQImageFromReaderFN(str(cover_filename))
         else:
             file_idx:int = filename_item.data(PageEditorAdv.CF_FILE_IDX_ROLE)
-            # comicfile_idx:int = filename_item.data(PageEditorAdv.CF_ROLE)
             comicFile:ComicFile = filename_item.data(PageEditorAdv.CF_ROLE)
-
-            # page = self.readable.getAllComicFiles()[comicfile_idx].getPage(file_idx)
             page = comicFile.getPage(file_idx)
         
         self.imgPreview.setPixmap(

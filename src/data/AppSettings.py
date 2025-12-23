@@ -244,7 +244,7 @@ class AppSettings(object):
                     # FIXME: There is no type-checking for these set attrs
                     setattr(AppSettings, attr_name, value)
                 except:
-                    logging.getLogger("ProgramSettings").warn(f"Could not read/set attr {attr_name}")
+                    logging.getLogger("ProgramSettings").warning(f"Could not read/set attr {attr_name}")
         
         logging.getLogger("ProgramSettings").info("Loaded Config File")
         return True
