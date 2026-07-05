@@ -3,9 +3,13 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Current thoughts
-2 things are bothering me
-QML being very difficult to transition to, but I have no plan. Elaborated in [QML](#QML transition)
-Tag UX could get some improvements
+Been a while- I'm stuck in a place where I'd really like mobile support, so OPDS is on the mind
+  Hopefully it's small to do so will work
+
+I have no progress on QML, I wish I had a plan
+  See for previous notes in [QML](#QML transition)
+Tag UX could get some improvements (old note)
+Finish up the Shelves implementation
 
 # Work for today-ish
   - Make the tag symbol separate from searching
@@ -22,6 +26,7 @@ Tag UX could get some improvements
 
 # Goals
 ---
+  - Minor OPDS [0.2.0.a]
   - Shelves [0.2.1]
   - TagGrouping, descriptions & Aliases [0.2.2]
   - Options [0.2.3]
@@ -40,16 +45,11 @@ Tag UX could get some improvements
 
 - Readable changing title does not retrigger the filter, meaning that new Volumes are added & filtered under under the old name
 Would need to trigger an individual filter for this Readable which would also override the virtualFlag
-
 - Opening a GIF in pageEditor crashes it as the GIF_Reference cannot be viewed
-
 - Clicking the Library tab when open deletes the side-tab 
   Side-tab needs to be rethought 
-
 - Volumes do not trigger a detail update when the contentList has a detailUpdate
-
 - You can paste a huge line of text into the tagList and the program dies :(
-
 - Bad ZIP read crashes the program (similar to ZIP error where failure to read the file causes a crash). This seems caused by the fact that RAR5 is not (?) supported by unrar on windows (seriously why do we still use RAR files). RAR files should either be completely decommissioned OR a check is forced for RAR compatibility.
 
 - PageRemap needs logging so I know the input+output
@@ -82,7 +82,7 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 
 - Sometimes on slow page loading, the page load fails and is not picked up by the callback?? (hard to define)
 - On blur, the cursor does not disappear (Qt cursor not mine)
-  - This probably needs to be rewritten- its a lot
+  - This probably needs to be rewritten- its a bug from the initial implementation
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
 - There's a certain zip file that crashes when opened, gotta figure out why that was a crash
@@ -132,7 +132,7 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - Layout optimization?
   - I did the cache test, could do it for the balanced layout
 - Sort by file-size in DB Viewer(use-case?)
-- Page Editor: Double Spread logic or 
+- Page Editor: Double Spread logic or page individual tags
 
 ### UI clean-up after mock
   - UI for switching DetailPanes in Volume
@@ -160,6 +160,24 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 # Long Thoughts
 ---
 
+## OPDS
+
+Its a bit complicated but organizing my thoughts.
+I'm targetting Moon Reader/KoReader, OPDS 1.2 (with streaming if possible, as that will use my current loadPage interface very nicely)
+
+Working on the general interface
+
+### Organization
+  If generic search is possible, just use that with searchExp and return what I need, using the flat structure I have.
+
+  Use categories if that is search/filterable as tags.
+
+  If both of above are not possible, use simple directories by date, or by artist name, or by the 30 most used tags + other. and untagged.
+  
+### Library
+  Currently OPDS takes a snapshot instead of using the DBManager, no particular reason other than it's an easy reference.
+
+
 ## Tagging
   Tagging works pretty great so far, its quick, its reliable, its cheap.
   In terms of adding tags without Scripting, it couldn't be faster, but there are more features that I want to add to this.
@@ -172,7 +190,7 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
   Its not hard to do but the UI takes time (color picker anyone?)
 
 ### Modifiers
-  I prefer direct modifiers as <noun:adjective> instead of <adjective noun>
+  I prefer direct modifiers as <noun:adjective> instead of <adjective noun> (in-order prescedance)
   So while I want to support that natively, the search function doesn't care-
     but it reduces the numbers of clicks. I.E I can do nou- and then scroll down in order?
   Might think more bout this
@@ -233,9 +251,6 @@ The PageEditor + a certain edge case made it important for me to send a DummyPag
 But really there should be syncing before so an invalid page is never retrieved.
 
 ## Volume
-  Volume is done & dusted, all that's left is cleanup and some UI improvements.
-  I'll move most of these notes to Impl Notes when I get the chance.
-  ***
   Yeah I'm rewriting this AGAIN cause my old notes are long and too much.
 
   Volume has some scaffolding, but I want it DONE. Lets get down to business and machete anything blocking the way, 10% of my library is Volumes and I want to get to Shelves eventually.

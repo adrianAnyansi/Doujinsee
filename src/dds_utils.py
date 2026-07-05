@@ -75,7 +75,7 @@ class File_Formats(object):
     JPG = 'jpg'
     JPEG = 'jpeg'
 
-    BMP = 'bmp' # Dont use this actually, its here for completeness
+    BMP = 'bmp' # Dont use this actually, its here for completeness/testing
     SVG = 'svg' # Dont use this either, best used for icons
 
     IMAGE_SET = set([WEBP, PNG, JPG, JPEG])

@@ -560,20 +560,7 @@ class ComicZipFile(ComicFile):
             img_bytes = Read7ZipFile(self.filepath).read(self.directoryList[page_idx])
 
         if img_file_ext.lower() == File_Formats.GIF: # So Qt is very precise here, otherwise a crash occurs
-            
-            # gif_bytes:QByteArray = QByteArray(img_bytes) # QByteArray declared separately
-            # buffer:QBuffer = QBuffer(gif_bytes) # Buffer declared separately (can use set bytes)
-            # buffer.setOpenMode(QIODevice.OpenModeFlag.ReadOnly) # setOpenMode used not open
-            
-            # qmovie:QMovie = QMovie(buffer, bytes(img_file_ext, encoding='utf-8')) # This seems to work, but the bug is the lost of reference to background objects
-            # qmovie.setCacheMode(QMovie.CacheMode.CacheAll)
-
-            # self.pageObjectRef[page_idx] = (buffer, gif_bytes) # FIXME: If silent crash occurs with GIF,check here
-            # self.classLogger.debug("Added new buffer+gif_bytes to queue")
-            # return qmovie
-        
             return GIF_Reference(trueFilename=self.directoryList[page_idx], file_bytes=img_bytes)
-        
         else:
             return ComicFile.createQImageFromReader(img_bytes, img_file_ext)
 
@@ -648,9 +635,6 @@ class ComicFolderFile(ComicFile):
         img_file_ext:str = getFileExtension(self.directoryList[page_idx])
 
         if img_file_ext.lower() == File_Formats.GIF:
-            # qmovie:QMovie = QMovie(str(self.filepath / self.directoryList[page_idx]))
-            # # qmovie.setCacheMode(QMovie.CacheMode.CacheAll)
-            # return qmovie
             return GIF_Reference(trueFilename=self.directoryList[page_idx], absfilename=str(self.filepath / self.directoryList[page_idx]))
         else:
             # NOTE: No buffer, reading the entire file as a 

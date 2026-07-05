@@ -50,6 +50,10 @@ class IndexTerm(object):
     @property
     def displayStr(self) -> str:
         return IndexTerm.toDisplayStr(self.true_str)
+    
+    @property
+    def plainStr(self) -> str:
+        return self.true_str # TODO: Ensure proper capitalization
 
     def validate(self):
         "Do not call this manually, should be called by IndexValidator"

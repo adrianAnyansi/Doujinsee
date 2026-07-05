@@ -34,6 +34,7 @@ from data.AppSettings import AppPalette, AppSettings
 from data.ReadableModule import Readable
 from Scripting import QR_LoadMonitoredFolder, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
         ChainRunnable, TestRunnable
+from util.OPDSServer import OPDSServer, OPDSServerThread
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -424,6 +425,8 @@ class MainWindow(QMainWindow):
         
         self.logger.debug("Released database write lock")
 
+        self.startOPDSServerThread() # Start the OPDS server if enabled
+
         # DB_Manager.ingestTorrentDirectory(list(AppSettings.TORRENT_FOLDER)[0])
         if not is_release():
             self.postDBTestStuff()
@@ -704,6 +707,18 @@ class MainWindow(QMainWindow):
         self.libraryWidget.removeSearchFilter(filter)
         # update totals after library
 
+
+    # ==================== OPDS SERVER ==========================
+    def startOPDSServerThread(self):
+        "Start the OPDS server if enabled"
+        # if AppSettings.OPDS_ENABLE:
+        if True:
+            self.opdsServerThread = OPDSServerThread(library=self.DB_Manager.comicObjList)
+            # self.logger.info(f"Starting OPDS server")
+            QThreadPool.globalInstance().start(self.opdsServerThread)
+        else:
+            self.logger.info(f"OPDS server disabled")
+
     # ===================== QUIT =================================
     
     def quitApplicationHandler(self):
@@ -711,7 +726,7 @@ class MainWindow(QMainWindow):
         # NOTE: set debug flag to stop all threads and other stuff
         self.pageLoadThread.stopThread = True
         DB_Manager.stopThread = True
-        QThreadPool.globalInstance().clear() # FIXME: How do you kill all threads instantly?
+        QThreadPool.globalInstance().clear() # Removes runnables that have not started
         self.logger.info(f"Closing window, waiting for threads to complete.")
         
         if AppSettings.WRITE_DB_ON_EXIT and not DB_Manager.WAIT_FOR_ROOT_READ:
@@ -721,6 +736,9 @@ class MainWindow(QMainWindow):
 
         if AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').exists():
             AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').unlink() # this deletes
+
+        self.opdsServerThread.stopThread = True
+        self.opdsServerThread.shutdown()
 
         while not QThreadPool.globalInstance().waitForDone(10):
             pass

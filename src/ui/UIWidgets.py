@@ -342,10 +342,7 @@ class SuggestionWidget(QListWidget):
         else:
             htmlArr.append(text_str[lastIdx:])
 
-        # if backgroundColor:
-        #     htmlArr = [f'<span style="background:{backgroundColor}">'] + htmlArr + [endSpan]
-        # self.insertItem(newIdx, item)
-        htmlArr = [f'<span style="color:{backgroundColor}">', "● ", endSpan] + htmlArr
+        htmlArr = [f'<span style="color:{backgroundColor}">', "⬤ ", endSpan] + htmlArr
         itemWidget.setText(''.join(htmlArr))
         itemWidget.setData(SuggestionWidget.OPT_IDX_ROLE, oldIdx)
         itemWidget.setData(SuggestionWidget.OPT_BG_ROLE, backgroundColor)

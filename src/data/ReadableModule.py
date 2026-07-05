@@ -111,6 +111,7 @@ class Readable(object):
         deletedDiskSgl = pyqtSignal()
 
     THUMBNAIL_LOC:Path = None
+    _THUMBNAIL_PATH:Path = None
 
     PageMapping = List[int]
     FullPageMapping = List[Tuple[ComicFile, int, bool]]
@@ -356,6 +357,15 @@ class Readable(object):
     # Thumbnail code
     # ==========================================================================================
 
+    @classmethod
+    def THUMBNAIL_PATH(cls) -> Path:
+        "Return the thumbnail location for this class"
+
+        if not cls._THUMBNAIL_PATH or AppSettings.ROOT_LOC not in cls._THUMBNAIL_PATH.parents:
+            cls._THUMBNAIL_PATH = AppSettings.ROOT_LOC.joinpath(AppSettings.THUMBNAIL_FOLDER)
+
+        return cls._THUMBNAIL_PATH
+
     def saveThumbnailToDisk(self, coverImg:QImage, 
                             imgFileName:Optional[Path]=None) -> Tuple[QImage, str]:
         """Saves an image to a random filename in the thumbnail directory.
@@ -472,6 +482,12 @@ class Readable(object):
                 self._antenna.madeNewCoverImgSgl.emit(coverImg)
 
         return coverImg
+    
+    def getFullTitle(self) -> str:
+        "Return a legal title of the readable, using id if no details"
+        if self.details:
+            return f"[{', '.join(artist.plainStr for artist in self.details.artists)}] {self.details.title}"
+        return f"[Unknown] Readable:{self.id}"
 
 # ========================== COMIC =====================================================
 
