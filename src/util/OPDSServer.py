@@ -6,11 +6,13 @@ from typing import List
 from PyQt6.QtCore import QRunnable
 from werkzeug.serving import make_server
 
-from data.AppSettings import AppSettings
+from data.DatabaseModules import DB_Manager
 from data.OPDSLibrary import OPDSLibrary
 from data.ReadableModule import Readable
 
-from flask import Flask, Response, send_from_directory, send_file, abort
+from flask import Flask, Response, send_from_directory, send_file, abort, request
+
+from dds_utils import getDataFile
 
 flask_app = Flask(__name__)
 
@@ -60,7 +62,9 @@ class OPDSServer():
             self.app.add_url_rule('/about', endpoint='about', view_func=self.about)
             self.app.add_url_rule('/opds', endpoint='opds_root', view_func=self.opds_root)
             self.app.add_url_rule('/opds/readable/<readable_id>', endpoint='get_opds_cbz_file', view_func=self.get_opds_cbz_file)
-            self.app.add_url_rule('/opds/cover/<cover_filename>', endpoint='get_cover_image', view_func=self.get_cover_image)
+            self.app.add_url_rule('/opds/cover/<cover_filename>', endpoint='get_opds_cover', view_func=self.get_opds_cover)
+            self.app.add_url_rule('/opds/stream/<readable_id>', endpoint='get_opds_page', view_func=self.get_opds_page)
+            self.app.add_url_rule('/favicon.ico',  view_func=self.get_icon)
             self.app._opds_routes_registered = True
 
     def run(self):
@@ -78,6 +82,12 @@ class OPDSServer():
             self._thread.join()
             self.logger.info(f"OPDS server stopped")
 
+    def get_icon(self):
+        "Returrn icon"
+        icon_path = getDataFile("Doujinsee.ico", '')
+        return send_file(icon_path, mimetype="image/vnd.microsoft.icon")
+        # send_from_directory("./", "Doujinsee.ico")
+
     def about(self):
         "Get information about the OPDS server"
         # TODO: Add more details for debugging like version and comic list
@@ -90,32 +100,47 @@ class OPDSServer():
                         status=200, 
                         mimetype='application/atom+xml; charset=utf-8')
     
-    def get_opds_cbz_file(self, readable_id):
+    def get_opds_cbz_file(self, readable_id:str) -> Response:
         "Get a CBZ file for a readable by ID"
         # FIXME: Really hacky, get from hash map
-        readable = next((r for r in self.library if r.id == readable_id), None)
+        readable = DB_Manager.readableByID.get(readable_id)
+        # readable = next((r for r in self.library if r.id == readable_id), None)
         if not readable:
             abort(404)
 
-        (zipfile, mimetype) = OPDSLibrary.get_opds_cbz_file(readable)
+        (zipfile, mimetype) = OPDSLibrary.GetOPDSCBZFile(readable)
         return send_file(zipfile, 
-                         mimetype='application/zip', 
+                         mimetype='application/zip',
                          as_attachment=True,
-                         download_name=f"{readable.getFullTitle()}.zip"  # Use the readable's full title for the download name
-                         # TODO: Download name should be the [artist] title
-                         # download_name=f"{readable_id}.cbz"
+                         # Use the readable's full title for the download name
+                         download_name=f"{readable.getFullTitle()}.cbz"
                         )
 
-    def get_cover_image(self, cover_filename):
+    def get_opds_cover(self, cover_filename):
         "Get a cover image by filename from the thumbnail directory"
 
         cover_path = Readable.THUMBNAIL_PATH().joinpath(cover_filename)
         if not cover_path.exists():
             abort(404)
 
-        return send_file(
-            cover_path,
+        resp = send_file(
+            cover_path.absolute(),
             mimetype='image/png'  # TODO: Determine the correct mimetype based on the file extension
+        )
+        resp.headers.add('Access-Control-Allow-Origin', '*')
+        return resp
+    
+    def get_opds_page(self, readable_id:str):
+        "Get a page image by readable ID & page_idx"
+        page_idx = request.args.get("page", type=int)
+        if page_idx is None:
+            return Response("Page number not provided in page param", status=400)
+
+        img_bytes, file_ext = OPDSLibrary.GETOPDSPageFile(readable_id, page_idx)
+        mimetype = mimetypes.guess_type(f"page.{file_ext}")[0] or "application/octet-stream"
+        return send_file(
+            img_bytes,
+            mimetype=mimetype
         )
 
 

@@ -1,6 +1,7 @@
 from enum import Enum
 from functools import reduce
 import heapq
+import mimetypes
 from threading import Lock
 import sys
 from string import ascii_letters
@@ -94,7 +95,7 @@ class File_Formats(object):
 
     ARCHIVE_SET = set([ZIP, RAR, _7ZIP])
 
-def getFileExtension(file_name:str, throwError=True):
+def getFileExtension(file_name:str, throwError=True) -> str:
     period_pos = file_name.rfind('.')
 
     if period_pos == -1:
@@ -104,6 +105,11 @@ def getFileExtension(file_name:str, throwError=True):
         return None
     else:
         return file_name[period_pos+1:].lower()
+    
+def getMimeType(file_ext:str) -> str:
+    if file_ext[0] != '.':
+        file_ext = '.'+file_ext
+    return mimetypes.types_map.get(file_ext)
 
 class Bracket_Type(object):
     SQUARE = '['

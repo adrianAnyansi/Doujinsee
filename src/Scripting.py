@@ -113,7 +113,7 @@ class QR_LoadMonitoredFolder(QRunnable):
 
         self.signals.finishedThread.emit()
                 
-
+# NOTE: deprecated
 class ComicDirectoryIngestor(QRunnable):
     "Load all ComicFiles in a directory"
 
@@ -152,6 +152,8 @@ class ComicDirectoryIngestor(QRunnable):
 
         for comicFile in comicFileSet:
             # comic_details = parseDoujinshiFileName(comicFile.filename)
+            raise DeprecationWarning("Do not use this")
+            comic_details = {}
             comic = Comic(DB.getComicId(), comicFile, comic_details=comic_details)
             DB.addComic(comic)
 
@@ -207,12 +209,13 @@ class ComicCreatorRunnable(QRunnable):
         self.logger.debug(f"Ingesting {len(comicFileSet)} comicFiles and creating comic objs")
 
         for comicFile in comicFileSet:
+            raise DeprecationWarning("This ingestor is unused")
             # self.logger.debug(f"Parsing {comicFile.filename} for details")
             # comic_details = parseDoujinshiFileName(comicFile.filename)
             # self.logger.debug(f"Retrieved comic_details {comic_details}")
-            comic = Comic(self.DB.getComicId(), comicFile, comic_details=comic_details)
+            # comic = Comic(self.DB.getComicId(), comicFile, comic_details=comic_details)
             # self.logger.debug(f"Added comic {comic.__dict__}")
-            self.DB.addComic(comic)
+            # self.DB.addComic(comic)
 
         self.signals.finishedThread.emit() # Emit finished here
 

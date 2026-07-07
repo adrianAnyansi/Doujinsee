@@ -164,6 +164,8 @@ class DB_Manager(object):
 
     volumeObjList:List[Volume] = [] # All volumes
 
+    readableById:Dict[str, Readable] = {} # Link all Readables by ID
+
     # ========================================================================
 
     filters:List[SearchFilter] = []
@@ -315,6 +317,7 @@ class DB_Manager(object):
             return
         DB_Manager.comicObjList.append(comic) # Add to total library set
         DB_Manager.comicById[comic.id] = comic
+        DB_Manager.indexReadableID(comic)
         DB_Manager.addReadableIndexes(comic) # Update indexes
         DB_Manager.DB_ANTENNA.comicAddedSgl.emit(comic)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Comic")
@@ -428,6 +431,7 @@ class DB_Manager(object):
         if not volume:
             return
         DB_Manager.volumeObjList.append(volume) # Add to total library
+        DB_Manager.indexReadableID(volume)
         DB_Manager.addReadableIndexes(volume) # TODO: Review
         DB_Manager.DB_ANTENNA.volumeAddedSgl.emit(volume)
         DB_Manager.DB_ANTENNA._itrnAutoSaveSgl.emit("Added Volume")
@@ -473,6 +477,13 @@ class DB_Manager(object):
                 DB_Manager.addComic(readable)
             else:
                 DB_Manager.cls_logger.warning(f"Invalid Readable to be added to DB {readable}")
+
+    def indexReadableID(readable:Readable):
+        "Add readable to dict for quick access by id"
+        DB_Manager.readableById[readable.id] = readable
+
+    def ReadableList() -> List[Readable]:
+        return DB_Manager.comicObjList + DB_Manager.volumeObjList
 
     # ====================================================================================
     # Shelving thingy

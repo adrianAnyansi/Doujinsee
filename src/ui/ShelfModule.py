@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppPalette, AppSettings
 from data.ReadableModule import Readable, Volume
-from data.ComicFileSystem import GIF_Reference, QImageNotFoundError
+from data.ComicFileSystem import QGIF_Ref, QImageNotFoundError
 from Scripting import QThreadSignals
 from ui.FlowLayout import FlowLayout
 from ui.SearchFilterModule import SearchFilter
@@ -1323,8 +1323,8 @@ class ComicReader(QScrollArea):
             qimg:object = self.readable.getPage(self.currPageIdx)
 
             # QMovie needs extra processing
-            if isinstance(qimg, GIF_Reference):
-                qgif:GIF_Reference = qimg
+            if isinstance(qimg, QGIF_Ref):
+                qgif:QGIF_Ref = qimg
                 qrect:QRect = qimg.gif_movie.frameRect()
                 dimensions = f"{qrect.width()}x{qrect.height()}"
                 self.imageFormat.setText(f"{getFileExtension(qgif.filename)} \ {dimensions} \ {bytesToUnits(qgif.sizeInBytes())}") # bytes to MB
@@ -1591,7 +1591,7 @@ class ComicReader(QScrollArea):
         #     qimg = qobj.toImage()
         #     self.resizeImage(qlabel, qimg)
 
-        elif isinstance(qobj, GIF_Reference):
+        elif isinstance(qobj, QGIF_Ref):
             qmovie:QMovie = qobj.getQMovie()
             self.resizeMovie(qlabel, qmovie)
 

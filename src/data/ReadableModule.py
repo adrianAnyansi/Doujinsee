@@ -9,7 +9,7 @@ from pathlib import Path
 from bisect import bisect_left
 from stat import S_IWRITE
 
-from data.ComicFileSystem import ComicFile, QImgLike, QImageNotFoundError
+from data.ComicFileSystem import ComicFile, ComicZipFile, QImgLike, QImageNotFoundError
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
 from util.SearchExpModule import SearchExp
@@ -237,9 +237,9 @@ class Readable(object):
         Raise error if page not loaded without flag
         """
         # TODO: Return QImgLike instead of QImage
-        cf, n_page_idx = self.mapToComicFileAndFileIdx(page_idx)
+        cf, file_idx = self.mapToComicFileAndFileIdx(page_idx)
         try:
-            return cf.getPage(n_page_idx, cacheOnly=cacheOnly)
+            return cf.getPage(file_idx, cacheOnly=cacheOnly)
         except IndexError as ie:
             if dummyPage:
                 return ComicFile.createDummyPage(page_idx)
@@ -251,14 +251,14 @@ class Readable(object):
 
     def hasPage(self, page_idx:int) -> bool:
         "Check page exists within apprioriate comicFile cache"
-        comicFile, page_idx = self.mapToComicFileAndFileIdx(page_idx)
-        return comicFile.hasPage(page_idx)
+        comicFile, file_idx = self.mapToComicFileAndFileIdx(page_idx)
+        return comicFile.hasPage(file_idx)
 
     # NOTE: If multiple comics have a CF open, they shouldn't overstep when unloading a resource
     def unloadPage(self, page_idx:int) -> None:
         "Unload page from ComicFile to free memory"
-        comicFile, page_idx = self.mapToComicFileAndFileIdx(page_idx)
-        comicFile.unloadPage(page_idx)
+        comicFile, file_idx = self.mapToComicFileAndFileIdx(page_idx)
+        comicFile.unloadPage(file_idx)
 
     def unloadAllPages(self) -> None:
         "Unload all pages from all ComicFiles"
@@ -489,6 +489,14 @@ class Readable(object):
             return f"[{', '.join(artist.plainStr for artist in self.details.artists)}] {self.details.title}"
         return f"[Unknown] Readable:{self.id}"
 
+    @property
+    def isSingleZip(self) -> bool:
+        "Return true if source is in a single zip without reorder"
+        # TODO: Re-order/mapping check
+        return (isinstance(self, Comic) and \
+            isinstance(self.comicFile, ComicZipFile) \
+            and not self.comicFile.isRAR)
+            
 # ========================== COMIC =====================================================
 
 

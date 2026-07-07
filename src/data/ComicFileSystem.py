@@ -177,13 +177,13 @@ class ComicFile(object):
         # NOTE: On linux, use st_birthtime
         return datetime.fromtimestamp(self.filepath.stat().st_ctime)
 
-    def hasPage(self, page_idx) -> bool:
+    def hasPage(self, dir_idx) -> bool:
         """
         Return True if page is loaded in the cache
         """
-        return self.loadedPages and (page_idx < len(self.loadedPages)) and (self.loadedPages[page_idx] != None)
+        return self.loadedPages and (dir_idx < len(self.loadedPages)) and (self.loadedPages[dir_idx] != None)
 
-    def getPage(self, page_idx:int, cacheOnly=False) -> QImage:
+    def getPage(self, dir_idx:int, cacheOnly=False) -> QImage:
         """
         Return page from cache or load first.
         If prefetch > 1, get other pages ahead of it 
@@ -194,23 +194,21 @@ class ComicFile(object):
         if self.directoryList == None:
             self.prepFileAccess()
 
-        if page_idx >= self.pageCount:
+        if dir_idx >= self.pageCount:
             raise IndexError("Page out of bounds")
 
-        if not cacheOnly and not self.hasPage(page_idx):
-            self.loadPageToCache(page_idx)
-        
-        # if not cacheOnly: # Removing prefetch logic
-        #     for loadPageIdx in range(page_idx, min(self.pageCount, page_idx+1+self.prefetch)):
-        #         if not self.loadedPages[loadPageIdx]:
-        #             self.loadPageToCache(loadPageIdx)
-        #         if noPrefetch:
-        #             break
+        if not cacheOnly and not self.hasPage(dir_idx):
+            self.loadPageToCache(dir_idx)
             
-        return self.loadedPages[page_idx]
+        return self.loadedPages[dir_idx]
+    
+    def getPageBytes(self, dir_idx:int) -> bytes:
+        """
+        Return the underlying bytes (for OPDS)
+        """
     
     @classmethod
-    def createDummyPage(cls, page_idx:int) -> QImage:
+    def createDummyPage(cls, dir_idx:int) -> QImage:
         "Return a dummy qImage with a page_idx on this"
 
         [w,h] = [300, 300]
@@ -218,22 +216,22 @@ class ComicFile(object):
         qpixmap.fill(Qt.GlobalColor.magenta)
 
         painter = QPainter(qpixmap)
-        painter.drawText(int(w/2), int(h/2), str(page_idx)+'dummy')
+        painter.drawText(int(w/2), int(h/2), str(dir_idx)+'dummy')
         painter.end()
 
         return QImage(qpixmap)
         
 
-    def unloadPage(self, page_idx) -> None:
+    def unloadPage(self, dir_idx) -> None:
         "Free memory used by QImage"
         
-        if page_idx >= self.pageCount:
+        if dir_idx >= self.pageCount:
             raise IndexError("Page out of bounds")
             
-        obj_ref =  self.loadedPages[page_idx]
-        self.loadedPages[page_idx] = None
+        obj_ref =  self.loadedPages[dir_idx]
+        self.loadedPages[dir_idx] = None
         del obj_ref
-        self.classLogger.debug(f"Unloaded qimg from cache {page_idx}")
+        self.classLogger.debug(f"Unloaded qimg from cache {dir_idx}")
 
     def unloadAllPages(self) -> None:
         "Free memory by freeing all resources"
@@ -241,34 +239,31 @@ class ComicFile(object):
             return
 
         self.classLogger.debug(f"Unload all {len(self.loadedPages)} from cache")
-        for page_idx in range(len(self.loadedPages)):
-            obj_ref = self.loadedPages[page_idx]
-            self.loadedPages[page_idx] = None
+        for dir_idx in range(len(self.loadedPages)):
+            obj_ref = self.loadedPages[dir_idx]
+            self.loadedPages[dir_idx] = None
             del obj_ref
 
     def loadAllPagesToCache(self) -> bool:
         "Load all content from the source at once into cache"
         raise NotImplementedError("Function not implemented")
+    
+    def loadPageBytes(self, dir_idx:int) -> bytes:
+        "Load bytes of file from disk. Intended for OPDS"
+        raise NotImplementedError("Function implemented by superclass")
 
-    def loadPage(self, page_num:int) -> QImage:
+    def loadPage(self, dir_idx:int) -> QImage:
         "Load page from source without any cache im. Implemented by subclass"
+        # TODO: Use generic loadpageBytes with bypass for QGIF_Ref
         raise NotImplementedError("Function not implemented")
         
-    def loadPageToCache(self, page_idx:int) -> None:
+    def loadPageToCache(self, dir_idx:int) -> None:
         """
         Load the QImage representing an image at index {page_num} from cache or from file.
         Stores QImage in cache and trims cache
         Use getPage if you want the cache or do prefetch
         """
-        self.loadedPages[page_idx] = self.loadPage(page_idx) # load single page
-
-        # NOTE: Removing prefetch logic
-        # if self.prefetch > 1:      # trim cache func
-        #     self.loadedIdxs.append(page_idx)
-        #     while len(self.loadedIdxs) > self.prefetch:
-        #         self.loadedPages[self.loadedIdxs[0]] = None # Remove from cache
-        #         page_idx = self.loadedIdxs.pop(0)
-        #         self.classLogger.debug(f"Unloaded qimg from cache {page_idx}, limit {self.prefetch}")
+        self.loadedPages[dir_idx] = self.loadPage(dir_idx) # load single page
 
     def deleteFileOnDisk(self) -> None:
         """
@@ -374,7 +369,7 @@ class ComicFile(object):
         return qmovie
 
     @staticmethod
-    def createQMovieFromGIFRef(gif_ref:"GIF_Reference") -> QMovie:
+    def createQMovieFromGIFRef(gif_ref:"QGIF_Ref") -> QMovie:
         """
         Create a buffer, byteArray & QMovie from bytes
         """
@@ -403,7 +398,7 @@ class ComicFile(object):
         
         if isinstance(qImgLike, QImage):
             return qImgLike
-        elif isinstance(qImgLike, GIF_Reference):
+        elif isinstance(qImgLike, QGIF_Ref):
             if qImgLike.absfilename:
                 return ComicFile.createQImageFromReaderFN(qImgLike.absfilename)
             else:
@@ -415,7 +410,7 @@ class ComicFile(object):
             qimg:QImage = qImgLike.currentImage()
             return qimg
 
-class GIF_Reference(object):
+class QGIF_Ref(object):
     """
     Class containing GIF ref/data so to load a QMovie in MainThread
     QMovie's essentially exist as raw_data until the main thread needs it
@@ -455,7 +450,7 @@ class QImgLike(object):
 
     class Type(Enum):
         QIMAGE = QImage
-        GIF_REF = GIF_Reference
+        GIF_REF = QGIF_Ref
 
     def __init__(self, qImgLike:object, type:Type) -> None:
         self.type:QImgLike.Type = type
@@ -547,24 +542,29 @@ class ComicZipFile(ComicFile):
         "Return the size of the zip file on disk"
         return self.filepath.stat().st_size
 
-    def loadPage(self, page_idx:int) -> QImage:
+    def loadPage(self, dir_idx:int) -> QImage:
         "Loads and returns page as QImage from zip archive"
         self.openZip()
-        self.classLogger.debug(f"Loading {page_idx} from {self.type} file")
-        img_file_ext = getFileExtension(self.directoryList[page_idx])
+        self.classLogger.debug(f"Loading {dir_idx} from {self.type} file")
+        img_file_ext = getFileExtension(self.directoryList[dir_idx])
         
         try:
-            img_bytes = self.zip.read(self.directoryList[page_idx])
+            img_bytes = self.zip.read(self.directoryList[dir_idx])
         except NotImplementedError as nie: # Error is thrown with deflate64 decompression
-            self.classLogger.info(f"Unsupported compress_type: {self.zip.infolist()[page_idx].compress_type}. Fallback to 7z decompressor")
-            img_bytes = Read7ZipFile(self.filepath).read(self.directoryList[page_idx])
+            self.classLogger.info(f"Unsupported compress_type: {self.zip.infolist()[dir_idx].compress_type}. Fallback to 7z decompressor")
+            img_bytes = Read7ZipFile(self.filepath).read(self.directoryList[dir_idx])
 
         if img_file_ext.lower() == File_Formats.GIF: # So Qt is very precise here, otherwise a crash occurs
-            return GIF_Reference(trueFilename=self.directoryList[page_idx], file_bytes=img_bytes)
+            return QGIF_Ref(trueFilename=self.directoryList[dir_idx], file_bytes=img_bytes)
         else:
             return ComicFile.createQImageFromReader(img_bytes, img_file_ext)
 
     # TODO: Overload zip so the qmovie & obj refs will be deleted
+    
+    def loadPageBytes(self, dir_idx):
+        self.openZip()
+        self.classLogger.debug(f"Loading {dir_idx} [bytes] from {self.type} file")
+        return self.zip.read(self.directoryList[dir_idx])
 
     def __del__(self):
         "Close Zip file just in case as a destructor"
@@ -627,18 +627,22 @@ class ComicFolderFile(ComicFile):
             return dir_size
 
         return sumDir(self.filepath)
-        
+    
+    def loadPageBytes(self, dir_idx) -> bytes:
+        self.classLogger.debug(f"Loading page {dir_idx} from folder")
+        img_bytes:bytes = open(str(self.folder / self.directoryList[dir_idx]), mode="rb", buffering=0).read()
+        return img_bytes
 
-    def loadPage(self, page_idx) -> QImage:
+    def loadPage(self, dir_idx:int) -> QImage:
         "Loads and returns page as qimage from folder"
-        self.classLogger.debug(f"Loading page {page_idx} from folder")
-        img_file_ext:str = getFileExtension(self.directoryList[page_idx])
+        self.classLogger.debug(f"Loading page {dir_idx} from folder")
+        img_file_ext:str = getFileExtension(self.directoryList[dir_idx])
 
         if img_file_ext.lower() == File_Formats.GIF:
-            return GIF_Reference(trueFilename=self.directoryList[page_idx], absfilename=str(self.filepath / self.directoryList[page_idx]))
+            return QGIF_Ref(trueFilename=self.directoryList[dir_idx], absfilename=str(self.filepath / self.directoryList[dir_idx]))
         else:
             # NOTE: No buffer, reading the entire file as a 
-            img_bytes:bytes = open(str(self.folder / self.directoryList[page_idx]), mode="rb", buffering=0).read()
+            img_bytes:bytes = open(str(self.folder / self.directoryList[dir_idx]), mode="rb", buffering=0).read()
             return ComicFile.createQImageFromReader(img_bytes, img_file_ext)
             # return ComicFile.createQImage(img_bytes, img_file_ext)
 
@@ -646,9 +650,9 @@ class ComicFolderFile(ComicFile):
         "Loads all pages through the loadPage function from disk"
 
         self.classLogger.debug(f"Loading all {self.pageCount} pages from folder")
-        for page_idx in range(len(self.loadedPages)):
-            if self.loadedPages[page_idx] != None:
-                self.loadPageToCache(page_idx)
+        for dir_idx in range(len(self.loadedPages)):
+            if self.loadedPages[dir_idx] != None:
+                self.loadPageToCache(dir_idx)
         return True
 
     def deleteFileOnDisk(self) -> None:

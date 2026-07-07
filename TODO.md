@@ -12,6 +12,9 @@ Tag UX could get some improvements (old note)
 Finish up the Shelves implementation
 
 # Work for today-ish
+  - Implement page streaming
+  - Remove double threading from Flask
+
   - Make the tag symbol separate from searching
   - color grouping code logic?
     - this code needs to be written from scratch then
