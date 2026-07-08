@@ -40,6 +40,7 @@ from dds_utils import Image_Framing, LLNode, fuzz, \
     genRandomStr, getFirstTrue, is_release, GLOBAL_REF_OBJECT, PerfTimer, bytesToUnits, \
         ternaryIfIfElse, getDataFile, NEWLINE, getFileExtension
 from util.SearchExpModule import SearchExp
+from util.compat import deprecated
 from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
 from ui.ReadableEditModule import DetailsPane, QuickTagPanel
 
@@ -546,6 +547,7 @@ class ReadableLibrary(QScrollArea):
         self.panelList.append(comicPanel)
         self.fLayout.addWidget(comicPanel)
         
+        # TODO: Why is there separate logic for filtering
         # NOTE: Need to pre-filter some attributes
         if not self.virtualFilterBool and comicPanel.readable.isVirtual:
             FlowLayout.setHiddenFlag(comicPanel, True)
@@ -564,8 +566,9 @@ class ReadableLibrary(QScrollArea):
         # Make sure comicPanel reacts to search query on input
         # TODO: Does not work with searchExp
         if self.lastSearchStr:
-            # comicPanel.setDisabled(not ReadableLibrary.isSearchTxtInReadable(readable, self.lastSearchStr))
-            FlowLayout.setHiddenFlag(comicPanel, not ReadableLibrary.isSearchTxtInReadable(readable, self.lastSearchStr))
+            FlowLayout.setHiddenFlag(comicPanel, 
+                not ReadableLibrary.isSearchTxtInReadable(
+                    readable, self.lastSearchStr))
         
         QApplication.processEvents()
         # self.containerWidget.setUpdatesEnabled(True)
@@ -658,7 +661,7 @@ class ReadableLibrary(QScrollArea):
     def updatedComic(self, upd_readable:Readable, prop_name:str):
         "Depending the shelf_filter, might add/remove this comic from the DB"
 
-        # 1st, is readable being displayed* or not
+        # TODO: 1st, is readable being displayed* or not
         # 2nd, does it match the shelf_filter
         #      based on both, addComic or removeComic then 
         pass
@@ -673,7 +676,7 @@ class ReadableLibrary(QScrollArea):
         currDisplayList = [comicPanel.readable for comicPanel in self.panelList if not comicPanel.isHidden()]
         len_comics:int = len(currDisplayList)
 
-        for i in range(10): # number of retries (calc chances)
+        for _i in range(10): # number of retries (calc chances)
             randNum:int = randint(0, len_comics-1)
             if currDisplayList[randNum] not in self.randomComicChosen:
                 break
@@ -913,13 +916,12 @@ class ReadableLibrary(QScrollArea):
         self.containerWidget.show()
 
 
-
+    @deprecated("use filterAllLibrary, contains shelf filter + text logic")
     def filterLibrary(self, search_txt:str, currFilterId:int=None):
         "Filter current library to show relevant comics"
 
         # currFilterId = currFilterId
         # self.logger.info(f"Starting filter txt:{search_txt} id:{currFilterId}")
-
 
         def filterInterrupt() -> bool:
             interruptChk = currFilterId != self.filterId
@@ -993,7 +995,7 @@ class ReadableLibrary(QScrollArea):
         """
         Return True if the Readable matches this search_txt
         """
-
+        # TODO: Deprecate, slow version
         searchableStringList = [readable.details.title.lower(), readable.details.jpnTitle.lower()]
         allIndexStrs = [n.lower() for n in readable.details.artists.strList + readable.details.tags.strList +readable.details.groups.strList]
         allSearchableStrs = searchableStringList + allIndexStrs
@@ -1002,6 +1004,7 @@ class ReadableLibrary(QScrollArea):
 
     # --------------- Debug stuff ------------------------------------
 
+    @deprecated("Debug testing")
     def outputThreads(self):
         "Tracking how long it takes for panel to load in callback"
         # Will remove this, debug only

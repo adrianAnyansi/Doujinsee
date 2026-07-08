@@ -1,9 +1,12 @@
 #Readable Module
 
+from io import BytesIO
+from zipfile import ZIP_STORED, ZIP_DEFLATED, ZipFile
+
 from PyQt6.QtGui import QImage, QMovie
 from PyQt6.QtCore import Qt, pyqtSignal, QObject
 from datetime import datetime
-from typing import Dict, Optional, Set, List, Tuple, Any, Sequence, Union
+from typing import IO, Dict, Optional, Set, List, Tuple, Any, Sequence, Union
 import logging
 from pathlib import Path
 from bisect import bisect_left
@@ -13,7 +16,7 @@ from data.ComicFileSystem import ComicFile, ComicZipFile, QImgLike, QImageNotFou
 from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
 from util.SearchExpModule import SearchExp
-from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, \
+from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, getFileExtension, \
                         pageFnBreakSort, getFirstTrue
 
 class Readable(object):
@@ -348,6 +351,27 @@ class Readable(object):
             currChain = currChain.next
 
         return SearchExp.Eval(propValues, validSearchChain)
+    
+    def matchGenericText(self, search_txt:str) -> bool:
+        "Helper: Match text in title/artists/tags"
+
+        if search_txt == "":
+            return True
+        # Setup ordered array of checks
+        searchStrList:List[str] = [
+            self.details.title,
+            *self.details.artists.strList,
+            *self.details.tags.strList,
+            *self.details.groups.strList,
+            self.details.jpnTitle
+        ]
+
+        match_txt = search_txt.lower()
+        # Iterator evals only during check
+        matched = next((True for detail_txt in searchStrList 
+                       if match_txt in detail_txt.lower()), False)
+
+        return matched
 
     # ======= THUMBNAIL ============
 
@@ -491,11 +515,52 @@ class Readable(object):
 
     @property
     def isSingleZip(self) -> bool:
-        "Return true if source is in a single zip without reorder"
-        # TODO: Re-order/mapping check
-        return (isinstance(self, Comic) and \
-            isinstance(self.comicFile, ComicZipFile) \
-            and not self.comicFile.isRAR)
+        "Return true if source is in a single zip without reorder*"
+        return (isinstance(self, Comic) and 
+            isinstance(self.comicFile, ComicZipFile) and
+            self.comicFile.type is ComicFile.ZIP_FILE and
+            self.hasSequentialPageMapping
+            )
+
+    @property
+    def hasSequentialPageMapping(self) -> bool:
+        "Return true if pageMapping is increasing by 1 with no internal gaps."
+        if self.pageMapping is None:
+            return False
+        if len(self.pageMapping) <= 1:
+            return True
+
+        start_idx = self.pageMapping[0]
+        return all(page_idx == start_idx + offset for offset, page_idx in enumerate(self.pageMapping))
+    
+    def CreateZIPFile(self, 
+                      createZIP=True, 
+                      compression_level=ZIP_STORED) -> IO[bytes]:
+        """
+        If a single zip on file with no pageMapping changes, return bytes
+        If not, create zip in memory 
+        If createZIP = False, throw exception if zip needs to be created
+        """
+
+        if isinstance(self, Comic) and self.isSingleZip:
+            return open(self.comicFile.absPath, 'rb')
+        else:
+            if not createZIP:
+                raise FileNotFoundError(f"ZIP is not on disk for readable {self}, createZIP is disabled.")
+            zip_buffer = BytesIO()
+            max_digits:int = len(str(self.pageCount))
+            # NOTE: Test compression level vs file-size
+            with ZipFile(zip_buffer, "w", compresslevel=compression_level) as zf:
+                # TODO: Add feature to change image type here
+                for w_idx, file_idx in enumerate(self.pageMapping):
+                    cf, file_idx = self.mapToComicFileAndFileIdx(w_idx)
+                    page_bytes = cf.loadPageBytes(file_idx)
+                    image_ext = getFileExtension(cf.directoryList[file_idx])
+                    w_prefix = str(w_idx+1).zfill(max_digits)
+                    w_filename = f"{w_prefix}.{image_ext}"
+                    zf.writestr(w_filename, page_bytes)
+            zip_buffer.seek(0)
+            return zip_buffer
             
 # ========================== COMIC =====================================================
 
@@ -1204,3 +1269,31 @@ class Volume(Readable):
             if page_idx < comic.pageCount+pg_st:
                 return (comic, c_idx)
             pg_st += comic.pageCount
+
+
+class ReadableSearch(object):
+    "Helper class to search through Readable objects"
+
+    # TODO: Caching maybe?
+
+    def GenericSearchMatch(search_txt:str, 
+                      readable_list:List[Readable]
+                      ) -> List[Readable]:
+        "Quickly search all the top-level fields of a Readable"
+
+        return [read for read in readable_list 
+                if read.matchGenericText(search_txt)]
+    
+    def SearchExpMatch(searchExp:SearchExp.Chain, 
+                       readable_list:List[Readable]) -> List[Readable]:
+        "Return readables matching searchChain. Does not check valid"
+
+        return [read for read in readable_list
+                  if read.matchSearchChain(searchExp)]
+    
+    def checkIfSearchExp(search_txt:str) -> Optional[SearchExp.Chain]:
+        "If this evaluates to a chain, return the valid chain else None"
+        searchExpChain = SearchExp.ParseText(search_txt)
+        if searchExpChain and searchExpChain.isChainAlmostValid():
+            validChain = SearchExp.Validate(searchExpChain, getPartial=True)
+            return validChain

@@ -7,27 +7,29 @@ from io import BytesIO
 from typing import IO, Dict, List, Tuple
 import uuid
 import mimetypes
+from zipfile import ZipFile
 
 from data.ComicFileSystem import ComicFile, ComicZipFile
 from data.DatabaseModules import DB_Manager
-from data.ReadableModule import Readable, Comic, Volume
+from data.ReadableModule import Readable, Comic, ReadableSearch, Volume
 from xml.etree.ElementTree import ElementTree, Element
 import xml.etree.ElementTree as ET
 from data.AppSettings import AppSettings
-from dds_utils import File_Formats, getFileExtension
+from dds_utils import File_Formats, MimeType, getFileExtension
 
 class OPDSConstants:
     "Constants for OPDS"
-    OPDS_NAMESPACE = "http://www.w3.org/2005/Atom"
+    OPDS_ATOM_NS = "http://www.w3.org/2005/Atom"
     OPDS_CATALOG_TYPE = "application/atom+xml;profile=opds-catalog;kind=navigation"
     OPDS_ENTRY_TYPE = "application/atom+xml;profile=opds-catalog;kind=acquisition"
     COVER_IMAGE = "http://opds-spec.org/image"
     COVER_THUMBNAIL = "http://opds-spec.org/image/thumbnail"
     ACQUISITION = "http://opds-spec.org/acquisition"
+    OPEN_SEARCH = "http://a9.com/-/spec/opensearch/1.1/"
 
 RouteResponse = Tuple[int, str, bytes] # (status_code, content_type, body)
 
-def CreateElement(tag:str, attrib:dict={}, body_text:str=None) -> Element:
+def ElementWBody(tag:str, body_text:str=None, attrib:dict={}) -> Element:
     "Helper function to create XML element with optional attr and body text"
     elem = Element(tag, attrib)
     if body_text:
@@ -38,12 +40,19 @@ def CreateElement(tag:str, attrib:dict={}, body_text:str=None) -> Element:
 class OPDSLibrary(object):
     "Manages the OPDS Read Only module"
 
-    def __init__(self, library:List[Readable], enable_pse:bool=True):
+    ROOT_HASH:str = None
+
+    def __init__(self, library:List[Readable],
+                enable_pse:bool=True,
+                enable_search:bool=True):
         "Create a OPDS Module Library"
 
         self.library = library
         # Enable PSE (Page Sequence Extension) for OPDS
         self.enable_pse = enable_pse
+        self.enable_search = enable_search
+
+        OPDSLibrary.ROOT_HASH = OPDSLibrary.HashRootLoc()
 
     # def get_opds_routes():
     #     "Get the OPDS routes for the server"
@@ -88,18 +97,22 @@ class OPDSLibrary(object):
             root.attrib["xmlns:pse"] = "http://vaemendis.net/opds-pse/ns"
 
         
-        root.append(CreateElement("id", body_text=f"urn:uuid:Doujinsee-OPDS-Library:{OPDSLibrary.HashRootLoc()}")) # TODO: Is unique UUID required? What caching is occurring
-        root.append(CreateElement("title", body_text="Doujinsee Library"))
+        root.append(ElementWBody("id", f"urn:uuid:Doujinsee-OPDS-Library:{OPDSLibrary.HashRootLoc()}")) # TODO: Is unique UUID required? What caching is occurring
+        root.append(ElementWBody("title", "Doujinsee Library"))
         # datetime.utcnow()
-        root.append(CreateElement("updated", body_text=datetime.now(timezone.utc).isoformat(timespec="seconds"))) # TODO: Grab the library updated time
+        root.append(ElementWBody("updated", datetime.now(timezone.utc).isoformat(timespec="seconds"))) # TODO: Grab the library updated time
         root.append(Element("author"))
         root[-1].append(
-            CreateElement("name", body_text="Doujinsee-OPDS-Server"))
+            ElementWBody("name", "Doujinsee-OPDS-Server"))
 
         # Links/Navigation
-        root.append(CreateElement("link", {"rel":"self", "href":"/opds", "type":OPDSConstants.OPDS_CATALOG_TYPE}))
-        root.append(CreateElement("link", {"rel":"start", "href":"/opds", "type":OPDSConstants.OPDS_CATALOG_TYPE,
+        root.append(Element("link", {"rel":"self", "href":"/opds", "type":OPDSConstants.OPDS_CATALOG_TYPE}))
+        root.append(Element("link", {"rel":"start", "href":"/opds", "type":OPDSConstants.OPDS_CATALOG_TYPE,
                                            "title": "Start Page"}))
+        
+
+        if self.enable_search:
+            root.append(OPDSLibrary.GetOPDSSearchLink())
 
         # Generate folders, might be required
         # folders = OPDSLibrary.generate_folders(self.library)
@@ -125,17 +138,17 @@ class OPDSLibrary(object):
         return OPDSLibrary.ReturnXMLStr(entry_tree)
     
 
-    def opds2_root(self) -> str:
+    def opds_root_v2(self) -> str:
         "Get OPDS JSON root"
         root_dict = {}
         root_dict["metadata"] = {"title": "Doujinsee root"}
         root_dict["links"] = [
-            OPDSLibrary.CreateNavLink2("self", "/opds")
+            OPDSLibrary.CreateNavLink_v2("self", "/opds")
         ]
         # TODO: Entries here
 
 
-    def CreateNavLink2(rel:str, href:str, type:str="application/opds+json") -> Dict[str, str]:
+    def CreateNavLink_v2(rel:str, href:str, type:str="application/opds+json") -> Dict[str, str]:
         "Helper to create nav links"
         return {
             rel: rel,
@@ -151,26 +164,34 @@ class OPDSLibrary(object):
                 folders.add(readable.folder)
         return list(folders)
     
-    def GetOPDSEntry(readable:Readable, root_hash:int) -> Element:
+    def GetOPDSEntry(readable:Readable, root_hash:int=None) -> Element:
         "Get OPDS entry for a readable"
         entry:Element = Element("entry")
-        entry.append(CreateElement("id", body_text=f"rid:{root_hash}:readable:{readable.id}"))
-        entry.append(CreateElement("title", body_text=readable.getFullTitle()))
+        root_hash = OPDSLibrary.ROOT_HASH if root_hash is None else root_hash
+        entry.append(ElementWBody("id", f"rid:{root_hash}:readable:{readable.id}"))
+        entry.append(ElementWBody("title", readable.getFullTitle()))
 
         updated_date = (readable.downloadDate if isinstance(readable, (Comic, Volume)) else datetime.now(timezone.utc)).isoformat()
         # updated_date = datetime.now(timezone.utc).isoformat()
         # NOTE: Readest does not update icons unless this is changed
-        entry.append(CreateElement("updated", body_text=updated_date)) #TODO: Update once time is saved on readable
+        entry.append(ElementWBody("updated", updated_date)) #TODO: Update once time is saved on readable
 
         # TODO: Summary is required 
         # TODO: Put tag details + full title/etc
-        entry.append(CreateElement("summary", {"type":"text"},
-                                   body_text="---"))
-                                #    body_text=", ".join([tag.true_str for tag in readable.details.tags])))
+        entry.append(ElementWBody("summary",
+            f"""
+            {readable.details.title}
+            ------------
+            Artists: {', '.join([a.true_str for a in readable.details.artists])}
+            Tags: {", ".join([tag.true_str for tag in readable.details.tags])}
+            """,
+                        {"type":"text"}
+                                   ))
+                                
 
         for artist in readable.details.artists:
             author = Element("author")
-            author.append(CreateElement("name", body_text=artist.plainStr))
+            author.append(ElementWBody("name", artist.plainStr))
             entry.append(author)
 
         # NOTE: Figure out nicer ways to use & search this
@@ -189,17 +210,17 @@ class OPDSLibrary(object):
                 "type":img_mimetype}))
 
         # Add download link (for cbz only)
-        if readable.isSingleZip:
-            entry.append(Element("link", {
-                "rel":OPDSConstants.ACQUISITION, 
-                "href":f"/opds/readable/{readable.id}", 
-                "title": "CBZ",
-                "type":OPDSLibrary.get_mime_type(readable)}))
-            entry.append(Element("link", {
-                "rel":OPDSConstants.ACQUISITION, 
-                "href":f"/opds/readable/{readable.id}", 
-                "title": "Raw Zip",
-                "type":"application/zip"}))
+        # if readable.isSingleZip:
+        entry.append(Element("link", {
+            "rel":OPDSConstants.ACQUISITION, 
+            "href":f"/opds/readable/{readable.id}", 
+            "title": "CBZ",
+            "type":OPDSLibrary.get_mime_type(readable)}))
+        entry.append(Element("link", {
+            "rel":OPDSConstants.ACQUISITION, 
+            "href":f"/opds/readable/{readable.id}", 
+            "title": "Raw Zip",
+            "type":"application/zip"}))
             
         # Testing for Moon+ Reader issues
         # entry.append(Element("link", {
@@ -210,12 +231,11 @@ class OPDSLibrary(object):
         # }))
 
         # Add Page Streaming extension
-        # TODO: For Volume, need a better way to get first page
         if isinstance(readable, (Comic, Volume)):
             # Get the first page and the image type
-            _cf, first_file_idx = readable.mapToComicFileAndFileIdx(0)
-            _cf.calcDirectoryList()
-            pg_filename = _cf.directoryList[first_file_idx]
+            cf, first_file_idx = readable.mapToComicFileAndFileIdx(0)
+            cf.calcDirectoryList()
+            pg_filename = cf.directoryList[first_file_idx]
             file_ext = getFileExtension(pg_filename)
             mimetype = mimetypes.types_map['.'+file_ext]
 
@@ -229,32 +249,111 @@ class OPDSLibrary(object):
         
         return entry
     
+    def GetOPDSSearchLink() -> Element:
+        "Generate the template for search queries"
 
-    def GetOPDS2Entry(readable:Readable) -> Dict[str, str]:
+        link = Element("link",
+            {"rel":"search",
+            "href":"/opds/search",
+            "type":"application/opensearchdescription+xml"})
+        
+        return link
+
+    def GetOPDSSearchDoc() -> str:
+        "Create page needed for searching"
+
+        search = Element("OpenSearchDescription", {
+            "xmlns": OPDSConstants.OPEN_SEARCH
+        })
+        search.extend([
+            ElementWBody("ShortName", "Doujinsee Search+Exp"),
+            ElementWBody("Description", "Use Generic search to search all titles/authors/tags equally. \n Use SearchExp for expression based searchs"),
+            ElementWBody("Contact", "me"),
+            Element("Query", {"role":"example", "searchTerms":"Jesse"})
+        ])
+
+        search.append(
+            Element("Url", {"type":"application/atom+xml;profile=opds-catalog;kind=acquisition", "template":"/opds/search?q={searchTerms}"})
+        )
+
+        entry_tree = ElementTree(search)
+        return OPDSLibrary.ReturnXMLStr(entry_tree)
+    
+    def GetOPDSSearchResults(search_query:str) -> str:
+        "Given a searchTerm, return results or default"
+        feed = Element("feed", {
+            "xmlns":OPDSConstants.OPDS_ATOM_NS
+        })
+
+        feed.extend([
+            ElementWBody("title", f"Search Results - {search_query}"),
+            ElementWBody("id", f"uuid:doujinsee:search:{search_query}"),
+            ElementWBody("updated", datetime.now(timezone.utc).isoformat()),
+            Element("link", {
+                "rel": "search",
+                "title": "OpenSearch Description",
+                "type": "application/opensearchdescription+xml",
+                "href": "/opds/search"
+            }),
+            Element("link", {
+                "rel": "self",
+                "type": OPDSConstants.OPDS_ENTRY_TYPE,
+                "href": f"/opds/search?q={search_query}"
+            }),
+            Element("link", {
+                "rel": "start",
+                "type": OPDSConstants.OPDS_CATALOG_TYPE,
+                "href": f"/opds"
+            }),]
+        )
+
+        author = Element("author")
+        author.extend([
+            ElementWBody("name", "Doujinsee Search Result")
+        ])
+        feed.append(author)
+
+        readable_list = DB_Manager.ReadableList()
+        validChain = ReadableSearch.checkIfSearchExp(search_query)
+        filteredList = []
+        if validChain:
+            filteredList = ReadableSearch.SearchExpMatch(validChain, readable_list)
+        else: 
+            filteredList = ReadableSearch.GenericSearchMatch(search_query, readable_list)
+        
+        if (len(filteredList) > 0):
+            feed.append(
+                ElementWBody("totalResults", 
+                            str(len(filteredList)),
+                            {"xmlns": OPDSConstants.OPEN_SEARCH})
+            )
+            root_hash = OPDSLibrary.HashRootLoc()
+            for readable in filteredList:
+                feed.append(
+                    OPDSLibrary.GetOPDSEntry(readable, root_hash)
+                )
+
+        entry_root = ElementTree(feed)
+        return OPDSLibrary.ReturnXMLStr(entry_root)
+
+    def GetOPDSEntry_v2(readable:Readable) -> Dict[str, str]:
         "Return publication"
 
         pub_root = {}
 
         link = {}
-        
-
+    
     def GetOPDSCBZFile(readable:Readable) -> Tuple[IO[bytes], str]:
         "Get the CBZ file for a readable"
-        if isinstance(readable, Comic):
-            # TODO: If the pageList is not the same, need to generate a new CBZ file with the correct page order
-            if isinstance(readable.comicFile, ComicZipFile):
-                if readable.comicFile.isRAR:
-                    # TODO: Convert to comic file and rezip
-                    raise NotImplementedError("RAR to CBZ conversion not implemented yet")
-                else:
-                    zip_file = open(readable.comicFile.absPath, 'rb')
-                    return zip_file, File_Formats.ZIP
-                    # return readable.comicFile.zip, File_Formats.CBZ
-            else: # Is folder
-                # TODO: Zip and return file
-                raise NotImplementedError("Folder to CBZ conversion not implemented yet")
-        else:
+
+        # NOTE: Use helper function to get/create a zip
+        try:
+            return (readable.CreateZIPFile(
+                True
+            ), MimeType.ZIP)
+        except FileNotFoundError:
             return None
+        return None
         
     def GETOPDSPageFile(readable_id:str, page_idx:int) -> Tuple[IO[bytes], str]:
         "Get a page file with its extension"

@@ -65,6 +65,7 @@ class OPDSServer():
             self.app.add_url_rule('/opds/cover/<cover_filename>', endpoint='get_opds_cover', view_func=self.get_opds_cover)
             self.app.add_url_rule('/opds/stream/<readable_id>', endpoint='get_opds_page', view_func=self.get_opds_page)
             self.app.add_url_rule('/favicon.ico',  view_func=self.get_icon)
+            self.app.add_url_rule('/opds/search', view_func=self.get_search_doc)
             self.app._opds_routes_registered = True
 
     def run(self):
@@ -103,17 +104,17 @@ class OPDSServer():
     def get_opds_cbz_file(self, readable_id:str) -> Response:
         "Get a CBZ file for a readable by ID"
         # FIXME: Really hacky, get from hash map
-        readable = DB_Manager.readableByID.get(readable_id)
+        readable = DB_Manager.readableById.get(readable_id)
         # readable = next((r for r in self.library if r.id == readable_id), None)
         if not readable:
             abort(404)
 
         (zipfile, mimetype) = OPDSLibrary.GetOPDSCBZFile(readable)
+        # TODO: Better translation into CBZ if required
         return send_file(zipfile, 
-                         mimetype='application/zip',
+                         mimetype="application/x-cbz",
                          as_attachment=True,
-                         # Use the readable's full title for the download name
-                         download_name=f"{readable.getFullTitle()}.cbz"
+                         download_name=f"{readable.getFullTitle()}.cbz" # Use the full title for the download name
                         )
 
     def get_opds_cover(self, cover_filename):
@@ -127,7 +128,7 @@ class OPDSServer():
             cover_path.absolute(),
             mimetype='image/png'  # TODO: Determine the correct mimetype based on the file extension
         )
-        resp.headers.add('Access-Control-Allow-Origin', '*')
+        resp.headers.add('Access-Control-Allow-Origin', '*') # Dunno if this does anything btw
         return resp
     
     def get_opds_page(self, readable_id:str):
@@ -142,6 +143,22 @@ class OPDSServer():
             img_bytes,
             mimetype=mimetype
         )
+    
+    def get_search_doc(self):
+        "Get search root doc with/without params"
+        search_query = request.args.get("q", None)
+        if search_query is None:
+            search_query = request.args.get("query", None) # Default from Readest & Episteme
+        
+        if search_query is not None:
+            xml_str = OPDSLibrary.GetOPDSSearchResults(search_query)
+            resp_mimetype = 'application/atom+xml; charset=utf-8'
+        else:
+            xml_str = OPDSLibrary.GetOPDSSearchDoc()
+            resp_mimetype = 'application/opensearchdescription+xml; charset=utf-8'
+        return Response(xml_str, 
+                        status=200, 
+                        mimetype=resp_mimetype)
 
 
 if __name__ == '__main__':

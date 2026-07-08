@@ -202,11 +202,6 @@ class ComicFile(object):
             
         return self.loadedPages[dir_idx]
     
-    def getPageBytes(self, dir_idx:int) -> bytes:
-        """
-        Return the underlying bytes (for OPDS)
-        """
-    
     @classmethod
     def createDummyPage(cls, dir_idx:int) -> QImage:
         "Return a dummy qImage with a page_idx on this"
@@ -560,7 +555,7 @@ class ComicZipFile(ComicFile):
             return ComicFile.createQImageFromReader(img_bytes, img_file_ext)
 
     # TODO: Overload zip so the qmovie & obj refs will be deleted
-    
+
     def loadPageBytes(self, dir_idx):
         self.openZip()
         self.classLogger.debug(f"Loading {dir_idx} [bytes] from {self.type} file")

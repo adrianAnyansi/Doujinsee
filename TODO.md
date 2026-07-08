@@ -3,16 +3,22 @@ Disclaimer
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
 # Current thoughts
-Been a while- I'm stuck in a place where I'd really like mobile support, so OPDS is on the mind
-  Hopefully it's small to do so will work
 
-I have no progress on QML, I wish I had a plan
-  See for previous notes in [QML](#QML transition)
+Dude have you tried not being smart and just writing down what needs to be done? I'm getting so distracted by random things to improve when the work is simple.
+
+FYI OPDS is almost done, but just need search and pagination.
+
+QML needs a transition plan + AI probably helping to replace things correctly. I'll start with small things like Tag/TableView that I've wanted to replace without downstream issues. (there were no previous notes btw)
+
 Tag UX could get some improvements (old note)
 Finish up the Shelves implementation
 
 # Work for today-ish
-  - Implement page streaming
+  - Add search results from generic search/searchExp
+    - Probably remove the different terms, one term
+    - Using Kavita atm to figure what the system is doing, it seems like multiple searchTerms aren't suggested
+  - Add the default grouping for folders? Or at least a recently added would be cool
+  
   - Remove double threading from Flask
 
   - Make the tag symbol separate from searching
@@ -22,6 +28,13 @@ Finish up the Shelves implementation
   - UserParser will be worked on later but still move to new file
 
 # Active thoughts
+
+## ComicInfo
+https://anansi-project.github.io/docs/category/comicinfo
+Do some minor conversion
+Also try and do some Divina(?) conversion for my current metadata, to match a standard
+github.com/readium/webpub-manifest/blob/master/profiles/divina.md
+Since dunno about tags though
 
 ## Random thoughts from the past  
 - I really hate the TableWidget implementation so I'll write my own sometime
