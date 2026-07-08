@@ -151,7 +151,7 @@ class OPDSServer():
             search_query = request.args.get("query", None) # Default from Readest & Episteme
         
         if search_query is not None:
-            xml_str = OPDSLibrary.GetOPDSSearchResults(search_query)
+            xml_str = OPDSLibrary.GetOPDSSearchResults(search_query.strip())
             resp_mimetype = 'application/atom+xml; charset=utf-8'
         else:
             xml_str = OPDSLibrary.GetOPDSSearchDoc()

@@ -58,7 +58,8 @@ Since dunno about tags though
     Fix centered UI for icons & etc (later)
 
 # BIG BAD BUG LIST
-
+- Deletion from the DB view is terrible, I need it from detail view
+- Readable with missing comicFile has no errors, does not open and crashes OPDS
 - Readable changing title does not retrigger the filter, meaning that new Volumes are added & filtered under under the old name
 Would need to trigger an individual filter for this Readable which would also override the virtualFlag
 - Opening a GIF in pageEditor crashes it as the GIF_Reference cannot be viewed

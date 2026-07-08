@@ -1,4 +1,4 @@
-from enum import Enum
+from enum import Enum, StrEnum
 from functools import reduce
 import heapq
 import mimetypes
@@ -36,6 +36,7 @@ class Image_Framing(object):
     SQUARE = 1.4
     HORIZONTAL = 2
 
+
 class IconSettings(object):
     "Status"
     TINY_ICON_SZ = (48,48)
@@ -50,6 +51,7 @@ class IconSettings(object):
     MED_ICON_W = MED_ICON_H * Image_Framing.VERTICAL
     MED_ICON_SZ = (MED_ICON_W, MED_ICON_H)
 
+
 class ReadableColorScheme(object):
 
     ZIP = QColor.yellow
@@ -57,9 +59,11 @@ class ReadableColorScheme(object):
     FOLDER = QColor.red
     MISSING = QColor.red
 
+
 class ComicLanguageEnum(object):
     ENGLISH = 0
     JAPANESE = 1
+
 
 class PageTypes(object):
     COVER = 0
@@ -68,9 +72,8 @@ class PageTypes(object):
     SPREAD = 3
     BACK = 4
 
-class File_Formats(object):
-    UNKNOWN = None
 
+class File_Formats(StrEnum):
     WEBP = 'webp'
     PNG = 'png'
     JPG = 'jpg'
@@ -78,33 +81,131 @@ class File_Formats(object):
 
     BMP = 'bmp' # Dont use this actually, its here for completeness/testing
     SVG = 'svg' # Dont use this either, best used for icons
-
-    IMAGE_SET = set([WEBP, PNG, JPG, JPEG])
+    APNG = 'apng'
+    ICO = 'ico'
 
     GIF = 'gif'
     MP4 = 'mp4'
-    
-    IMAGE_LIKE_SET = set([WEBP, PNG, JPG, JPEG, GIF])
-
-    MOVIE_SET = set([GIF, MP4])
 
     ZIP = 'zip'
     RAR = 'rar'
     _7ZIP = '7z'
     CBZ = 'cbz'
 
-    ARCHIVE_SET = set([ZIP, RAR, _7ZIP])
+    @classmethod
+    def getFileExtension(cls, file_name:str, throwError:bool=True) -> Optional["File_Formats"]:
+        """
+        Parse a filename/path and return the matching File_Formats enum.
+        String parsing is intentionally used here for speed.
+        """
+        last_sep = max(file_name.rfind('/'), file_name.rfind('\\'))
+        base_name = file_name[last_sep + 1:]
+        dot_pos = base_name.rfind('.')
 
-def getFileExtension(file_name:str, throwError=True) -> str:
-    period_pos = file_name.rfind('.')
+        # Reject missing extensions, hidden files (e.g. .gitignore), and trailing dots.
+        if dot_pos <= 0 or dot_pos >= len(base_name) - 1:
+            if throwError:
+                raise Exception(f"No file extension was found in {file_name}")
+            return cls.UNKNOWN
 
-    if period_pos == -1:
-        if throwError:
-            # TODO: Throw better error
-            raise Exception(f"No file extension was found in {file_name}")
-        return None
-    else:
-        return file_name[period_pos+1:].lower()
+        suffix = base_name[dot_pos + 1:].lower()
+        if not suffix:
+            if throwError:
+                raise Exception(f"No file extension was found in {file_name}")
+            return cls.UNKNOWN
+
+        try:
+            return cls(suffix)
+        except ValueError:
+            if throwError:
+                raise Exception(f"Unsupported file extension '{suffix}' in {file_name}")
+            return cls.UNKNOWN
+
+    @property
+    def mimeType(self) -> "MimeType":
+        return File_Formats.type_map.get(self, MimeType.OCTET_STREAM)
+
+
+class MimeType(StrEnum):
+    """
+    Declaration of common mimetypes since 
+    Python thought an enum was too much work apparently
+    """
+
+    CBZ_deprecated = "application/x-cbz"
+    CBZ = "application/vnd.comicbook+zip"
+    ZIP = "application/zip"
+    RAR = "application/vnd.rar"
+    _7ZIP = "application/x-7z-compressed"
+
+    PNG = "image/png"
+    JPG = "image/jpeg"
+    JPEG = "image/jpeg"
+    
+    WEBP = "image/webp"
+    SVG = "image/svg+xml"
+    ICO = "image/vnd.microsoft.icon"
+    GIF = "image/gif"
+    APNG = "image/apng"
+
+    XML = "application/xml"
+    ATOM = "application/atom+xml"
+
+    EPUB = "application/epub+zip"
+
+    OCTET_STREAM = "application/octet-stream"
+    PLAIN_TEXT = "text/plain"
+
+    @property
+    def fileFormat(self) -> "File_Formats":
+        return MimeType.type_map.get(self, File_Formats.UNKNOWN)
+
+
+File_Formats.UNKNOWN = None
+File_Formats.IMAGE_SET = {File_Formats.WEBP, File_Formats.PNG, File_Formats.JPG, File_Formats.JPEG}
+File_Formats.IMAGE_LIKE_SET = {File_Formats.WEBP, File_Formats.PNG, File_Formats.JPG, File_Formats.JPEG, File_Formats.GIF}
+File_Formats.MOVIE_SET = {File_Formats.GIF, File_Formats.MP4}
+File_Formats.ARCHIVE_SET = {File_Formats.ZIP, File_Formats.RAR, File_Formats._7ZIP}
+
+MimeType.type_map = {
+    MimeType.ZIP: File_Formats.ZIP,
+    MimeType.RAR: File_Formats.RAR,
+    MimeType._7ZIP: File_Formats._7ZIP,
+    MimeType.CBZ: File_Formats.CBZ,
+    MimeType.CBZ_deprecated: File_Formats.CBZ,
+    MimeType.PNG: File_Formats.PNG,
+    MimeType.JPG: File_Formats.JPG,
+    MimeType.JPEG: File_Formats.JPEG,
+    MimeType.WEBP: File_Formats.WEBP,
+    MimeType.SVG: File_Formats.SVG,
+    MimeType.ICO: File_Formats.ICO,
+    MimeType.GIF: File_Formats.GIF,
+    MimeType.APNG: File_Formats.APNG,
+}
+
+File_Formats.type_map = {
+    File_Formats.ZIP: MimeType.ZIP,
+    File_Formats.RAR: MimeType.RAR,
+    File_Formats._7ZIP: MimeType._7ZIP,
+    File_Formats.CBZ: MimeType.CBZ,
+    File_Formats.WEBP: MimeType.WEBP,
+    File_Formats.PNG: MimeType.PNG,
+    File_Formats.JPG: MimeType.JPG,
+    File_Formats.JPEG: MimeType.JPEG,
+    File_Formats.BMP: MimeType.OCTET_STREAM,
+    File_Formats.SVG: MimeType.SVG,
+    File_Formats.APNG: MimeType.APNG,
+    File_Formats.ICO: MimeType.ICO,
+    File_Formats.GIF: MimeType.GIF,
+    File_Formats.MP4: MimeType.OCTET_STREAM,
+}
+
+
+def getFileExtension(file_name:str, throwError:bool=True) -> Optional[File_Formats]:
+    """
+    Backward-compatible helper. Prefer File_Formats.getFileExtension.
+    """
+    return File_Formats.getFileExtension(file_name, throwError)
     
 def getMimeType(file_ext:str) -> str:
     if file_ext[0] != '.':
@@ -227,8 +328,6 @@ def parseDoujinshiFileName(filename:str, filepath:Path=None):
     return comic_details
 
 
-
-
 def getTilNextBracket(string:str, start_pointer:int):
     """
     Advance pointer until a bracket/end of string is reached
@@ -240,6 +339,7 @@ def getTilNextBracket(string:str, start_pointer:int):
     
     return start_pointer
 
+
 def skipSpaces(string:str, start_pointer:int):
     "Continue advancing pointer until non-space character or last index"
     SPACE = ' '
@@ -249,7 +349,6 @@ def skipSpaces(string:str, start_pointer:int):
     return start_pointer
 
 
-            
 class PerfTimer(object):
     "Keeps track of perf timer for debugging functions"
 

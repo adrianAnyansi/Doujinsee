@@ -73,7 +73,7 @@ class OPDSLibrary(object):
             # Moon+ Reader doesn't recognize this format and returns a stupid error its really annoying
             return "application/x-cbz"
         else:
-            return "application/zip"
+            return MimeType.ZIP
         
     def HashRootLoc() -> int:
         "Hash root location for testing purposes"
@@ -236,8 +236,8 @@ class OPDSLibrary(object):
             cf, first_file_idx = readable.mapToComicFileAndFileIdx(0)
             cf.calcDirectoryList()
             pg_filename = cf.directoryList[first_file_idx]
-            file_ext = getFileExtension(pg_filename)
-            mimetype = mimetypes.types_map['.'+file_ext]
+            file_format = getFileExtension(pg_filename)
+            mimetype = str(file_format.mimeType)
 
             entry.append(Element("link", {
                 "rel": "http://vaemendis.net/opds-pse/stream",
@@ -282,7 +282,8 @@ class OPDSLibrary(object):
     def GetOPDSSearchResults(search_query:str) -> str:
         "Given a searchTerm, return results or default"
         feed = Element("feed", {
-            "xmlns":OPDSConstants.OPDS_ATOM_NS
+            "xmlns":OPDSConstants.OPDS_ATOM_NS,
+            "xmlns:pse": "http://vaemendis.net/opds-pse/ns"
         })
 
         feed.extend([
@@ -328,7 +329,8 @@ class OPDSLibrary(object):
                             {"xmlns": OPDSConstants.OPEN_SEARCH})
             )
             root_hash = OPDSLibrary.HashRootLoc()
-            for readable in filteredList:
+            # TODO: Change restriction after pagination
+            for readable in filteredList[:100]:
                 feed.append(
                     OPDSLibrary.GetOPDSEntry(readable, root_hash)
                 )
@@ -355,7 +357,7 @@ class OPDSLibrary(object):
             return None
         return None
         
-    def GETOPDSPageFile(readable_id:str, page_idx:int) -> Tuple[IO[bytes], str]:
+    def GETOPDSPageFile(readable_id:str, page_idx:int) -> Tuple[IO[bytes], File_Formats]:
         "Get a page file with its extension"
 
         readable = DB_Manager.readableById.get(readable_id)
