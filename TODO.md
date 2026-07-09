@@ -40,9 +40,11 @@ Since dunno about tags though
 - I really hate the TableWidget implementation so I'll write my own sometime
 - Auto-Volume import will also get deferred, that logic is very annoying and the ContainerFolder seems like a weak implementation*
 
+## Small things
+- Add a flag to enable writes from debug (for certain tests/fixes to main)
+
 # Goals
 ---
-  - Minor OPDS [0.2.0.a]
   - Shelves [0.2.1]
   - TagGrouping, descriptions & Aliases [0.2.2]
   - Options [0.2.3]
@@ -50,8 +52,8 @@ Since dunno about tags though
   - Clean up dds_utils, its been a little silly for too long
   - QImageLike: DummyPage fix and implement correctly across system
 
-  I'm fixing up SearchExp so Shelving can work, then I'll make UI
-  I'm going to make a sidebar like in VSCode that shows Shelves in scroll-wheel
+  I fixed SearchExp, 
+  All UI changes are shelved until QML changes
 
   ## PageEditor notes [0.2.0]
     Better drop indicator for rows? (UI update) TableWidget needs a rewrite ngl
@@ -103,6 +105,7 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 - Disable the undo/redo cache when saves occur- also review that about read-only in general
 - When shrunk, the detailPane does not expand when a large amount of tags are written.
 - There's a certain zip file that crashes when opened, gotta figure out why that was a crash
+- Sometimes when tags are deleted, the rows don't update correctly. This is a similar issue with DB deletion
 
 # General Feature List
 ---
@@ -559,9 +562,6 @@ Important things:
   - Flow Layout: QML has it's own, but I still want to write my implementation. Keeping the dynamic fill is important.
   - All custom widgets as already noted
   - TextInput and Tagging 
-
-### Py 3.11
-Already on this now, I think the integer stuff is fixed.
 
 
 # The Big List

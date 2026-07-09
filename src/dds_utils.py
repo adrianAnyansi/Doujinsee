@@ -17,7 +17,7 @@ from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
-VERSION = "0.2.1"
+VERSION = "0.2.1a"
 NEWLINE = "\n"
 
 # TODO: Move this to UIWidget

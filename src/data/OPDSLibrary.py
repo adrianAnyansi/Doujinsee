@@ -4,7 +4,9 @@
 
 from datetime import datetime, timezone
 from io import BytesIO
+import random
 from typing import IO, Dict, List, Tuple
+from urllib.parse import urlencode
 import uuid
 import mimetypes
 from zipfile import ZipFile
@@ -41,10 +43,13 @@ class OPDSLibrary(object):
     "Manages the OPDS Read Only module"
 
     ROOT_HASH:str = None
+    PAGE_SIZE:int = 40
+
+    SHUFFLE_SEED:int = random.randint(1, 1_000_000)
 
     def __init__(self, library:List[Readable],
                 enable_pse:bool=True,
-                enable_search:bool=True):
+            enable_search:bool=True):
         "Create a OPDS Module Library"
 
         self.library = library
@@ -54,6 +59,12 @@ class OPDSLibrary(object):
 
         OPDSLibrary.ROOT_HASH = OPDSLibrary.HashRootLoc()
 
+    def _shuffle_readables(readable_list:List[Readable]) -> List[Readable]:
+        "Shuffle list based on SEED in place"
+
+        seeded_rng = random.Random(OPDSLibrary.SHUFFLE_SEED)
+        seeded_rng.shuffle(readable_list)
+
     # def get_opds_routes():
     #     "Get the OPDS routes for the server"
     #     return [
@@ -61,6 +72,12 @@ class OPDSLibrary(object):
     #         ("/opds/readable/<readable_id>", OPDSLibrary.get_opds_cbz_file),
     #         ("/opds/cover/<cover_filename>", OPDSLibrary.get_cover_image)
     #     ]
+
+    DEFAULT_DIRS = {
+        "Random": "random",
+        "All Titles": "all",
+        "By Tags": "tag"
+    }
     
     def ReturnXMLStr(xml_tree:ElementTree) -> str:
         "Return an XML response from an ElementTree"
@@ -86,7 +103,76 @@ class OPDSLibrary(object):
 
         return answer
 
-    def opds_root(self) -> str:
+    # TODO: Remove this, 
+    def _normalize_page(page:int) -> int:
+        "Normalize page input to safe values"
+        try:
+            return max(1, int(page))
+        except (TypeError, ValueError):
+            return 1
+
+    def _build_paginated_href(base_path:str,
+                              page:int,
+                              query_params:Dict[str, str]=None) -> str:
+        "Create a href for a paginated OPDS endpoint"
+        params = {} if query_params is None else dict(query_params)
+        params["page"] = str(page)
+        return f"{base_path}?{urlencode(params)}"
+
+    def BuildPaginationLinks(base_path:str,
+                             page:int,
+                             total_results:int,
+                             self_type:str,
+                             start_type:str=None,
+                             query_params:Dict[str, str]=None) -> List[Element]:
+        "Return OPDS pagination links for a feed"
+        safe_page = OPDSLibrary._normalize_page(page)
+        page_size = OPDSLibrary.PAGE_SIZE
+        last_page = max(1, ((max(0, total_results) - 1) // page_size) + 1)
+        current_page = min(safe_page, last_page)
+
+        links = [
+            Element("link", {
+                "rel": "self",
+                "type": self_type,
+                "href": OPDSLibrary._build_paginated_href(base_path, current_page, query_params)
+            }),
+            Element("link", {
+                "rel": "first",
+                "type": self_type,
+                "href": OPDSLibrary._build_paginated_href(base_path, 1, query_params)
+            }),
+            Element("link", {
+                "rel": "last",
+                "type": self_type,
+                "href": OPDSLibrary._build_paginated_href(base_path, last_page, query_params)
+            })
+        ]
+
+        if current_page > 1:
+            links.append(Element("link", {
+                "rel": "previous",
+                "type": self_type,
+                "href": OPDSLibrary._build_paginated_href(base_path, current_page - 1, query_params)
+            }))
+
+        if current_page < last_page:
+            links.append(Element("link", {
+                "rel": "next",
+                "type": self_type,
+                "href": OPDSLibrary._build_paginated_href(base_path, current_page + 1, query_params)
+            }))
+
+        if start_type:
+            links.append(Element("link", {
+                "rel": "start",
+                "type": start_type,
+                "href": "/opds"
+            }))
+
+        return links
+
+    def opds_root(self, page:int=1) -> str:
         "Get OPDS root xml, listing all folders by default"
         
         root:Element = Element("feed", {"xmlns":"http://www.w3.org/2005/Atom", 
@@ -105,10 +191,17 @@ class OPDSLibrary(object):
         root[-1].append(
             ElementWBody("name", "Doujinsee-OPDS-Server"))
 
+        readable_list = OPDSLibrary._shuffle_readables(DB_Manager.ReadableList())
+        safe_page = OPDSLibrary._normalize_page(page)
+
         # Links/Navigation
-        root.append(Element("link", {"rel":"self", "href":"/opds", "type":OPDSConstants.OPDS_CATALOG_TYPE}))
-        root.append(Element("link", {"rel":"start", "href":"/opds", "type":OPDSConstants.OPDS_CATALOG_TYPE,
-                                           "title": "Start Page"}))
+        root.extend(OPDSLibrary.BuildPaginationLinks(
+            base_path="/opds",
+            page=safe_page,
+            total_results=len(readable_list),
+            self_type=OPDSConstants.OPDS_CATALOG_TYPE,
+            query_params={}
+        ))
         
 
         if self.enable_search:
@@ -118,15 +211,9 @@ class OPDSLibrary(object):
         # folders = OPDSLibrary.generate_folders(self.library)
 
         # TODO: Enforce pagniation since there are >1000 comics
-
-        # return 10 entries for testing
-        num_entries = 100
-        test_entries = []
-
-        for readable in DB_Manager.ReadableList():
-            test_entries.append(readable)
-            if len(test_entries) >= num_entries:
-                break
+        start_idx = (safe_page - 1) * OPDSLibrary.PAGE_SIZE
+        end_idx = start_idx + OPDSLibrary.PAGE_SIZE
+        test_entries = readable_list[start_idx:end_idx]
 
         root_hash = OPDSLibrary.HashRootLoc()
         for readable in test_entries:
@@ -279,7 +366,7 @@ class OPDSLibrary(object):
         entry_tree = ElementTree(search)
         return OPDSLibrary.ReturnXMLStr(entry_tree)
     
-    def GetOPDSSearchResults(search_query:str) -> str:
+    def GetOPDSSearchResults(search_query:str, page:int=1) -> str:
         "Given a searchTerm, return results or default"
         feed = Element("feed", {
             "xmlns":OPDSConstants.OPDS_ATOM_NS,
@@ -296,16 +383,7 @@ class OPDSLibrary(object):
                 "type": "application/opensearchdescription+xml",
                 "href": "/opds/search"
             }),
-            Element("link", {
-                "rel": "self",
-                "type": OPDSConstants.OPDS_ENTRY_TYPE,
-                "href": f"/opds/search?q={search_query}"
-            }),
-            Element("link", {
-                "rel": "start",
-                "type": OPDSConstants.OPDS_CATALOG_TYPE,
-                "href": f"/opds"
-            }),]
+            ]
         )
 
         author = Element("author")
@@ -315,6 +393,7 @@ class OPDSLibrary(object):
         feed.append(author)
 
         readable_list = DB_Manager.ReadableList()
+        OPDSLibrary._shuffle_readables(readable_list)
         validChain = ReadableSearch.checkIfSearchExp(search_query)
         filteredList = []
         if validChain:
@@ -322,15 +401,39 @@ class OPDSLibrary(object):
         else: 
             filteredList = ReadableSearch.GenericSearchMatch(search_query, readable_list)
         
-        if (len(filteredList) > 0):
-            feed.append(
-                ElementWBody("totalResults", 
-                            str(len(filteredList)),
-                            {"xmlns": OPDSConstants.OPEN_SEARCH})
-            )
+        safe_page = OPDSLibrary._normalize_page(page)
+        total_results = len(filteredList)
+
+        feed.extend(OPDSLibrary.BuildPaginationLinks(
+            base_path="/opds/search",
+            page=safe_page,
+            total_results=total_results,
+            self_type=OPDSConstants.OPDS_ENTRY_TYPE,
+            start_type=OPDSConstants.OPDS_CATALOG_TYPE,
+            query_params={"q": search_query}
+        ))
+
+        feed.append(
+            ElementWBody("totalResults", 
+                        str(total_results),
+                        {"xmlns": OPDSConstants.OPEN_SEARCH})
+        )
+        feed.append(
+            ElementWBody("itemsPerPage", 
+                        str(OPDSLibrary.PAGE_SIZE),
+                        {"xmlns": OPDSConstants.OPEN_SEARCH})
+        )
+        feed.append(
+            ElementWBody("startIndex", 
+                        str((safe_page - 1) * OPDSLibrary.PAGE_SIZE),
+                        {"xmlns": OPDSConstants.OPEN_SEARCH})
+        )
+
+        if total_results > 0:
             root_hash = OPDSLibrary.HashRootLoc()
-            # TODO: Change restriction after pagination
-            for readable in filteredList[:100]:
+            start_idx = (safe_page - 1) * OPDSLibrary.PAGE_SIZE
+            end_idx = start_idx + OPDSLibrary.PAGE_SIZE
+            for readable in filteredList[start_idx:end_idx]:
                 feed.append(
                     OPDSLibrary.GetOPDSEntry(readable, root_hash)
                 )
@@ -348,7 +451,6 @@ class OPDSLibrary(object):
     def GetOPDSCBZFile(readable:Readable) -> Tuple[IO[bytes], str]:
         "Get the CBZ file for a readable"
 
-        # NOTE: Use helper function to get/create a zip
         try:
             return (readable.CreateZIPFile(
                 True

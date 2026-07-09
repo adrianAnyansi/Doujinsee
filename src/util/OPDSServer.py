@@ -96,7 +96,8 @@ class OPDSServer():
 
     def opds_root(self):
         "Get the OPDS root XML"
-        xml_str = self.opds_library.opds_root()
+        page = request.args.get("page", default=1, type=int)
+        xml_str = self.opds_library.opds_root(page=page)
         return Response(xml_str, 
                         status=200, 
                         mimetype='application/atom+xml; charset=utf-8')
@@ -149,9 +150,13 @@ class OPDSServer():
         search_query = request.args.get("q", None)
         if search_query is None:
             search_query = request.args.get("query", None) # Default from Readest & Episteme
+        page = request.args.get("page", default=1, type=int)
         
         if search_query is not None:
-            xml_str = OPDSLibrary.GetOPDSSearchResults(search_query.strip())
+            xml_str = OPDSLibrary.GetOPDSSearchResults(
+                search_query.strip(),
+                page=page
+            )
             resp_mimetype = 'application/atom+xml; charset=utf-8'
         else:
             xml_str = OPDSLibrary.GetOPDSSearchDoc()

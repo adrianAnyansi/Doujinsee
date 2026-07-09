@@ -598,7 +598,7 @@ class Comic(Readable):
         self.pageMapping:List[int] = []
         if genPageMapping:
             self.setDefaultPageMapping()
-        self.hiddenPages:List[Tuple[int, int]] = [] # NOTE: (Insert_Index, true_page_idx)
+        self.hiddenPages:List[Tuple[int, int]] = [] # NOTE: (Insert_Index, file_idx)
         # TODO: So I can expand this by baking pageLabels to this... but labels needs a heavy GUI and 
         # also doesn't have a use-case right now
 
@@ -653,28 +653,38 @@ class Comic(Readable):
         If hiddenPages doesn't exist or invalid, generate from pageMapping gaps
         """
 
-        if not self.pageMapping:
+        # FIXME: Force recalculate comicFile.pageCount since it may not be loaded
+        # In future comicFile pages/dir should be evaluated on load for the page/check
+        self.comicFile.calcDirectoryList()
+
+        if not self.pageMapping: # None or []
+            # Reset mapping completely
             self.setDefaultPageMapping()
             self.hiddenPages = []
 
-        elif not self.hiddenPages:            
-            # TODO: Generate this better in 1 iteration
+        elif (len(self.pageMapping) + len(self.hiddenPages) < 
+                    self.comicFile.pageCount):
+            # NOTE: Recalc if pages don't match, don't care about the hiddenPage order
+        # elif not self.hiddenPages: # only None should be triggered
             self.comicFile.calcDirectoryList()
-            allPages = set([page_num for page_num in range(self.comicFile.pageCount)])
-            pageMapSet = set(self.pageMapping)
-            for page_num in pageMapSet:
-                allPages.discard(page_num)
+            pageMapToIndex = {page_num:idx 
+                            for (idx, page_num) in enumerate(self.pageMapping) }
+            missingPages = [
+                page_num for page_num in range(self.comicFile.pageCount)
+                if page_num not in pageMapToIndex
+            ]
 
             self.hiddenPages = []
-            for page_num in allPages:
+            for page_num in missingPages:
                 if page_num == 0:
-                    self.hiddenPages.append((-1,page_num))
-                    continue
-                prev_page_idx = self.pageMapping.index(page_num-1)
-                self.hiddenPages.append((prev_page_idx,page_num))
+                    insert_page_idx = -1
+                else:
+                    # Naively insert after previous page if not found
+                    insert_page_idx = pageMapToIndex.get(page_num-1, len(self.pageMapping)-1)
+                self.hiddenPages.append((insert_page_idx, page_num))
 
         # Generate the fullMapping
-        hiddenPageClone = list(self.hiddenPages) # deep-copy
+        hiddenPageClone = list(self.hiddenPages) # deep-copy for pop
         fullPageMapping:Readable.FullPageMapping = []
         
         page_count = -1
@@ -707,6 +717,14 @@ class Comic(Readable):
         
         self.hiddenPages = newHiddenPages
         self.pageMapping = newPageMapping
+
+    # TODO: Generate ordered map
+    # HiddenPages is a messy implementation, and hard to parse
+    # Should have an All Files + hidden/etc metadata in order
+    # All Files
+    #       list- {filename:path, hidden:bool, metadata, alternate}
+    # then pageMapping & fullPageMapping is computed from this
+    # And I know if the pageCount has changed and which files to map
 
     @property
     def pageCount(self) -> int:
