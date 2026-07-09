@@ -145,7 +145,7 @@ class DB_Manager(object):
 
     cls_logger = logging.getLogger("DBManager")
 
-    save_version:int = 0
+    # save_version:int = 0
     
     stopThread = False # If True, stop ingest/root/monitor threads
 
@@ -359,7 +359,6 @@ class DB_Manager(object):
         """
 
         comic_id:str = comic_json[Readable.JSONName.ID]
-        # comic:Comic = None
 
         if comic_id.startswith(Readable.ID_Type.COMIC):
             if DB_Manager.comicById.get(comic_id):
@@ -482,8 +481,12 @@ class DB_Manager(object):
         "Add readable to dict for quick access by id"
         DB_Manager.readableById[readable.id] = readable
 
-    def ReadableList() -> List[Readable]:
-        return DB_Manager.comicObjList + DB_Manager.volumeObjList
+    def GetReadableList() -> List[Readable]:
+        "Get all Readables (Comics [not virtual] & Volumes)"
+        return (
+            [comic for comic in DB_Manager.comicObjList
+                    if comic.isVirtual is False] 
+            + DB_Manager.volumeObjList)
 
     # ====================================================================================
     # Shelving thingy

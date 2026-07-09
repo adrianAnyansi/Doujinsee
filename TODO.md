@@ -4,11 +4,31 @@ Disclaimer
 
 # Current thoughts
 
-Dude have you tried not being smart and just writing down what needs to be done? I'm getting so distracted by random things to improve when the work is simple.
+I don't know what to work on next- some of the core goals like Scripting aren't super relevant to me anymore as a personal project.
+The competition is pretty fierce and competing with Kavita/Komga/Calibre against ingrained users + different use-cases doesn't make sense. I'd love to contribute to the Divina/WebPub manifest and implement that but that's far off.
 
-FYI OPDS is almost done, but just need search and pagination.
+Almost everything I want to improve involves UI, so QML is creeping up. QML requires a near complete rewrite in the end, so I'd like to start with smaller experiements.
 
-QML needs a transition plan + AI probably helping to replace things correctly. I'll start with small things like Tag/TableView that I've wanted to replace without downstream issues. (there were no previous notes btw)
+# Fixes on my current mind
+- Comprehensive fixes to Volume*
+- Updates to pageMapping (hiddenPage ambiguity)
+- QML the filter add menu
+- QML the Volume Creation menu
+- Interface with qtorrent API to remove torrents/check?
+  https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-(qBittorrent-4.1)#delete-torrents
+- Add date modified to Details so OPDS/other is updated
+- Change details to use a mapping so I don't need to update with new data each time.. but setting + defaults would be a pain I need to think about as well
+  - I'd need to use the JSON serializer correctly for these
+- Remove all RAR files, convert to zip into the SHARED folder
+- Convert ComicFile to use file_names instead of extensions
+  - Check the animated flag on comicFile
+  - for LoadPage, put the QGIF_Ref/QMovie into a function
+- Indexing for exact tag searching in DB_Manager (this is a decent amount of work)
+- Comprehensive testing(?) for Readable
+  - Moving all the tests to reasonable locations
+
+
+Also I want to write some tests so I quit breaking things when making updates.
 
 Tag UX could get some improvements (old note)
 Finish up the Shelves implementation
@@ -60,6 +80,7 @@ Since dunno about tags though
     Fix centered UI for icons & etc (later)
 
 # BIG BAD BUG LIST
+- If an overlap occurs on the same comicFile in a single Volume, PageEditor will crash when creating the mapping
 - Deletion from the DB view is terrible, I need it from detail view
 - Readable with missing comicFile has no errors, does not open and crashes OPDS
 - Readable changing title does not retrigger the filter, meaning that new Volumes are added & filtered under under the old name

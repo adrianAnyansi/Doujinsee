@@ -10,7 +10,7 @@ a = Analysis(
     binaries=[('.\\src\\ext_lib\\UnRAR.exe', 'ext_lib'), ('.\\src\\ext_lib\\7z.exe', 'ext_lib')],
     datas=[('.\\src\\icons\\black-flag-icon.webp', 'icons'), ('.\\src\\icons\\die.png', 'icons'), 
         ('.\\src\\icons\\sort.png', 'icons'), ('.\\src\\icons\\shuffle.png', 'icons'), ('.\\src\\icons\\*', 'icons'), 
-        ('.\\src\\Doujinsee.ico', '')],
+        ('.\\src\\Doujinsee.ico', '.')],
     hiddenimports=["Send2Trash"],
     hookspath=[],
     hooksconfig={},

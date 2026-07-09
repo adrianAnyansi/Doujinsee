@@ -11,6 +11,9 @@ from random import randint, random, shuffle, choice
 import logging
 from string import ascii_letters
 
+import sys
+import os.path as os_path
+sys.path.append(os_path.dirname(os_path.dirname(os_path.dirname(__file__))))
 # from dds_utils import *
 from util.SearchExpModule import SearchExp
 from data.DatabaseModules import Comic

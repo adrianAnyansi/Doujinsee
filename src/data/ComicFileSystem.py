@@ -1,8 +1,4 @@
-# NOTE: Need to explicitly set since I'm bundling the file
 import logging
-# from os.path import join as path_join
-# from os import stat as os_stat
-# from os import rmdir, chmod
 from enum import Enum
 import stat
 from typing import Tuple, List, Dict, Any
@@ -52,7 +48,7 @@ class ComicFile(object):
 
     # Static helper function
     @staticmethod
-    def Create(filepath:Any, skipDirectoryList=True) -> "ComicFile":
+    def Create(filepath:str|Path, skipDirectoryList=True) -> "ComicFile":
         """
         Return the correct object based on type
         """
@@ -524,8 +520,7 @@ class ComicZipFile(ComicFile):
                 namelist.append(file_name)
                 # if file_ext in File_Formats.MOVIE_SET:
                 #     self.animated = True
-        # namelist = [file_name for file_name in self.zip.namelist() 
-        #     if getFileExtension(file_name, throwError=False) in File_Formats.IMAGE_LIKE_SET]
+        # NOTE: Namelist is not sorted, do not rely on it
         namelist.sort()
         return namelist
 

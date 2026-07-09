@@ -11,7 +11,7 @@ from pprint import pprint
 
 import sys
 import os.path as os_path
-sys.path.append(os_path.dirname(os_path.dirname(__file__)))
+sys.path.append(os_path.dirname(os_path.dirname(os_path.dirname(__file__))))
 
 from dds_utils import genRandomStr
 from util.FuzzyMatchModule import FuzzyMatch
@@ -473,4 +473,4 @@ class FuzzyUnitTest(unittest.TestCase):
         print(f"Score result was {rnd_result}")
         
 if __name__ == '__main__':
-    unittest.main(module="testSuite2.test_fuzzy")
+    unittest.main()

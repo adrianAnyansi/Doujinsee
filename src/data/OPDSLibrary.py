@@ -59,7 +59,7 @@ class OPDSLibrary(object):
 
         OPDSLibrary.ROOT_HASH = OPDSLibrary.HashRootLoc()
 
-    def _shuffle_readables(readable_list:List[Readable]) -> List[Readable]:
+    def shuffle_readables(readable_list:List[Readable]) -> List[Readable]:
         "Shuffle list based on SEED in place"
 
         seeded_rng = random.Random(OPDSLibrary.SHUFFLE_SEED)
@@ -85,10 +85,8 @@ class OPDSLibrary(object):
 
     def get_mime_type(readable:Readable) -> str:
         if isinstance(readable, Comic) and isinstance(readable.comicFile, ComicZipFile) and not readable.comicFile.isRAR:
-            # TODO: Review logic
-            # return "application/vnd.comicbook+zip"
-            # Moon+ Reader doesn't recognize this format and returns a stupid error its really annoying
-            return "application/x-cbz"
+            # Moon+ Reader doesn't recognize the updated format, but who cares
+            return MimeType.CBZ
         else:
             return MimeType.ZIP
         
@@ -103,15 +101,14 @@ class OPDSLibrary(object):
 
         return answer
 
-    # TODO: Remove this, 
-    def _normalize_page(page:int) -> int:
+    def normalize_page(page:int) -> int:
         "Normalize page input to safe values"
         try:
             return max(1, int(page))
         except (TypeError, ValueError):
             return 1
 
-    def _build_paginated_href(base_path:str,
+    def build_paginated_href(base_path:str,
                               page:int,
                               query_params:Dict[str, str]=None) -> str:
         "Create a href for a paginated OPDS endpoint"
@@ -126,7 +123,7 @@ class OPDSLibrary(object):
                              start_type:str=None,
                              query_params:Dict[str, str]=None) -> List[Element]:
         "Return OPDS pagination links for a feed"
-        safe_page = OPDSLibrary._normalize_page(page)
+        safe_page = OPDSLibrary.normalize_page(page)
         page_size = OPDSLibrary.PAGE_SIZE
         last_page = max(1, ((max(0, total_results) - 1) // page_size) + 1)
         current_page = min(safe_page, last_page)
@@ -135,17 +132,17 @@ class OPDSLibrary(object):
             Element("link", {
                 "rel": "self",
                 "type": self_type,
-                "href": OPDSLibrary._build_paginated_href(base_path, current_page, query_params)
+                "href": OPDSLibrary.build_paginated_href(base_path, current_page, query_params)
             }),
             Element("link", {
                 "rel": "first",
                 "type": self_type,
-                "href": OPDSLibrary._build_paginated_href(base_path, 1, query_params)
+                "href": OPDSLibrary.build_paginated_href(base_path, 1, query_params)
             }),
             Element("link", {
                 "rel": "last",
                 "type": self_type,
-                "href": OPDSLibrary._build_paginated_href(base_path, last_page, query_params)
+                "href": OPDSLibrary.build_paginated_href(base_path, last_page, query_params)
             })
         ]
 
@@ -153,14 +150,14 @@ class OPDSLibrary(object):
             links.append(Element("link", {
                 "rel": "previous",
                 "type": self_type,
-                "href": OPDSLibrary._build_paginated_href(base_path, current_page - 1, query_params)
+                "href": OPDSLibrary.build_paginated_href(base_path, current_page - 1, query_params)
             }))
 
         if current_page < last_page:
             links.append(Element("link", {
                 "rel": "next",
                 "type": self_type,
-                "href": OPDSLibrary._build_paginated_href(base_path, current_page + 1, query_params)
+                "href": OPDSLibrary.build_paginated_href(base_path, current_page + 1, query_params)
             }))
 
         if start_type:
@@ -191,8 +188,9 @@ class OPDSLibrary(object):
         root[-1].append(
             ElementWBody("name", "Doujinsee-OPDS-Server"))
 
-        readable_list = OPDSLibrary._shuffle_readables(DB_Manager.ReadableList())
-        safe_page = OPDSLibrary._normalize_page(page)
+        readable_list = DB_Manager.GetReadableList()
+        OPDSLibrary.shuffle_readables(readable_list)
+        safe_page = OPDSLibrary.normalize_page(page)
 
         # Links/Navigation
         root.extend(OPDSLibrary.BuildPaginationLinks(
@@ -243,28 +241,54 @@ class OPDSLibrary(object):
             type: type
         }
 
-    def generate_folders(library:List[Readable]):
+    def generate_folders(filter:str) -> List[Readable]:
         "Generate a list of folders from the library"
-        folders = set()
-        for readable in library:
-            if readable is Comic:
-                folders.add(readable.folder)
-        return list(folders)
+
+        filter_lower = filter.lower()
+        read_list:List[Readable] = DB_Manager.GetReadableList()
+
+        # TODO: Change to enums
+        match filter_lower:
+            case "all":
+                return read_list
+            case "new":
+                # read_list.sort(
+                #     readable.downloadDate
+                # )
+                return []
+            case "random":
+                return random.choices(read_list, OPDSLibrary.PAGE_SIZE)
+            case "tags":
+                pass
+            case "popular":
+                # Not implemented yet
+                return[]
+            case _:
+                query_text = OPDSLibrary.DEFAULT_DIRS.get(filter)
+                if query_text is None:
+                    return []
+                else:
+                    return ReadableSearch.searchChainOrGeneric(
+                        query_text,
+                        DB_Manager.GetReadableList()
+                    )
     
     def GetOPDSEntry(readable:Readable, root_hash:int=None) -> Element:
         "Get OPDS entry for a readable"
         entry:Element = Element("entry")
         root_hash = OPDSLibrary.ROOT_HASH if root_hash is None else root_hash
+
+
         entry.append(ElementWBody("id", f"rid:{root_hash}:readable:{readable.id}"))
-        entry.append(ElementWBody("title", readable.getFullTitle()))
+        # NOTE: Only show title, display can be < 20 chars
+        entry.append(ElementWBody("title", readable.details.title))
 
         updated_date = (readable.downloadDate if isinstance(readable, (Comic, Volume)) else datetime.now(timezone.utc)).isoformat()
         # updated_date = datetime.now(timezone.utc).isoformat()
         # NOTE: Readest does not update icons unless this is changed
         entry.append(ElementWBody("updated", updated_date)) #TODO: Update once time is saved on readable
 
-        # TODO: Summary is required 
-        # TODO: Put tag details + full title/etc
+        # TODO: Change to html for formatting
         entry.append(ElementWBody("summary",
             f"""
             {readable.details.title}
@@ -286,30 +310,33 @@ class OPDSLibrary(object):
             entry.append(Element("category", {"term":tag.true_str, "label":tag.true_str}))
 
         # Cover image link
+        # TODO: Change to updated mimeType
         img_mimetype = mimetypes.types_map.get('.'+AppSettings.IMG_SAVE_FORMAT)
         if img_mimetype and readable.coverImageFileName:
             entry.append(Element("link", {
                 "rel":OPDSConstants.COVER_IMAGE, 
                 "href":f"/opds/cover/{readable.coverImageFileName.name}", 
                 "type":img_mimetype}))
-            entry.append(Element("link", {"rel":OPDSConstants.COVER_THUMBNAIL, 
-                "href":f"/opds/cover/{readable.coverImageFileName.name}", 
-                "type":img_mimetype}))
+            # entry.append(Element("link", {"rel":OPDSConstants.COVER_THUMBNAIL, 
+            #     "href":f"/opds/cover/{readable.coverImageFileName.name}", 
+            #     "type":img_mimetype}))
 
         # Add download link (for cbz only)
-        # if readable.isSingleZip:
         entry.append(Element("link", {
             "rel":OPDSConstants.ACQUISITION, 
             "href":f"/opds/readable/{readable.id}", 
             "title": "CBZ",
-            "type":OPDSLibrary.get_mime_type(readable)}))
+            # "type":OPDSLibrary.get_mime_type(readable)}
+            "type": str(MimeType.CBZ)
+        }))
         entry.append(Element("link", {
             "rel":OPDSConstants.ACQUISITION, 
             "href":f"/opds/readable/{readable.id}", 
             "title": "Raw Zip",
-            "type":"application/zip"}))
+            "type": str(MimeType.ZIP)}))
             
         # Testing for Moon+ Reader issues
+        # Moon Reader seems to only recognize the deprecated CBZ mimetype
         # entry.append(Element("link", {
         #     "type":"application/x-mobipocket-ebook", 
         #     "rel":"http://opds-spec.org/acquisition", "title":"Kindle (no images)", 
@@ -392,8 +419,8 @@ class OPDSLibrary(object):
         ])
         feed.append(author)
 
-        readable_list = DB_Manager.ReadableList()
-        OPDSLibrary._shuffle_readables(readable_list)
+        readable_list = DB_Manager.GetReadableList()
+        OPDSLibrary.shuffle_readables(readable_list)
         validChain = ReadableSearch.checkIfSearchExp(search_query)
         filteredList = []
         if validChain:
@@ -401,7 +428,7 @@ class OPDSLibrary(object):
         else: 
             filteredList = ReadableSearch.GenericSearchMatch(search_query, readable_list)
         
-        safe_page = OPDSLibrary._normalize_page(page)
+        safe_page = OPDSLibrary.normalize_page(page)
         total_results = len(filteredList)
 
         feed.extend(OPDSLibrary.BuildPaginationLinks(

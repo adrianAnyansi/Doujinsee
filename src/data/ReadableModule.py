@@ -816,13 +816,11 @@ class Comic(Readable):
         superJson = super().toJSON()
 
         json_obj = {
-            # 'id': self.id,
             Comic.JSONName.COMIC_ID: self.comic_id,
             Comic.JSONName.PAGE_MAPPING: self.pageMapping,
             Comic.JSONName.DETAILS: self.details,
             Comic.JSONName.COMIC_FILE: None if (not self.comicFile) else self.comicFile.absPath,
             Comic.JSONName.COVER_IMG_IDX: self.coverImageCF_PgIdx,
-            # Comic.JSONName.COVER_IMG_IDX2: self.coverImageCF_PgIdx,
             Comic.JSONName.COVER_IMG_FILENAME: self.coverImageFileName,
             Comic.JSONName.HIDDEN_PAGES: self.hiddenPages,
             Comic.JSONName.READ_HISTORY: self.readHistory,
@@ -1315,3 +1313,13 @@ class ReadableSearch(object):
         if searchExpChain and searchExpChain.isChainAlmostValid():
             validChain = SearchExp.Validate(searchExpChain, getPartial=True)
             return validChain
+        
+    def searchChainOrGeneric(search_txt:str, 
+                             readable_list:List[Readable]) -> List[Readable]:
+        "Helper function to search both chain or generic"
+
+        validChain = ReadableSearch.checkIfSearchExp(search_txt)
+        if validChain:
+            return ReadableSearch.SearchExpMatch(validChain, readable_list)
+        else: 
+            return ReadableSearch.GenericSearchMatch(search_txt, readable_list)
