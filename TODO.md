@@ -26,6 +26,13 @@ Almost everything I want to improve involves UI, so QML is creeping up. QML requ
 - Indexing for exact tag searching in DB_Manager (this is a decent amount of work)
 - Comprehensive testing(?) for Readable
   - Moving all the tests to reasonable locations
+- Convert thumbnails to webp and delete unused
+- Improvements to fuzzy match on whole words, small words and popularity
+  - break up word:adjective for testing
+- Index module whole replace for renaming/alisases
+- Abstract date parser / implementation
+  - Also regular date parser
+- Implement brackets for SearchExp
 
 
 Also I want to write some tests so I quit breaking things when making updates.

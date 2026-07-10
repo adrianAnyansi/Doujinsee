@@ -82,6 +82,11 @@ class SearchComparison(unittest.TestCase):
         self.assertFalse(compareEquals('0.99', 0.99))
         self.assertFalse(compareEquals('1', ['1']))
 
+        # None comparisons
+        self.assertFalse(compareEquals(1, None))
+        self.assertFalse(compareEquals(None, 1))
+        self.assertTrue(compareEquals(None, None))
+
     def test_02_approxEquations(self):
         "Perform approx equations"
 
@@ -107,7 +112,8 @@ class SearchComparison(unittest.TestCase):
         strB = 'picker'
         self.assertFalse(approxEquals(strA, strB))
 
-
+        self.assertFalse(approxEquals(None, strA))
+        self.assertFalse(approxEquals(strB, None))
         # TODO: Finish seq & number code
 
     def test_03_hasEquations(self):
@@ -128,6 +134,14 @@ class SearchComparison(unittest.TestCase):
         self.assertFalse(setContains(strC, strB))
         self.assertFalse(setContains(strA, strC))
         self.assertFalse(setContains(strC, strA))
+
+        # str # None or [] # None should always be False
+        self.assertFalse(setContains(None, strA))
+        self.assertFalse(setContains(strB, None))
+        self.assertFalse(setContains("None", None))
+        # None # None is undefined cause its invalid
+        with self.assertRaises(SearchExp.Evaluator.InvalidValueException):
+            self.assertFalse(setContains(None, None))
 
         list1_3 = [1,2,3]
         list1_5 = [1,2,3,4,5]

@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from types import NoneType
 from typing import (Any, Optional, Self, Sequence, Type, Sequence, 
                     Iterable, Tuple, List, Union, 
                     Set, Dict, Type, TypeAlias)
@@ -523,6 +524,7 @@ class SearchExp(object):
             # SEQUENCE = 4
             EMPTY_SEQ = 5
             BOOL = 6
+            NULL = 7
 
             PythonTypeMap = nonmember({
                 NUMBER: [float, int],
@@ -563,6 +565,8 @@ class SearchExp(object):
                 self.valType = SearchExp.CmpObj.ValueType.STRING
             elif pythonType in [int, float]:
                 self.valType = SearchExp.CmpObj.ValueType.NUMBER
+            elif pythonType is NoneType:
+                self.valType = SearchExp.CmpObj.ValueType.NULL
             # TODO: Abstract Date - needs a parser function linked here
 
         def convertToLowerIfNecessary(self) -> bool:
@@ -938,6 +942,13 @@ class SearchExp(object):
             else:
                 return retVal
 
+        @staticmethod
+        def parseRelativeDateParser(value_str:str) -> datetime:
+            "Attempt datetime conversion from string"
+            # Implement the ISO8601 relative duration spec
+            # TODO: Regex in order to get values
+            # Return relative value object, implement datetime arithmetic
+            pass
 
         # ===============================================================
 
@@ -1435,6 +1446,10 @@ class SearchExp(object):
         class State(Enum):
             operator = 23
 
+        class InvalidValueException(Exception):
+            "Raised if unable to compare values in a comparison"
+            
+
         @staticmethod
         def ValidateChain(searchExpChain:"SearchExp.Chain", getPartial:bool=False) -> "SearchExp.Chain":
             """
@@ -1727,29 +1742,29 @@ class SearchExp(object):
             if propCmpObj.isSeq and compCmpObj.isSeq:
                 return compCmpObj.val <= propCmpObj.val # set includes (TODO: test performance)
 
+            # FIXME: Update when date is implemented
+            
             # Sort based on iterable
             rgtObj, leftObj = [propCmpObj, compCmpObj] if propCmpObj.isIterable else [compCmpObj, propCmpObj]
 
-            # FIXME: Update when date is implemented
             if not rgtObj.isIterable:
-                raise Exception(f'Invalid right type for Has comparison, not iterable isSeq:{rgtObj.isSeq} and type {rgtObj.valType}')
-            
-            # FIXME: Convert value to string-like type if not isSeq && STRING
-
-            
+                raise SearchExp.Evaluator.InvalidValueException(
+                    f'Invalid right type for Has comparison, not iterable isSeq:{rgtObj.isSeq} and type {rgtObj.valType}')
             
             if rgtObj.isSeq and not leftObj.isSeq:
                 return leftObj.val in rgtObj.val
             elif propCmpObj.valType == SearchExp.CmpObj.ValueType.STRING and \
                 compCmpObj.valType == SearchExp.CmpObj.ValueType.STRING:
                 return compCmpObj.val in propCmpObj.val # string includes
+            elif leftObj.valType == SearchExp.CmpObj.ValueType.NULL:
+                return False
             elif leftObj.valType != SearchExp.CmpObj.ValueType.STRING:
                 return leftObj.getStrRepr() in propCmpObj.val
             # TODO: Implement abstract date thingy
             elif propCmpObj.valType in [SearchExp.CmpObj.ValueType.ABSTRACT_DATE]:
                 pass
 
-            raise Exception(f'Invalid sequence has comparison')
+            raise SearchExp.Evaluator.InvalidValueException(f'Invalid sequence has comparison')
 
         @staticmethod
         def RangeComparisonHandler(propCmpObj:"SearchExp.CmpObj", compCmpObj:"SearchExp.CmpObj", rangeObj:"SearchExp.Term.CmpOp") -> bool:

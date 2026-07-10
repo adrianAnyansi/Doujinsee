@@ -302,13 +302,14 @@ class Readable(object):
         NOTE: Case-insensitive
         """
 
-        # TODO: Change this into an object that contains the type within the value
+        # TODO: Change this into an object that contains the type 
+        # to perform a type-check
+        
+        attrName = attrName.lower()
 
         # Translate shortcut names to attributes
         if attrName in Readable.SHORTHAND_PROPS:
             attrName = Readable.SHORTHAND_PROPS[attrName]
-
-        attrName = attrName.lower()
 
         # NOTE: Since Comic & Volume have different properties, I can't cache the values as easily as expected
         # I've cached into the class to hopefully make this faster.
