@@ -1,11 +1,13 @@
 from functools import partial
+from pathlib import Path
 from PyQt6.QtWidgets import (QFrame, QVBoxLayout, QToolButton,
                              QHBoxLayout, QWidget, QLabel, QPushButton,
                              QScrollArea)
 from PyQt6.QtGui import QFont, QColor, QIcon
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import QAbstractListModel, QModelIndex, QObject, QUrl, pyqtSignal, pyqtSlot, Qt
+from PyQt6.QtQuickWidgets import QQuickWidget
 import logging
-from typing import Any, List
+from typing import Any, List, Optional
 
 
 from data.AppSettings import AppPalette, IconLibrary
@@ -39,6 +41,107 @@ class SearchFilter(object):
         return SearchFilter(json_obj['name'], 
                             SearchExp.Chain.fromJSON(json_obj['searchChain']), 
                             json_obj['color'])
+
+
+class SearchFilterListModel(QAbstractListModel):
+    """
+    Model used by the QML selector view.
+    Keeps the authoritative SearchFilter objects on the Python side.
+    """
+
+    NAME_ROLE = Qt.ItemDataRole.UserRole + 1
+    COLOR_ROLE = Qt.ItemDataRole.UserRole + 2
+    OUTLINED_ROLE = Qt.ItemDataRole.UserRole + 3
+    MATCHED_ROLE = Qt.ItemDataRole.UserRole + 4
+
+    def __init__(self, parent:QObject=None):
+        super().__init__(parent)
+        self.filters:List[SearchFilter] = []
+        self._matched_rows:List[bool] = []
+        self.search_text = ""
+
+    def roleNames(self):
+        return {
+            self.NAME_ROLE: b"name",
+            self.COLOR_ROLE: b"color",
+            self.OUTLINED_ROLE: b"outlined",
+            self.MATCHED_ROLE: b"matched",
+        }
+
+    def rowCount(self, parent:QModelIndex=QModelIndex()):
+        if parent.isValid():
+            return 0
+        return len(self.filters)
+
+    def data(self, index:QModelIndex, role:int=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or not (0 <= index.row() < len(self.filters)):
+            return None
+
+        filter_obj = self.filters[index.row()]
+        if role in [Qt.ItemDataRole.DisplayRole, self.NAME_ROLE]:
+            return filter_obj.name
+        if role == self.COLOR_ROLE:
+            return filter_obj.color
+        if role == self.OUTLINED_ROLE:
+            return filter_obj.searchChain == None
+        if role == self.MATCHED_ROLE:
+            return self._matched_rows[index.row()]
+        return None
+
+    def updateFilters(self, filters:List[SearchFilter]):
+        self.beginResetModel()
+        self.filters = list(filters)
+        self._matched_rows = self.buildMatchList(self.search_text)
+        self.endResetModel()
+
+    def getFilter(self, row:int) -> Optional[SearchFilter]:
+        if 0 <= row < len(self.filters):
+            return self.filters[row]
+        return None
+
+    def filterByText(self, filter_text:str):
+        normalized_text = filter_text.strip().casefold()
+        # If already calculated, return
+        if normalized_text == self.search_text and self._matched_rows:
+            return
+
+        self.search_text = normalized_text
+        updated_matches = self.buildMatchList(normalized_text)
+        if updated_matches == self._matched_rows:
+            return
+
+        self._matched_rows = updated_matches
+        if not self.filters:
+            return
+
+        top_left = self.index(0, 0)
+        bottom_right = self.index(len(self.filters)-1, 0)
+        self.dataChanged.emit(top_left, bottom_right, [self.MATCHED_ROLE])
+
+    def buildMatchList(self, normalized_text:str) -> List[bool]:
+        if not normalized_text:
+            return [True for _filter in self.filters]
+        return [normalized_text in filter_obj.name.casefold() 
+                for filter_obj in self.filters]
+
+
+class SearchFilterSelectBridge(QObject):
+    """
+    Bridge QML interactions back to the QWidget-owned selector.
+    """
+
+    def __init__(self, selector:"SearchFilterSelect", filter_model:SearchFilterListModel, parent:QObject=None):
+        super().__init__(parent)
+        self.selector = selector
+        self.filter_model = filter_model
+
+    @pyqtSlot(int)
+    def activateFilter(self, row:int):
+        self.selector.emitFilterByIndex(row)
+
+    @pyqtSlot(str)
+    def setSearchQuery(self, query_text:str):
+        self.filter_model.filterByText(query_text)
         
 
 class SearchFilterDisplayPanel(QFrame):
@@ -183,85 +286,59 @@ class SearchFilterSelect(QFrame):
 
     def __init__(self, parent=None, filterList:List[SearchFilter]=None):
         super(SearchFilterSelect, self).__init__(parent=parent)
+        self.logger:logging.Logger = logging.getLogger("SearchFilterSelect")
 
         
         self.setMinimumWidth(200)
         self.setMinimumHeight(200)
-        # self.setMaximumHeight(10000)
+        self.allFilters:List[SearchFilter] = []
 
-        # Create header stuff
-        self.title = QLabel("Add Filter")
-        self.title.setFont(QFont(AppPalette.font_name, 12, QFont.Weight.Bold))
+        self.filterModel = SearchFilterListModel(parent=self)
+        self.selectorBridge = SearchFilterSelectBridge(self, self.filterModel, parent=self)
+        self.quickWidget = QQuickWidget(parent=self)
+        self.quickWidget.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
+        self.quickWidget.setClearColor(QColor(AppPalette.popup_bg_color))
 
-        self.searchWidget = QCustomTextEdit(singleLine=True)
-        # self.searchWidget.closeBtn.setHidden(True)
-        self.searchWidget.setHidden(True)
+        qml_context = self.quickWidget.rootContext()
+        qml_context.setContextProperty("filterModel", self.filterModel)
+        qml_context.setContextProperty("filterBridge", self.selectorBridge)
+        qml_context.setContextProperty("popupBgColor", AppPalette.popup_bg_color)
+        qml_context.setContextProperty("popupAltColor", AppPalette.popup_alt_color)
+        qml_context.setContextProperty("fontColor", AppPalette.font_color)
+        qml_context.setContextProperty("fontName", AppPalette.font_name)
+        qml_context.setContextProperty("visibleIconSource", QUrl.fromLocalFile(
+            str(getDataFile('visible_icon.png', extra_path='icons').absolute())))
+        qml_context.setContextProperty("plusIconSource", QUrl.fromLocalFile(
+            str(getDataFile(IconLibrary.plus, extra_path='icons').absolute())))
 
-        self.searchIcon = QToolButton()
-        self.searchIcon.setCheckable(True)
-
-        def toggleSearchBox(checked:bool):
-            self.searchWidget.setHidden(not checked)
-            self.title.setHidden(checked)
-
-        self.searchIcon.toggled.connect(toggleSearchBox)
-        self.searchIcon.setIcon(getUIIcon('visible_icon'))
-        
-        self.headerFrame = CreateFrameWidget(
-            [self.searchWidget,  self.title, self.searchIcon],
-            useVLayout=False)
-
-        self.filterFrame = CreateFrameWidget([], useVLayout=True)
-        self.filterScrollArea = QScrollArea()
-        # self.filterFrame.layout().insertStretch(-1, 0)
-        self.filterScrollArea.setWidget(self.filterFrame)
-        self.filterScrollArea.setWidgetResizable(True)
+        qml_path = getDataFile("SearchFilterSelect.qml", extra_path="ui/qml")
+        self.quickWidget.setSource(QUrl.fromLocalFile(str(qml_path.absolute())))
+        if self.quickWidget.status() == QQuickWidget.Status.Error:
+            for error in self.quickWidget.errors():
+                self.logger.error(error.toString())
 
         self.setLayout(QVBoxLayout())
-        self.layout().addWidget(self.headerFrame)
-        self.layout().addWidget(self.filterScrollArea)
-        # self.layout().addWidget(self.filterFrame)
-        # self.layout().addWidget(QLabel('the end'))
+        self.layout().setContentsMargins(0, 0, 0, 0)
+        self.layout().addWidget(self.quickWidget)
 
-        self.allFilters:List[SearchFilter] = []
         self.updateAllFilters(filterList or [])
-
-        self.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {AppPalette.popup_bg_color};
-                color: {AppPalette.font_color}
-            }}
-            QWidget#QCustomTextEdit {{
-                background-color: {AppPalette.popup_alt_color}
-            }}
-            
-            """
-        )
         
     def updateAllFilters(self, filters:List[SearchFilter]):
         "Update available filters"
 
-        self.allFilters = filters
+        self.allFilters = list(filters)
+        self.filterModel.updateFilters(self.allFilters)
 
-        # Update filter list in scrollarea
-        updateLayoutWithTags(self.filterFrame.layout(), 
-                             self.allFilters, 
-                             tagCallable=self.updateTagContent,
-                             tagCreate=partial(self.defaultTag))
-        
-    def updateTagContent(self, tag:TagWidget, idx:int):
-        "Update tag based on filter"
-        filter = self.allFilters[idx]
-        tag.outline = 'border: 1px dotted white' if filter.searchChain == None else ''
-        tag.setTag(filter.name, filter.color)
+    def emitFilterByIndex(self, row:int):
+        filter_obj = self.filterModel.getFilter(row)
+        if not filter_obj:
+            return None
+        self.addFilterSgl.emit(filter_obj)
+        return filter_obj
 
     def emitFilterByName(self, filterName:str):
         filtersMatched = [filter for filter in self.allFilters if filter.name == filterName]
+        if not filtersMatched:
+            return None
         self.addFilterSgl.emit(filtersMatched[0])
         return filtersMatched[0]
-
-    def defaultTag(self):
-        tag = TagWidget(icon=IconLibrary.plus)
-        tag.closeTagSgl.connect(lambda: self.emitFilterByName(tag.getTag()))
-        return tag
