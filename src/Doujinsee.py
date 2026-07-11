@@ -34,6 +34,7 @@ from data.AppSettings import AppPalette, AppSettings
 from data.ReadableModule import Readable
 from Scripting import QR_LoadMonitoredFolder, ComicCreatorRunnable, ComicFileImageLoader, QR_LoadRootDatabase, \
         ChainRunnable, TestRunnable
+from util.FuzzyMatchModule import FuzzyMatch
 from util.OPDSServer import OPDSServer, OPDSServerThread
 
 class MainWindow(QMainWindow):
@@ -853,6 +854,8 @@ if __name__ == "__main__":
     os.environ['QT_IMAGEIO_MAXALLOC'] = "275" if is_release() else "220"
     # QImageReader.setAllocationLimit(0)
     
+    if is_release():
+        FuzzyMatch.Scoring.DEBUG_FLAG = False
 
     # NOTE: Start the program
     # ===========================================

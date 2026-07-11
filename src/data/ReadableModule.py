@@ -57,12 +57,14 @@ class Readable(object):
             # NOTE: Is this necessary when I have L_INDEXES to iterate through
             return [self.artists, self.groups, self.tags]
 
-        def getProp(self, stringName):
+        def getProp(self, stringName:str) -> Any:
             "Helper func to get property (hopefully by ref)"
             return getattr(self, stringName)
 
-        def __init__(self, title, artistList=[], groupList=[], tagList=[], characters=[], parodyList=[],
-            language=ComicLanguageEnum.ENGLISH, createDate=None, jpnTitle="", **kwargs) -> None:
+        def __init__(self, title, artistList=[], 
+            groupList=[], tagList=[], characters=[], parodyList=[],
+            language=ComicLanguageEnum.ENGLISH, createDate=None, 
+            jpnTitle="", **kwargs) -> None:
             """
             Create a detail object. Note that all indexTerms must be defined or empty iterables
             """

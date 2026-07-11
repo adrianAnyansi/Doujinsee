@@ -17,7 +17,7 @@ from contextlib import contextmanager
 
 utilLogger = logging.getLogger(__name__)
 
-VERSION = "0.2.1a"
+VERSION = "0.2.1b"
 NEWLINE = "\n"
 
 # TODO: Move this to UIWidget
@@ -206,11 +206,6 @@ def getFileExtension(file_name:str, throwError:bool=True) -> Optional[File_Forma
     Backward-compatible helper. Prefer File_Formats.getFileExtension.
     """
     return File_Formats.getFileExtension(file_name, throwError)
-    
-def getMimeType(file_ext:str) -> str:
-    if file_ext[0] != '.':
-        file_ext = '.'+file_ext
-    return mimetypes.types_map.get(file_ext)
 
 class Bracket_Type(object):
     SQUARE = '['

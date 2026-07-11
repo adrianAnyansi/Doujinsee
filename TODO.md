@@ -4,12 +4,31 @@ Disclaimer
 
 # Current thoughts
 
+Lets go over the wins of things I can build next
+- Finish Shelves (add/remove/edit)
+I don't use this as opposed to using the searchFilter 90% of the time, untagged is the only complex query I have
+
+- Volume & Page refactor
+I have volumes I need to tag, and QML list could provide a better interface. It would take a lot of code refactor + test, THEN a lot of UI/UX refactoring. Also QImgLike is in this too.
+
+- Index Group/Tags
+Doing the regactor on this will help with some tagging, and it makes some updates easier. But I need to add edit, aliases, grouping class, lots of architecture is needed.
+
+- Parser
+  It just will be fun to do-
+  I'm getting addicted to parsers.
+  Also there's no search logic for dates
+
+- Details modified date & 
+
+
+
 I don't know what to work on next- some of the core goals like Scripting aren't super relevant to me anymore as a personal project.
 The competition is pretty fierce and competing with Kavita/Komga/Calibre against ingrained users + different use-cases doesn't make sense. I'd love to contribute to the Divina/WebPub manifest and implement that but that's far off.
 
 Almost everything I want to improve involves UI, so QML is creeping up. QML requires a near complete rewrite in the end, so I'd like to start with smaller experiements.
 
-# Fixes on my current mind
+# Fixes from reading my code
 - Comprehensive fixes to Volume*
 - Updates to pageMapping (hiddenPage ambiguity)
 - QML the filter add menu
@@ -32,13 +51,11 @@ Almost everything I want to improve involves UI, so QML is creeping up. QML requ
 - Index module whole replace for renaming/alisases
 - Abstract date parser / implementation
   - Also regular date parser
+  - This also requires the separation of number/string/array parser
 - Implement brackets for SearchExp
-
-
-Also I want to write some tests so I quit breaking things when making updates.
-
-Tag UX could get some improvements (old note)
-Finish up the Shelves implementation
+- Finish the Shelf/Filter implementation (this is 0.2.2)
+- Move main sidebar code out of Doujinsee file
+- Bi-directional hash (dict[val, idx] & arr[val,val])
 
 # Work for today-ish
   - Add search results from generic search/searchExp
@@ -72,15 +89,18 @@ Since dunno about tags though
 
 # Goals
 ---
-  - Shelves [0.2.1]
-  - TagGrouping, descriptions & Aliases [0.2.2]
-  - Options [0.2.3]
+  - Shelves [0.2.2]
+  - TagGrouping, descriptions & Aliases [0.2.3]
+  - Options [0.2.4]
   - UI tweaks?? QML look through [0.3.0]
   - Clean up dds_utils, its been a little silly for too long
   - QImageLike: DummyPage fix and implement correctly across system
 
   I fixed SearchExp, 
   All UI changes are shelved until QML changes
+
+  ## TableViews
+  All table views are really clunky, I want to use QML to make this look better (and more functional)
 
   ## PageEditor notes [0.2.0]
     Better drop indicator for rows? (UI update) TableWidget needs a rewrite ngl

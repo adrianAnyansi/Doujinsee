@@ -40,6 +40,19 @@ Rectangle {
                     verticalAlignment: TextInput.AlignVCenter
                     onTextChanged: filterBridge.setSearchQuery(text)
                 }
+
+                Text {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    text: "Filter Shelves"
+                    color: "#c8c8c8"
+                    font.family: fontName
+                    font.pixelSize: 14
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    visible: searchInput.text.length === 0
+                }
             }
 
             Text {

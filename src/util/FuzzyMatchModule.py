@@ -60,10 +60,12 @@ def fuzzyMatchRecursive(input_str:str, input_pt:int, query_str:str, query_pt:int
         unmatched = len(query_str) - nextMatch
         score += unmatched * 5
 
-FMlogger = logging.getLogger('FuzzyMatch')
+# FMlogger = logging.getLogger('FuzzyMatch')
 class FuzzyMatch(object):
 
-    SEPARATOR = set([' ', '-', '_', '|']) # NOTE: Apparently theres an algo thats faster for this?
+    logger = logging.getLogger('FuzzyMatch')
+
+    SEPARATOR = set([' ', '-', '_', '|', ':']) # NOTE: Apparently theres an algo thats faster for this?
     
     MAX_COMB_CHECK = 1000
 
@@ -82,6 +84,8 @@ class FuzzyMatch(object):
         SKIP_LETTER = -2
 
         MAX_WORST_SCORE = -9999     # Placeholder for comparisons
+
+        DEBUG_FLAG = True
 
     class Overlap(object):
         """
@@ -110,11 +114,6 @@ class FuzzyMatch(object):
             "Set digit from left side"
             
             return self.setDigit(self.binLen+idx, boolValue)
-            if boolValue:
-                self.bin |= 1 << (idx-1) # Set value to 1
-            else:
-                self.bin &= ~(1 << (idx-1)) # Set value to 0
-            return self
         
         def setDigit(self, idx:int, boolValue:bool=True) -> "FuzzyMatch.Overlap":
             "Set digit from right side [default]"
@@ -181,7 +180,6 @@ class FuzzyMatch(object):
             Returns: mergedOverlap, noOverlap
             """
             mergedOverlap:FuzzyMatch.Overlap = self + exd_overlap
-            # resultOverlap:int = ((mergedOverlap.bin & self.bin) & exd_overlap.bin)
             resultOverlap:int = self.bin & exd_overlap.bin
             noOverlap:bool = resultOverlap == 0
 
@@ -203,6 +201,7 @@ class FuzzyMatch(object):
             self.score:int = None
             # self.pctScore:int = None
             self.positiveScore:int = None
+            self.scoreMethod = []
 
         @property
         def lt_iter(self):
@@ -273,7 +272,7 @@ class FuzzyMatch(object):
             return n_fmr
         
         def __repr__(self):
-            return f"Score: {self.score:4d}, {self.sortPenalty:1.2f} matchStr: {FuzzyMatch.debugUpperLetter(self.target_str, self.lt_iter)}"
+            return f"Score: {self.score:4d}, sort pen: {self.sortPenalty:1.2f} matchStr: {FuzzyMatch.debugUpperLetter(self.target_str, self.lt_iter)}"
 
         # def __ne__(self, __o:"FuzzyMatch.FuzzyResult") -> bool:
         #     return not self.__eq__(__o)
@@ -1096,26 +1095,36 @@ class FuzzyMatch(object):
 
         score:int = 0 # final returned score
         wordTrackSet:BiMap[int, int] = BiMap()
+        scoreTracker = []
 
         for match_idx in matchIdxBool:
             matchIdxNum += 1
             # Check independent scoring first (individual letter)
             if match_idx == 0:
                 score += FuzzyMatch.Scoring.FIRST_LETTER_MATCH + FuzzyMatch.Scoring.LETTER_MATCH
+                if FuzzyMatch.Scoring.DEBUG_FLAG:
+                    scoreTracker.append((FuzzyMatch.Scoring.FIRST_LETTER_MATCH + FuzzyMatch.Scoring.LETTER_MATCH, 
+                                     "first lt match + letter match"))
                 wordTrackSet.setKeyValue(match_idx, match_idx)
             elif target_str[match_idx-1] in FuzzyMatch.SEPARATOR:
                 score += FuzzyMatch.Scoring.LETTER_MATCH * 2 # NOTE: Review this, too strong
+                if FuzzyMatch.Scoring.DEBUG_FLAG:
+                    scoreTracker.append((FuzzyMatch.Scoring.LETTER_MATCH * 2, "lt match * 2 for last"))
                 wordTrackSet.setKeyValue(match_idx, match_idx)
                 adjMatchBonus = 0 # reset adj bonus
             else:
                 score += FuzzyMatch.Scoring.LETTER_MATCH
+                scoreTracker.append((FuzzyMatch.Scoring.LETTER_MATCH, "lt match"))
 
                 if lastVisitedMatchIdx == match_idx-1:
                     adjMatchBonus += FuzzyMatch.Scoring.ADJ_LETTER_MATCH_RAMP
                     score += FuzzyMatch.Scoring.ADJACENCY_LETTER_MATCH + adjMatchBonus
+                    if FuzzyMatch.Scoring.DEBUG_FLAG:
+                        scoreTracker.append((FuzzyMatch.Scoring.ADJACENCY_LETTER_MATCH + adjMatchBonus, 
+                                         f"adj lt match + bonus {adjMatchBonus}"))
                     # Get the mapping and update the ending matched words
                     startLtLoc = wordTrackSet.getFromValue(match_idx-1)
-                    if startLtLoc:
+                    if startLtLoc is not None:
                         wordTrackSet.setKeyValue(startLtLoc, match_idx)
                 else:
                     adjMatchBonus = 0 # reset adj bonus
@@ -1131,13 +1140,22 @@ class FuzzyMatch(object):
             endWordBound = endLtLoc+1 == len(target_str) or target_str[endLtLoc+1] in FuzzyMatch.SEPARATOR
             if endWordBound: # Word is valid, add reward
                 score += (endLtLoc - startLtLoc + 1) * FuzzyMatch.Scoring.WORD_MATCH_MULTIPLIER
-                # score += FuzzyMatch.Scoring.WORD_MATCH # Word is valid
+                if FuzzyMatch.Scoring.DEBUG_FLAG:
+                    scoreTracker.append((FuzzyMatch.Scoring.WORD_MATCH_MULTIPLIER * (endLtLoc - startLtLoc + 1), 
+                                         f"word match mult * len {(endLtLoc - startLtLoc + 1)}"))
 
         # positiveOnly
         if not positiveOnly:
             numUnMatched = len(target_str) - matchIdxNum
             score += FuzzyMatch.Scoring.LETTER_UNMATCH * numUnMatched
+            if FuzzyMatch.Scoring.DEBUG_FLAG:
+                scoreTracker.append((FuzzyMatch.Scoring.LETTER_UNMATCH * numUnMatched, 
+                                     f"unmatched * len {numUnMatched}"))
         
+        if FuzzyMatch.Scoring.DEBUG_FLAG:
+            scoreTracker.append((score, f"total"))
+            # match_list = [(idx in list(matchIdxBool)) for idx in range(len(target_str))]
+            FuzzyMatch.logger.warning(f"ScoreTracker for {target_str} \n {scoreTracker.__repr__()}")
         return score
 
 

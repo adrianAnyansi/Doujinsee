@@ -471,6 +471,20 @@ class FuzzyUnitTest(unittest.TestCase):
 
         # unittestLogger.info("hi")
         print(f"Score result was {rnd_result}")
+
+    def test_16_unmatchScoring(self):
+        """
+        Ensure unmatched letter is working correctly
+        """
+
+        t1 = "gaping maw"
+        t2 = "maw"
+
+        test_str = "maw"
+
+        scores = FuzzyMatch.Eval(test_str, [t1, t2])
+        # maw should outscore because of unmatched letter difference
+        self.assertGreater(scores[1], scores[0])
         
 if __name__ == '__main__':
     unittest.main()

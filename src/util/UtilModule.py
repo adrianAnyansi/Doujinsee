@@ -9,12 +9,13 @@ V = TypeVar('V')
 class BiMap(Generic[K,V]):
     "Bi Directional Hash Map with synced Dictionaries"
 
-    def __init__(self, iter:Iterable[Tuple[K, V]]=[]):
+    def __init__(self, iter:Dict[K, V]=None):
         self.keyHash:Dict[K, V] = {}
         self.valueHash:Dict[V, K] = {}
 
-        for k,v in iter:
-            self.setKeyValue(k,v)
+        if iter:
+            for k,v in iter.items():
+                self.setKeyValue(k,v)
 
     def getFromKey(self, key:K) -> V:
         "Get Key from key hashmap"
