@@ -85,7 +85,7 @@ class FuzzyMatch(object):
 
         MAX_WORST_SCORE = -9999     # Placeholder for comparisons
 
-        DEBUG_FLAG = True
+        DEBUG_FLAG = False
 
     class Overlap(object):
         """
@@ -1114,7 +1114,8 @@ class FuzzyMatch(object):
                 adjMatchBonus = 0 # reset adj bonus
             else:
                 score += FuzzyMatch.Scoring.LETTER_MATCH
-                scoreTracker.append((FuzzyMatch.Scoring.LETTER_MATCH, "lt match"))
+                if FuzzyMatch.Scoring.DEBUG_FLAG:
+                    scoreTracker.append((FuzzyMatch.Scoring.LETTER_MATCH, "lt match"))
 
                 if lastVisitedMatchIdx == match_idx-1:
                     adjMatchBonus += FuzzyMatch.Scoring.ADJ_LETTER_MATCH_RAMP

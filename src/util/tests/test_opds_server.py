@@ -22,6 +22,8 @@ class OPDSServerRouteTests(unittest.TestCase):
         self.assertEqual(response.mimetype, 'text/plain')
         self.assertEqual(response.get_data(as_text=True), 'Doujinsee OPDS Server')
 
+    # TODO: Rewrite basically all of these tests
+
     def test_opds_root_route_returns_atom_feed(self):
         response = self.client.get('/opds')
         self.assertEqual(response.status_code, 200)
@@ -65,7 +67,7 @@ class OPDSServerRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn('rel="self"', body)
-        self.assertIn('href="/opds/search?q=naruto"', body)
+        self.assertIn('href="/opds/search?q=naruto&amp;page=1"', body)
         self.assertIn('type="application/atom+xml;profile=opds-catalog;kind=acquisition"', body)
         self.assertIn('rel="start"', body)
         self.assertIn('href="/opds"', body)

@@ -714,7 +714,7 @@ def pageParserStrUpdate(pageFilenames:List[str]) -> List[str]:
     
     # Look through filenames for formatting
     flipLoc:Dict[Tuple, Set] = {}
-    pageFlipList:List[List[int], bool] = [getDigitList(page) for page in pageFilenames]
+    pageFlipList:List[Tuple[List[int], bool]] = [getDigitList(page) for page in pageFilenames]
 
     for page_idx, (flipList, startDigitMode) in enumerate(pageFlipList):
         flipList.append(0)
@@ -1031,5 +1031,5 @@ def makeTextCharFormat(foreground:QColor, background:QColor):
 def trunString(string:str, maxLength:int, postpend:str="..."):
     "Truncate a string with ... if longer than maxLength"
 
-    return string if len(string) < maxLength else \
+    return string if len(string) <= maxLength else \
         string[:maxLength] + postpend

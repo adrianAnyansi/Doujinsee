@@ -3,11 +3,11 @@ import unittest
 from typing import List, Tuple, Set
 
 import logging
-import sys
-import os.path as os_path
 
 from util.UtilModule import BiMap
 
+import sys
+import os.path as os_path
 sys.path.append(os_path.dirname(os_path.dirname(os_path.dirname(__file__))))
 
 unittestLogger = logging.getLogger(__name__)

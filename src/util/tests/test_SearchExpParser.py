@@ -2,9 +2,6 @@ from datetime import datetime, date
 import unittest
 # NOTE: Import the program path so the relative directories don't change
 # Learned this trick from Github PyQt projects
-# import sys
-# import os.path as os_path
-# sys.path.append(os_path.dirname(os_path.dirname(__file__)))
 
 from random import randint, random, shuffle, choice
 # from random import choice as randchoice
