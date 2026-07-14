@@ -227,7 +227,7 @@ class AppSettings(object):
     QUICK_LOAD:bool = True
     
     PREFETCH:int = 5
-    IMG_SAVE_FORMAT:str = 'png' # Used for thumbnails
+    IMG_SAVE_FORMAT:str = 'webp' # Used for thumbnails
     
     INDEX_OVERRIDE:Dict[str,str] = {} # Used for color overrides
 

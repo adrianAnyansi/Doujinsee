@@ -11,6 +11,7 @@ import logging
 from pathlib import Path
 from bisect import bisect_left
 from stat import S_IWRITE
+from threading import Lock
 
 from data.ComicFileSystem import ComicFile, ComicZipFile, QImgLike, QImageNotFoundError
 from data.IndexModule import IndexSet, IndexTerm
@@ -112,6 +113,7 @@ class Readable(object):
     class Signals(QObject):
         "Instance to emit signals"
         detailChangedSgl = pyqtSignal()
+        coverInvalidatedSgl = pyqtSignal()
         madeNewCoverImgSgl = pyqtSignal(QImage)
         deletedDiskSgl = pyqtSignal()
 
@@ -135,6 +137,7 @@ class Readable(object):
 
         self.coverImageCF_PgIdx:Tuple[ComicFile, int] = None # CF, Page_file_idx
         self.coverImageFileName:Path = None
+        self._coverThumbnailLock:Lock = Lock()
 
         self.readHistory:List[datetime] = []
 
@@ -457,6 +460,7 @@ class Readable(object):
         Once the scaled image is created, the image is yielded and then written to file.
         Any older cover images are deleted.
         """
+        self._antenna.coverInvalidatedSgl.emit()
         coverImgFull:QImage = None      # QImg for pre-thumbnail size
 
         if directQImg:
@@ -495,18 +499,19 @@ class Readable(object):
         Also emits a signal when the image is complete.
         If the image cannot be found, it will throw a QImageNotFoundError
         """
-        if not self.coverImageFileName or not self.coverImageFileName.exists():
-            try:
-                # NOTE: set method emits an event before writing to file
-                coverImg = self.setCoverThumbnail(unloadImg=readableOpen)
-            except (IndexError, FileNotFoundError) as e:
-                raise QImageNotFoundError("QImage could not be created.")
-        
-        elif self.coverImageFileName.exists():
-            # TODO: If load fails, raise Exception
-            coverImg = ComicFile.createQImageFromReaderFN(str(self.coverImageFileName))
-            if not signalOnCreateOnly:
-                self._antenna.madeNewCoverImgSgl.emit(coverImg)
+        with self._coverThumbnailLock:
+            if not self.coverImageFileName or not self.coverImageFileName.exists():
+                try:
+                    # NOTE: set method emits an event before writing to file
+                    coverImg = self.setCoverThumbnail(unloadImg=readableOpen)
+                except (IndexError, FileNotFoundError) as e:
+                    raise QImageNotFoundError("QImage could not be created.")
+
+            elif self.coverImageFileName.exists():
+                # TODO: If load fails, raise Exception
+                coverImg = ComicFile.createQImageFromReaderFN(str(self.coverImageFileName))
+                if not signalOnCreateOnly:
+                    self._antenna.madeNewCoverImgSgl.emit(coverImg)
 
         return coverImg
     

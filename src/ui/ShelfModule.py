@@ -88,7 +88,8 @@ class ComicPanel (QFrame):
         super(ComicPanel, self).__init__(parent=None)
         
         self.readable = readable # details included in readable
-        self.readable._antenna.detailChangedSgl.connect(self.refreshDetails)
+        self.readable._antenna.detailChangedSgl.connect(self.onDetailsChanged)
+        self.readable._antenna.coverInvalidatedSgl.connect(self.onCoverInvalidated)
         self.readable._antenna.madeNewCoverImgSgl.connect(self.showCoverImage, type= Qt.ConnectionType.QueuedConnection)
         # self.timing = AppTiming()
 
@@ -154,7 +155,7 @@ class ComicPanel (QFrame):
         # self.tagCircleLabel:QLabel = QLabel()
         # self.tagCircleLabel.setStyleSheet("""background-color: green; color: snow; 
         #     font-weight: 800; padding:5px; border-radius: 5px """)
-        self.refreshDetails()
+        self.refreshDetails(explicitCoverInvalidation=False)
 
         # TODO: Ranking, Overlays, etc
         #----------------------------
@@ -184,7 +185,15 @@ class ComicPanel (QFrame):
         self.setMouseTracking(True)
         self.setLayout(self.gridLayout)
 
-    def refreshDetails(self):
+    def onDetailsChanged(self):
+        "Update labels/details from generic detail changes without forcing cover generation."
+        self.refreshDetails(explicitCoverInvalidation=False)
+
+    def onCoverInvalidated(self):
+        "Refresh details and explicitly request cover regeneration."
+        self.refreshDetails(explicitCoverInvalidation=True)
+
+    def refreshDetails(self, explicitCoverInvalidation:bool=False):
         """ Update the details shown based on the Readable Details/etc"""
 
         self.titleLabel.setText(self.readable.details.title)
@@ -198,8 +207,12 @@ class ComicPanel (QFrame):
         else:
             self.pageNumLabel.setText(str(self.readable.pageCount))
 
-        # NOTE: Redraw over cover image - but only if something significant was changed
-        QThreadPool.globalInstance().start(ComicPanel.LoadCreateCoverImage(self.readable))
+        # Only regenerate when invalidation is explicit or no cover is available.
+        needs_cover_refresh = (explicitCoverInvalidation or
+                               not self.readable.coverImageFileName or
+                               not self.readable.coverImageFileName.exists())
+        if needs_cover_refresh:
+            QThreadPool.globalInstance().start(ComicPanel.LoadCreateCoverImage(self.readable))
 
     def showCoverImage(self, qimg:QImage):
         "Update image label with cover image"

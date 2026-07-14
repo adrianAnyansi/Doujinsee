@@ -7,9 +7,6 @@ from io import BytesIO
 import random
 from typing import IO, Dict, List, Tuple
 from urllib.parse import urlencode
-import uuid
-import mimetypes
-from zipfile import ZipFile
 
 from data.ComicFileSystem import ComicFile, ComicZipFile
 from data.DatabaseModules import DB_Manager
@@ -82,13 +79,6 @@ class OPDSLibrary(object):
     def ReturnXMLStr(xml_tree:ElementTree) -> str:
         "Return an XML response from an ElementTree"
         return ET.tostring(xml_tree.getroot(), encoding='utf-8', method='xml', xml_declaration=True)
-
-    def get_mime_type(readable:Readable) -> str:
-        if isinstance(readable, Comic) and isinstance(readable.comicFile, ComicZipFile) and not readable.comicFile.isRAR:
-            # Moon+ Reader doesn't recognize the updated format, but who cares
-            return MimeType.CBZ
-        else:
-            return MimeType.ZIP
         
     def HashRootLoc() -> int:
         "Hash root location for testing purposes"
@@ -310,23 +300,23 @@ class OPDSLibrary(object):
             entry.append(Element("category", {"term":tag.true_str, "label":tag.true_str}))
 
         # Cover image link
-        # TODO: Change to updated mimeType
-        img_mimetype = mimetypes.types_map.get('.'+AppSettings.IMG_SAVE_FORMAT)
-        if img_mimetype and readable.coverImageFileName:
-            entry.append(Element("link", {
-                "rel":OPDSConstants.COVER_IMAGE, 
-                "href":f"/opds/cover/{readable.coverImageFileName.name}", 
-                "type":img_mimetype}))
-            # entry.append(Element("link", {"rel":OPDSConstants.COVER_THUMBNAIL, 
-            #     "href":f"/opds/cover/{readable.coverImageFileName.name}", 
-            #     "type":img_mimetype}))
+        if readable.coverImageFileName:
+            img_filename = readable.coverImageFileName.name
+            cover_mimetype = File_Formats.getFileExtension(img_filename).mimeType
+            if cover_mimetype:
+                entry.append(Element("link", {
+                    "rel": OPDSConstants.COVER_IMAGE, 
+                    "href": f"/opds/cover/{readable.coverImageFileName.name}", 
+                    "type": str(cover_mimetype)}))
+                # entry.append(Element("link", {"rel":OPDSConstants.COVER_THUMBNAIL, 
+                #     "href":f"/opds/cover/{readable.coverImageFileName.name}", 
+                #     "type":img_mimetype}))
 
         # Add download link (for cbz only)
         entry.append(Element("link", {
             "rel":OPDSConstants.ACQUISITION, 
             "href":f"/opds/readable/{readable.id}", 
             "title": "CBZ",
-            # "type":OPDSLibrary.get_mime_type(readable)}
             "type": str(MimeType.CBZ)
         }))
         entry.append(Element("link", {
