@@ -257,7 +257,7 @@ class FuzzyUnitTest(unittest.TestCase):
     def test_12_6_fuzzyUtils(self):
         "Test some extra fuzzy logic here"
 
-        query = 'tropical mother & daughter'
+        query = 'tropical winds & waves'
         queryList = FuzzyMatch.createWordList(query)
         buckets = FuzzyMatch.sortWordListIntoBuckets(queryList)
 

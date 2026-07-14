@@ -729,11 +729,12 @@ class FuzzyMatch(object):
                 continue
             # checkedIdx:set = set()
             allPossWordMatches:List[FuzzyMatch.Result] = []
+
+            # TODO: Ignore matches from previous words?
             
             # NOTE: Maybe break up words > 5 lts
             for lt_idx, lt in enumerate(word[0:WORD_MATCH_START]):
                 for lt_loc in targetLetterLoc.get(lt, []):
-                    # if lt_loc in checkedIdx:    continue
 
                     rConst = FuzzyMatch.rSubWordConstants(target_str, word, lt_loc, MAX_BACKLOOK)
                     fn = FuzzyMatch.Overlap(target_str=rConst.target_str).setDigit(lt_loc, True)
@@ -754,14 +755,12 @@ class FuzzyMatch(object):
         # Do 0 & 1 cases
         if not allQueryWordResults:
             return worstResult
-            # return FuzzyMatch.Result(target_str, binRepr=worstMatch).calcScore()
         elif len(allQueryWordResults) <= 1:
             firstWordMatchResult = allQueryWordResults[0][0]
             return firstWordMatchResult
 
         # Perform N case overlap
         debug = FuzzyMatch.Debug()
-        # worstScore:int = FuzzyMatch.scoreFuzzyString(target_str, worstMatch)
 
         for possibleScore, comb in FuzzyMatch.genNextLowestCombination(allQueryWordResults):
             if possibleScore + worstResult.score < minScore:
@@ -899,7 +898,9 @@ class FuzzyMatch(object):
 
     @staticmethod
     @profile
-    def rSubWordMatch_Bin(queryLtByLoc:Dict[str, List[int]], fn:"FuzzyMatch.Overlap", curr_idx:int, rConst:"FuzzyMatch.rSubWordConstants", scorePenalty:"FuzzyMatch.SortPenalty", max_skip:int=3) -> "FuzzyMatch.Result":
+    def rSubWordMatch_Bin(queryLtByLoc:Dict[str, List[int]], fn:"FuzzyMatch.Overlap", 
+                          curr_idx:int, rConst:"FuzzyMatch.rSubWordConstants", 
+                          scorePenalty:"FuzzyMatch.SortPenalty", max_skip:int=3) -> "FuzzyMatch.Result":
         """
         First letter has been chosen, recursively match letters in order within given bounds
         Recurse until no letters can be found then return highest score found
@@ -911,10 +912,7 @@ class FuzzyMatch(object):
             fzResult.calcScore()
             fzResult.score += scorePenalty.penalty
             fzResult.sortPenalty = scorePenalty.penalty
-            # fzResult.score += scorePenalty["penalty"]
-            # fzResult.sortPenalty = scorePenalty["penalty"]
             return fzResult
-            # return (FuzzyMatch.scoreFuzzyString(rConst.target_str, fn, positiveOnly=True) - scorePenalty["penalty"], fn)
         
         next_lt:str = rConst.word[curr_idx]
         low_bound:int = max(-1*(curr_idx-1)+rConst.anchor_idx, rConst.MAX_BACKLOOK+rConst.anchor_idx)
@@ -925,16 +923,14 @@ class FuzzyMatch(object):
         for next_lt_loc in queryLtByLoc.get(next_lt, []):
             if next_lt_loc >= low_bound and next_lt_loc <= high_bound:
                 # TODO: Use internal visited set instead of copying?
-                nQueryLtByLoc:Dict[str, List[bool]] = queryLtByLoc.copy()
+                nQueryLtByLoc:Dict[str, List[int]] = queryLtByLoc.copy()
                 nQueryLtByLoc[next_lt] = [loc for loc in nQueryLtByLoc[next_lt] if loc != next_lt_loc] # duplicate & remove el
 
                 next_fn = fn.copy()
                 next_fn.setDigit(next_lt_loc, True)
                 next_scorePenalty = FuzzyMatch.SortPenalty(penalty=scorePenalty.penalty, last_idx=next_lt_loc)
                 next_scorePenalty.penalty += (abs(scorePenalty.last_idx+1 - next_lt_loc) )*FuzzyMatch.Scoring.SORT_PENALTY # penalize when changing more than 1 index
-                # next_scorePenalty = scorePenalty.copy() # shallow copy
-                # next_scorePenalty["penalty"] += (abs(next_scorePenalty["last_idx"]+1 - next_lt_loc) )*FuzzyMatch.Scoring.SORT_PENALTY # penalize when changing more than 1 index
-                # next_scorePenalty["last_idx"] = next_lt_loc
+                
                 currResult:FuzzyMatch.Result = FuzzyMatch.rSubWordMatch_Bin(
                     nQueryLtByLoc, next_fn, curr_idx+1, rConst, next_scorePenalty, max_skip
                 )
@@ -946,7 +942,6 @@ class FuzzyMatch(object):
         # If no matches for that letter were found, skip letter
         if not maxResult and max_skip > 0:
             scorePenalty.penalty += FuzzyMatch.Scoring.SKIP_LETTER
-            # scorePenalty["penalty"] += FuzzyMatch.Scoring.SKIP_LETTER
             return FuzzyMatch.rSubWordMatch_Bin(queryLtByLoc, fn, curr_idx+1, rConst, scorePenalty, max_skip-1)
         else:
             return maxResult
@@ -1165,6 +1160,7 @@ class FuzzyMatch(object):
     # ====================================================================
 
     LetterLocRef = Dict[str, List[int]]
+    # String caching
     LETTER_REF:Dict[str, LetterLocRef] = {}
     
     @staticmethod
@@ -1180,8 +1176,6 @@ class FuzzyMatch(object):
             lt = lt.lower()
             ltLoc.setdefault(lt, []).append(idx)
 
-        # for lt in ltLoc:
-        #     ltLoc[lt] = tuple(ltLoc[lt])
         FuzzyMatch.LETTER_REF[input_str] = ltLoc
         return ltLoc
 

@@ -750,7 +750,7 @@ class VolumeComicListEditor(CollapsableWidget):
         )
 
         # Override when text is chosen
-        self.comicSearchText.customSimpleSuggest(self.selectFromSuggest)
+        self.comicSearchText.customSimpleSuggest(self.selectFromSuggest, False)
         self.comicSearchText.keyPressAfterEvent = self.handleKeyAfterEvent
         self.comicSearchText.setPlaceholderText('Add comic from library')
         pal = self.comicSearchText.palette()

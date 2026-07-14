@@ -283,7 +283,7 @@ class SuggestionWidget(QListWidget):
             else:
                 self.item(idx).setHidden(True)
 
-    def filterOptionList(self, query_str:str) -> None:
+    def filterOptionList(self, query_str:str, useFuzzy=True) -> None:
         """
         Given a string, parse with fuzzyMatch and sort
         Gonna make a caching function to manage results
@@ -294,20 +294,44 @@ class SuggestionWidget(QListWidget):
         # or 2) replace text and data for every item. So unless I hit a perf Im doing 1
         
         self.timing.startWatch('filterOptList')
-        wordResults = FuzzyMatch.Eval(query_str, self.optionList)
-        # self.logger.debug(f"FuzzyMatchEval {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
-        scoredResults = [(result, idx) for idx, result in enumerate(wordResults)]
-        # scoredResults:List[Tuple[FuzzyMatch.Result, int]] = [(FuzzyMatch.EvalSingle(query_str, target_str), idx)
-        #         for idx, target_str in enumerate(self.optionList)]
-        scoredResults.sort(key=lambda sResult: sResult[0].score, reverse=True)
-        self.logger.debug(f"FuzzyMatchSorted {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
+        if useFuzzy:
+            wordResults = FuzzyMatch.Eval(query_str, self.optionList)
+            # self.logger.debug(f"FuzzyMatchEval {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
+            scoredResultsWIdx = [(result, idx) for idx, result in enumerate(wordResults)]
+            scoredResultsWIdx.sort(key=lambda sResult: sResult[0].score, reverse=True)
+            self.logger.debug(f"FuzzyMatchSorted {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
 
-        for item_idx in range(len(scoredResults)):
-            sResult, old_idx = scoredResults[item_idx]
-            # TODO: Negative scores should be hidden/recoloured
-            self.highlightListItemText(item_idx, old_idx, sResult.target_str, sResult.lt_iter)
+            for item_idx in range(len(scoredResultsWIdx)):
+                sResult, old_idx = scoredResultsWIdx[item_idx]
+                # TODO: Negative scores should be hidden/recoloured
+                self.highlightListItemText(item_idx, old_idx, sResult.target_str, sResult.lt_iter)
+            
+            self.logger.debug(f"FuzzyMatchDisply {len(self.optionList)} in {self.timing.stopWatchMsStr('filterOptList')}")
+        else:
+            l_query_str = query_str.lower()
+            # Build list of indexes 
+            idxFrom = [opt_str.lower().find(l_query_str) for opt_str in self.optionList]
+            # Then list of [score by len, old_idx]
+            scoredResultsWIdx = [
+                (boolDipole(idxFrom[old_idx] >= 0) * len(query_str) - len(opt_str)*0.2,
+                 old_idx)
+                for old_idx, opt_str in enumerate(self.optionList)
+            ]
+            scoredResultsWIdx.sort(key=lambda sResult:sResult[0], reverse=True)
+            self.logger.debug(f"String comparison {len(self.optionList)} in {self.timing.readWatchMsStr('filterOptList')}")
+            
+            for new_idx, (_score, old_idx) in enumerate(scoredResultsWIdx):
+                # calc iter
+                target_str = self.optionList[old_idx]
+                lt_iter = (
+                    [False * len(target_str)] 
+                        if idxFrom[old_idx] < 0 else 
+                    [idxFrom[old_idx] <= r < idxFrom[old_idx] + len(query_str)
+                        for r in range(len(target_str))]  )
+                self.highlightListItemText(new_idx, old_idx, target_str, lt_iter)
+            self.logger.debug(f"String comparison {len(self.optionList)} in {self.timing.stopWatchMsStr('filterOptList')}")
+                
 
-        self.logger.debug(f"FuzzyMatchDisply {len(self.optionList)} in {self.timing.stopWatchMsStr('filterOptList')}")
 
     def highlightListItemText(self, newIdx:int, oldIdx:int, text_str:str, ltMatchTuple:Tuple[bool]):
         """
@@ -1103,14 +1127,14 @@ class QCustomTextEdit(QTextEdit):
         if self.suggestWidget:
             self.suggestWidget.hide()
 
-    def customSimpleSuggest(self, func):
+    def customSimpleSuggest(self, func:Callable, useFuzzy=True):
         """
         Simple to simple suggest, shows & filters widget.
         But allows custom callback function on selection
         """
-        self.textChanged.connect(partial(self.customSimpleSuggestHandler, func))
+        self.textChanged.connect(partial(self.customSimpleSuggestHandler, func, useFuzzy))
     
-    def customSimpleSuggestHandler(self, customFunc):
+    def customSimpleSuggestHandler(self, customFunc:Callable, useFuzzy:bool):
         "Show & Filter suggest widget based on current text"
 
         edit_text_str:str = self.getEditablePlainText().strip()
@@ -1121,7 +1145,7 @@ class QCustomTextEdit(QTextEdit):
                 self.connectSuggestWidget(customFunc)
                 # TODO: Long queries will still freeze the program
                 QTimer.singleShot(10, lambda:
-                    self.suggestWidget.filterOptionList(edit_text_str[:30]))
+                    self.suggestWidget.filterOptionList(edit_text_str[:30], useFuzzy))
                 self.suggestWidget.repaintSuggestWidget()
                 self.showSuggestBelowCursor()
 
