@@ -89,7 +89,7 @@ class Readable(object):
 
 
 
-        def Build(comic_detail_dict:Dict):
+        def Build(comic_detail_dict:Dict[str,Any]):
             "Build comic details object based on JSON dictionary"
 
             comicDetails = Readable.Details('')

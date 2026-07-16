@@ -6,6 +6,7 @@ from pathlib import Path
 from datetime import datetime
 from send2trash import send2trash
 
+from data.DBSchemaModule import DBClass, DBField, DBSchema
 from data.Read7ZipModule import Read7ZipFile
 from dds_utils import File_Formats, getFileExtension, getDataFile, pageFnBreakSort
 
@@ -17,7 +18,7 @@ rarfile.UNRAR_TOOL = getDataFile("UnRAR.exe").absolute() # Relative to main app 
 from PyQt6.QtGui import QImage, QPixmap, QMovie, QImageReader, QPainter
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 
-class ComicFile(object):
+class ComicFile(DBClass):
     """
     Abstract class to implementate file access
     """
@@ -425,6 +426,23 @@ class ComicFile(object):
                 qImgLike.jumpToFrame(useFrameNum)
             qimg:QImage = qImgLike.currentImage()
             return qimg
+
+ComicFile.SCHEMA = DBSchema[ComicFile](
+    db_class = ComicFile,
+    fields = [
+        DBField("filepath",
+                export = lambda value_path: str(value_path.absolute()),
+                import_= lambda self, value_str: Path(value_str),
+                required=True),
+        DBField("byteSize",
+                # import_ = lambda self,value_int: self.setByteSize(value_int)
+                ),
+        DBField("modifiedDate",
+                import_ = DBField.DefaultDateImport,
+                export= DBField.DefaultDateExport)
+    ],
+    init_fn = lambda json: ComicFile.Create(json["filepath"], True)
+)
 
 class QGIF_Ref(object):
     """
