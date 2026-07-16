@@ -714,9 +714,11 @@ class MainWindow(QMainWindow):
         "Start the OPDS server if enabled"
         # if AppSettings.OPDS_ENABLE:
         if True:
-            self.opdsServerThread = OPDSServerThread(library=self.DB_Manager.comicObjList)
+            self.opdsServer = OPDSServer(library=self.DB_Manager.comicObjList)
+            self.opdsServer.run()
+            # self.opdsServerThread = OPDSServerThread(library=self.DB_Manager.comicObjList)
             # self.logger.info(f"Starting OPDS server")
-            QThreadPool.globalInstance().start(self.opdsServerThread)
+            # QThreadPool.globalInstance().start(self.opdsServerThread)
         else:
             self.logger.info(f"OPDS server disabled")
 
@@ -738,8 +740,8 @@ class MainWindow(QMainWindow):
         if AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').exists():
             AppSettings.ROOT_LOC.joinpath(AppSettings.ROOT_DB).with_suffix('.ddsbk').unlink() # this deletes
 
-        self.opdsServerThread.stopThread = True
-        self.opdsServerThread.shutdown()
+        # self.opdsServerThread.stopThread = True
+        self.opdsServer.stop()
 
         while not QThreadPool.globalInstance().waitForDone(10):
             pass

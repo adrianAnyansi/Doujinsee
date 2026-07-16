@@ -2,33 +2,27 @@ Disclaimer
 ---
   This is for working thoughts & current checklists. For stuff that's in the program, coded & hardened and in unit-tests, see Implement_Notes.
 
+# Work for today-ish
+  - Recently added can't be added 
+  - Remove double threading from Flask
+  - Make the tag symbol separate from searching
+  - color grouping code logic?
+    - this code needs to be written from scratch then
+    - I also might want to wait until QML rewrite to see what these look like
+  - UserParser will be worked on later but still move to new file
+
 # Current thoughts
+(For my sanity, keep this short please)
+---
 
-Lets go over the wins of things I can build next
-- Finish Shelves (add/remove/edit)
-I don't use this as opposed to using the searchFilter 90% of the time, untagged is the only complex query I have
+Avoiding the large QML rewrite (see ##QML ), and any projects related to that. I'm trying to stablize other things. Shelving Scripting and focusing on my personal needs.
 
-- Volume & Page refactor
-I have volumes I need to tag, and QML list could provide a better interface. It would take a lot of code refactor + test, THEN a lot of UI/UX refactoring. Also QImgLike is in this too.
+Tasks are 
+1. the schema -> modifiedDate
+2. webp folder/zip conversion
+3. Datetime parser & UserParser extremely
 
-- Index Group/Tags
-Doing the regactor on this will help with some tagging, and it makes some updates easier. But I need to add edit, aliases, grouping class, lots of architecture is needed.
-
-- Parser
-  It just will be fun to do-
-  I'm getting addicted to parsers.
-  Also there's no search logic for dates
-
-- Details modified date & 
-
-
-
-I don't know what to work on next- some of the core goals like Scripting aren't super relevant to me anymore as a personal project.
-The competition is pretty fierce and competing with Kavita/Komga/Calibre against ingrained users + different use-cases doesn't make sense. I'd love to contribute to the Divina/WebPub manifest and implement that but that's far off.
-
-Almost everything I want to improve involves UI, so QML is creeping up. QML requires a near complete rewrite in the end, so I'd like to start with smaller experiements.
-
-# Fixes from reading my code
+# List of Fixes from reading my code
 - Comprehensive fixes to Volume*
 - Updates to pageMapping (hiddenPage ambiguity)
 - QML the filter add menu
@@ -39,7 +33,7 @@ Almost everything I want to improve involves UI, so QML is creeping up. QML requ
 - Change details to use a mapping so I don't need to update with new data each time.. but setting + defaults would be a pain I need to think about as well
   - I'd need to use the JSON serializer correctly for these
 - Remove all RAR files, convert to zip into the SHARED folder
-- Convert ComicFile to use file_names instead of extensions
+- Convert ComicFile to use file_names access instead of index
   - Check the animated flag on comicFile
   - for LoadPage, put the QGIF_Ref/QMovie into a function
 - Indexing for exact tag searching in DB_Manager (this is a decent amount of work)
@@ -56,55 +50,29 @@ Almost everything I want to improve involves UI, so QML is creeping up. QML requ
 - Finish the Shelf/Filter implementation (this is 0.2.2)
 - Move main sidebar code out of Doujinsee file
 - Bi-directional hash (dict[val, idx] & arr[val,val])
-
-# Work for today-ish
-  - Add search results from generic search/searchExp
-    - Probably remove the different terms, one term
-    - Using Kavita atm to figure what the system is doing, it seems like multiple searchTerms aren't suggested
-  - Add the default grouping for folders? Or at least a recently added would be cool
-  
-  - Remove double threading from Flask
-
-  - Make the tag symbol separate from searching
-  - color grouping code logic?
-    - this code needs to be written from scratch then
-    - I also might want to wait until QML rewrite to see what these look like
-  - UserParser will be worked on later but still move to new file
-
-# Active thoughts
-
-## ComicInfo
-https://anansi-project.github.io/docs/category/comicinfo
-Do some minor conversion
-Also try and do some Divina(?) conversion for my current metadata, to match a standard
-github.com/readium/webpub-manifest/blob/master/profiles/divina.md
-Since dunno about tags though
-
-## Random thoughts from the past  
-- I really hate the TableWidget implementation so I'll write my own sometime
-- Auto-Volume import will also get deferred, that logic is very annoying and the ContainerFolder seems like a weak implementation*
-
-## Small things
 - Add a flag to enable writes from debug (for certain tests/fixes to main)
 
 # Goals
 ---
-  - Shelves [0.2.2]
-  - TagGrouping, descriptions & Aliases [0.2.3]
-  - Options [0.2.4]
+  - Clean up dds_utils [misc]
+  - Readable ZIP file saving [misc]
+
+  - Schema & modified date[0.2.2]
+  - SearchExp UserParser (Datetime) [0.2.3]
+  - Volume Fixes and Readable testing [0.2.4]
+
   - UI tweaks?? QML look through [0.3.0]
-  - Clean up dds_utils, its been a little silly for too long
+  - Shelves [0.3.1]
+  - TagGrouping, descriptions & Aliases [0.3.2]
+  - Options [0.3.3]
   - QImageLike: DummyPage fix and implement correctly across system
 
-  I fixed SearchExp, 
-  All UI changes are shelved until QML changes
-
   ## TableViews
-  All table views are really clunky, I want to use QML to make this look better (and more functional)
-
-  ## PageEditor notes [0.2.0]
-    Better drop indicator for rows? (UI update) TableWidget needs a rewrite ngl
-    Fix centered UI for icons & etc (later)
+  All UI changes are shelved until QML changes
+  Fix the TableView
+  And the PageEditor
+  And the VolumeContent Editor
+  Well its a lot
 
 # BIG BAD BUG LIST
 - If an overlap occurs on the same comicFile in a single Volume, PageEditor will crash when creating the mapping
@@ -168,11 +136,7 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
   - Alias thoughts and sub-tag thoughts, tag properties?
   - Tag groups
 
-- TabBar rewrite
-  Use vertical tabs or something more useful that current.
-
 - Scripting
-  - Have a script* clear unused thumbnails
   - Simple smart tag (for pageCount or color)
   - Dry-run functionality
 
@@ -228,25 +192,27 @@ zipfile.BadZipFile: File name in directory '01.jpg' and header b'Judi01.png' dif
 # Long Thoughts
 ---
 
+## ComicInfo & Divina
+https://anansi-project.github.io/docs/category/comicinfo
+Do some minor conversion
+Also try and do some Divina(?) conversion for my current metadata, to match a standard
+https://github.com/readium/webpub-manifest/blob/master/profiles/divina.md
+Since dunno about tags though
+Since this hasn't been adopted by anyone (only 1/2) 
+
 ## OPDS
+---
+This is mostly done, there are a few things I'll remove.
+I'm using Episteme(?) and Readest, which support OPDS and search;
+Moon Reader is trash, doesn't support OPDS 1.2
+KoReader is extremely ugly and for e-readers not mobile really
 
-Its a bit complicated but organizing my thoughts.
-I'm targetting Moon Reader/KoReader, OPDS 1.2 (with streaming if possible, as that will use my current loadPage interface very nicely)
-
-Working on the general interface
-
-### Organization
-  If generic search is possible, just use that with searchExp and return what I need, using the flat structure I have.
-
-  Use categories if that is search/filterable as tags.
-
-  If both of above are not possible, use simple directories by date, or by artist name, or by the 30 most used tags + other. and untagged.
-  
-### Library
-  Currently OPDS takes a snapshot instead of using the DBManager, no particular reason other than it's an easy reference.
+### Folders
+  Easy to implement, add a searchExp filter behind certain things. Add a folder function and implement that. But without modified date, there's no reason.
 
 
 ## Tagging
+---
   Tagging works pretty great so far, its quick, its reliable, its cheap.
   In terms of adding tags without Scripting, it couldn't be faster, but there are more features that I want to add to this.
 
@@ -266,9 +232,6 @@ Working on the general interface
 ### Index Editor
   Really the only thing is adds is more direct searching/listings, as well as aliases & descriptions.
   This feels like it should be external? The system doesn't allow for aliases at all now so index editor will need to work around this which requires thought.
-
-## General - Library Management Backlog for 1.0.0
-  - Database control for volume is probably un-tested, I should go back to that.
 
 ## Database ingestion
 
@@ -319,124 +282,24 @@ The PageEditor + a certain edge case made it important for me to send a DummyPag
 But really there should be syncing before so an invalid page is never retrieved.
 
 ## Volume
-  Yeah I'm rewriting this AGAIN cause my old notes are long and too much.
+  This never ends does it
+  Volume isn't completely stable I think, fixing a few things
 
-  Volume has some scaffolding, but I want it DONE. Lets get down to business and machete anything blocking the way, 10% of my library is Volumes and I want to get to Shelves eventually.
+  - Volume Creation Menu sucks
+  - Database CRUD review
+  - Volume's cant be nested (should work correctly)
 
-### Why Volume's important & its goal
-  The abstract from file on disk to Readable is great. The abstraction for multiple Comics is not.
+  Once testing, deletion are stable, I think I'll finally close this TODO.
 
-  Why it's not currently done is
-  1. Overthinking implementation and requirements instead of writing lists.
-  2. UI required, which I can definitely skip or hack at but haven't
-  3. Having half implemented it and not knowing the state of the codebase
-  4. Overplanning and trying to build everything around it first, when Volume isn't blocked by them.
+### Overall
+  Volume core seems fine, the core logic of virtual comics and using contentList to populate other info is stable.
 
-### Requirements
-  #### Overall
-  - Volume needs to take multiple Readables and act like a single Readable to ComicReader and other system stuff.
-  - Volume details should be editable similar to Comics and inherit only what needed.
-  - Volume should follow CRUD when interacting with the DB.
+### Page Mapping
+  Page Mapping needs to get rewritten as hiddenPages are a bad solution to mapping- its index dependent and doesn't handle inserts well.
+  I want to move to a filename:object mapping, but thinking about it- there's never a reason to add to the middle of an archive and keep that file hidden* (unless its an alternate)
+  Regardless a canonical readingOrder containing all filenames is best to avoid conflict
 
-### Details
-  - **Tags:** Some tags will be volume specific (i.e short-stories, best-seller, etc) and be added to the volume. But expect tags to be computed from all children.
-  #### Unique props
-    - **Chapter List:** Unique names for any number of chapters (not linked to Comics)
-    - **Title:** Unique ofc
-    - **Page_mapping & hidden:** This is a long one sorry
-    - **tags, artists, etc:** All other attrs are computed sets from Comics Contents
-
-### TODO before:
-  - virutal_flag needs to be added (and grabbed from previous lib), and the index needs to be added from the comic file without losing that reference during serialization. 
-  - hidden_pages needs to be implemented, with page_mapping overriden in some way that returns a good output to ComicReader. Also affects pageNum.
-
-### What's absolutely needed?
-#### Database
-  Lots of database logic to put here. I did some of Create/Delete a while ago.
-- CREATE: Add Vol_id, with content list. Use pointers to serialize to ids in DB.
-- READ: Lots of cases I'm working on.
-  ComicReader wants current chapter, next/last chapter & entered new chapter signal.
-  Page_mapping needs to match Comic/Readable params
-- UPDATE:
-  Same as Readable, but underlying updates need to bubble up
-- DELETE:
-  On Volume Delete, Delete all virtual comics (assumption is virtual is for Volume use only, so if deref, delete)
-  Comics need to delete links to Volume
-
-#### Volume creation
-  I already did a dropdown that does a lot of work. Will redo that in a bit.
-  CreateVolume lets you add to ContentList and swap them.
-
-#### Volume Editor
-My thought is to allow DetailPane to use each readable, and have an internal button for swapping. This way I don't need a new widget or tabs, I probably need to do some special handling for Volume indexes. We'll see.
-
-### Optional
-  PageEditor: Helps organization Comics & Volume pages, but would need a lot of work for this and handle the Comic changes.
-  Auto-Chapter: Detects nested folders or pages > 5 with similar prefixes, but ask for user confirmation.
-  Add From ComicFile: (eventually) should let you add from ComicFile directly to Volume, creating a virtual Comic in the process
-
-### Page Mapping & Chapters
-
-  I went back & forth on chapters vs. v_comics, here's my decision.
-  The benefit of chapters is easy add / change contents.
-  V_Comics has everything else- so if I ONLY give v_comic the benefit of add/change contentList I have what I want.
-
-  My best thought on this is dynamically generating v_comics for a specified ComicFile. Then everything in PageEditor works, dynamic v_comics allow re-mapping but external ones do not (but the whole thing can be dragged).
-  Then I have the benefits of details, externalizing the comic & etc, but it remains dynamic.
-
-  How this will work is the following. 
-  PageEditor will have "Chapter Tags" which will do nothing. On Save:
-    - Volume calculates the chapters, making a group of chapter - [comicFile, page mapping].
-    - Volume checks it's contentList.
-      - If its a comic, it should be impossible to edit this pageMapping. Discard
-      - If a v_comic, check if this Volume is the only parent of this comic (volume_link)
-        - If shared, treat as a Comic (uneditable as another Volume is using this) 
-        - If unshared, edit the pageMapping directly (owned)
-      
-      The goal is a Comic/ shared v_comic should be uneditable as the point is we're "using" the information of a comic, and can only change it if it's owned.
-    - Update the v_comic pageMapping when necessary. 
-    - If there are more chapters than v_comics, make a new v_comic duplicating the root comic.
-    Now, no other changes are needed for the page changes.
-
-### TF with Page Mapping
-  Ok so if I want universal Volume page-mapping to work, lets think this out.
-  I need a group data structure for indexes with re-order with hidden.
-  Could be page_order + hidden_index = page_mapping, because hidden needs order.
-  Or page_mapping + hidden_w_index = page_order, only getting used for PageEditor
-
-  Disabling page_reorder until I find a use-case. Hidden/Visible for Volume will exist in Page Editor.
-  1. Comic/Volume specific pages are handled by visible/invisible
-  2. Volume specific order within a Comic I don't know
-  
-  NOTE: OMG I thought of a use-case. 
-  There are comics with no-dialogue versions, but the uploader was dumb and has pg1-pg1_clean-pg2-pg2_clean. I can split them properly this way.
-
-  Ok so I've thought about the cases.
-  [page_num]
-  If page_num changes, unless I have a name -> index link (or image -> index since names can also change) tracking is impossible- so I have to ditch that info, and enable the new indexes.
-  [reorder]
-  I can track the reorder relative to the page_mapping
-  [visible]
-  If Comic hides a page that Volume is visible, do nothing (assume Volume specific)
-  If Comic shows a page that Volume hides, show (assume Comic specific)
-
-  Will elaborate on Volume page editor in PageEditor, but its currently unnecessary.
-  But page mapping, visibility, cover & chapters will be editable there.
-
-### ContentList
-
-So this is the new ChapterList - what Readables make up the pages of Volume.
-I renegged on the idea of forcing Virtual Comic -> Chapter, I'll have free-floating chapters in a 'title - page_idx' format.
-The point of comic tags is to hitch onto Comics when flag is swapped, so ignore all details; they are purely comestic.
-
-Otherwise they work how you expect, pushing their page_mapping & tags upwards for Volume's use.
-
-### ComicReader stuff
-  Chapter select & iteration is all I need for UI
-  I already have most of this so whatev
-  
-  Also page number but that will go into the volume pagemapping code
-
+  This will be used by pageEditor to make virtual comics work correctly when merged
 
 
 ## Shelves
@@ -523,7 +386,6 @@ I need to sketch this UI. Also the how to handle stuff that's not on the main th
   There are a bunch of details about how it works and improvements I made here.
 
 ## SearchExp
-
   See [SearchExp](/IMPLEMENT_NOTES.md#searchexp) for details on how it works.
 
   Its done excluding brackets and some edge cases.

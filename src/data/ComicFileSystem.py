@@ -256,6 +256,31 @@ class ComicFile(object):
         """
         self.loadedPages[dir_idx] = self.loadPage(dir_idx) # load single page
 
+    @staticmethod
+    def serializeQImage(qimg:QImage, out_format:File_Formats, quality:int=100) -> bytes:
+        """Serialize a QImage to encoded bytes using a target image format."""
+        encoded = QByteArray()
+        buffer = QBuffer(encoded)
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        write_ok = qimg.save(buffer, str(out_format).upper(), quality=quality)
+        buffer.close()
+        buffer.deleteLater()
+
+        if not write_ok:
+            raise ValueError(f"Failed to encode image as {out_format}")
+        return bytes(encoded)
+
+    @staticmethod
+    def convertImageBytes(img_bytes:bytes,
+                          in_format:File_Formats,
+                          out_format:File_Formats,
+                          quality:int=100) -> bytes:
+        """Convert raw image bytes to another image format using QImage."""
+        qimg = ComicFile.createQImageFromReader(img_bytes, str(in_format))
+        if qimg.isNull():
+            raise ValueError(f"Failed to decode image bytes for conversion from {in_format}")
+        return ComicFile.serializeQImage(qimg, out_format, quality=quality)
+
     def deleteFileOnDisk(self) -> None:
         """
         Delete file from disk

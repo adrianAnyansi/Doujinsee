@@ -18,7 +18,7 @@ from data.IndexModule import IndexSet, IndexTerm
 from data.AppSettings import AppSettings
 from util.SearchExpModule import SearchExp
 from dds_utils import genRandomStr, IconSettings, ComicLanguageEnum, getFileExtension, \
-                        pageFnBreakSort, getFirstTrue
+                        pageFnBreakSort, getFirstTrue, MimeType, File_Formats
 
 class Readable(object):
     "Superclass for Comic / Volume"
@@ -543,27 +543,40 @@ class Readable(object):
     
     def CreateZIPFile(self, 
                       createZIP=True, 
-                      compression_level=ZIP_STORED) -> IO[bytes]:
+                      compression_level=ZIP_STORED,
+                      image_type:Optional[MimeType]=None) -> IO[bytes]:
         """
         If a single zip on file with no pageMapping changes, return bytes
         If not, create zip in memory 
         If createZIP = False, throw exception if zip needs to be created
         """
 
-        if isinstance(self, Comic) and self.isSingleZip:
+        if isinstance(self, Comic) and self.isSingleZip and image_type is None:
             return open(self.comicFile.absPath, 'rb')
         else:
             if not createZIP:
                 raise FileNotFoundError(f"ZIP is not on disk for readable {self}, createZIP is disabled.")
+
+            out_format:Optional[File_Formats] = None if image_type is None else image_type.fileFormat
+            # TODO: Test mimetype before entry
+            # if out_format not in File_Formats.IMAGE_SET:
+            #     raise ValueError(f"Unsupported image mime type for zip output: {image_type}")
+
             zip_buffer = BytesIO()
             max_digits:int = len(str(self.pageCount))
             # NOTE: Test compression level vs file-size
             with ZipFile(zip_buffer, "w", compresslevel=compression_level) as zf:
-                # TODO: Add feature to change image type here
                 for w_idx, file_idx in enumerate(self.pageMapping):
                     cf, file_idx = self.mapToComicFileAndFileIdx(w_idx)
                     page_bytes = cf.loadPageBytes(file_idx)
-                    image_ext = getFileExtension(cf.directoryList[file_idx])
+
+                    src_ext = File_Formats.getFileExtension(cf.directoryList[file_idx])
+                    if out_format is not None:
+                        page_bytes = ComicFile.convertImageBytes(page_bytes, src_ext, out_format, quality=100)
+                        image_ext = out_format
+                    else:
+                        image_ext = src_ext
+
                     w_prefix = str(w_idx+1).zfill(max_digits)
                     w_filename = f"{w_prefix}.{image_ext}"
                     zf.writestr(w_filename, page_bytes)
@@ -1187,7 +1200,6 @@ class Volume(Readable):
                                 captureHiddenPages=False)
 
         new_vol.coverImageCF_PgIdx = volumeJSON[Comic.JSONName.COVER_IMG_IDX]
-        # new_vol.coverImageCF_PgIdx = volumeJSON[Comic.JSONName.COVER_IMG_IDX]
         new_vol.coverImageFileName = Path(volumeJSON[Comic.JSONName.COVER_IMG_FILENAME])
 
         new_vol.skipCover = volumeJSON.get(Comic.JSONName.SKIP_COVER)
@@ -1198,7 +1210,7 @@ class Volume(Readable):
 
     # NOTE: I don't know the use-case of this
     @staticmethod
-    def isVirtualComicJSON(comicJSON:Dict) -> bool:
+    def isVirtualComicJSON(comicJSON:Dict[str,Any]) -> bool:
         "Return bool if this comicJSON is virtual and should be built by DB_Manager"
         return comicJSON[Comic.JSONName.ID].startswith(Readable.ID_Type.VIRTUAL_COMIC)
 
