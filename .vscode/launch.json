@@ -8,7 +8,7 @@
             "program": "./src/Doujinsee.py",
             "args": [
                 "--root",
-                "./test/settings"
+                "./test/ro_settings"
             ],
             "console": "integratedTerminal",
             "justMyCode": true,
@@ -20,7 +20,7 @@
             "program": "./src/Doujinsee.py",
             "args": [
                 "--root",
-                "./test/test_app_settings"
+                "./test/rw_app_settings"
             ],
             "console": "integratedTerminal",
             "justMyCode": true,

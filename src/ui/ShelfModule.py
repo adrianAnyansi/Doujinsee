@@ -401,6 +401,8 @@ class ReadableLibrary(QScrollArea):
 
         # Queuing system
         self.comicLoadQueue:List[Readable] = [] # This is sequential, its fine
+        self.totalQueuedReadables:int = 0
+        self.processedQueuedReadables:int = 0
         self.comicLoadTimer:QTimer = QTimer()
         self.comicLoadTimer.setInterval(ReadableLibrary.QUEUE_CHECK_INTERVAL)
         self.comicLoadTimer.timeout.connect(self.evalComicQueue)
@@ -446,6 +448,45 @@ class ReadableLibrary(QScrollArea):
         
         if (AppSettings.QUICK_LOAD):
             self.containerWidget.setVisible(False)
+
+        self.deferLibraryDisplay:bool = AppSettings.QUICK_LOAD
+        self.loadingFrame:QFrame = QFrame(parent=self)
+        self.loadingFrame.setObjectName("ReadableLibraryLoading")
+        self.loadingFrame.setStyleSheet(f"""
+            QFrame#ReadableLibraryLoading {{
+                background-color: {AppPalette.tab_bg_color};
+                color: {AppPalette.font_color};
+                border: 1px solid {AppPalette.widgetBG_disabled_color};
+            }}
+            QLabel {{
+                color: {AppPalette.font_color};
+            }}
+            QProgressBar {{
+                border: 1px solid {AppPalette.widgetBG_disabled_color};
+                text-align: center;
+                background-color: {AppPalette.widgetBG_dark_color};
+            }}
+            QProgressBar::chunk {{
+                background-color: {AppPalette.popup_hover_color};
+            }}
+        """)
+        self.loadingFrame.setLayout(QVBoxLayout())
+        self.loadingFrame.layout().setContentsMargins(12, 12, 12, 12)
+        self.loadingFrame.layout().setSpacing(6)
+        self.loadingFrame.setFixedWidth(320)
+
+        self.loadingStatusLabel:QLabel = QLabel("Loading Library...")
+        self.loadingStatusLabel.setStyleSheet("font-weight: 700;")
+        self.loadingProgressBar:QProgressBar = QProgressBar()
+        self.loadingProgressBar.setTextVisible(True)
+        self.loadingProgressBar.setFormat("%p%")
+        self.loadingProgressBar.setMinimum(0)
+        self.loadingProgressBar.setMaximum(0)
+
+        self.loadingFrame.layout().addWidget(self.loadingStatusLabel)
+        self.loadingFrame.layout().addWidget(self.loadingProgressBar)
+        self._setLoadingUIVisible(self.deferLibraryDisplay)
+        self.loadingFrame.raise_()
 
         # Detail pane
         self.detailPane:DetailsPane = DetailsPane(gblSuggestWidget=suggestWidget, parent=self)
@@ -507,6 +548,10 @@ class ReadableLibrary(QScrollArea):
         vSB_width = self.verticalScrollBar().width()
         self.searchWidget.move(self.width()-self.searchWidget.width()-vSB_width, 2)
         self.containerWidget.resize(resizeEvent.size())
+
+        if self.loadingFrame:
+            center_x = int((self.width() - self.loadingFrame.width()) / 2)
+            self.loadingFrame.move(max(8, center_x), 12)
 
     def containerLibWidgetResizeHandler(self, resizeEvent:QResizeEvent):
         "Resize handler"
@@ -583,7 +628,7 @@ class ReadableLibrary(QScrollArea):
                 not ReadableLibrary.isSearchTxtInReadable(
                     readable, self.lastSearchStr))
         
-        QApplication.processEvents()
+        # QApplication.processEvents()
         # self.containerWidget.setUpdatesEnabled(True)
         if paintWhenAdded:
             self.updateComicDisplayLabel(f'Total: {len(self.displayReadableList)}')
@@ -598,6 +643,8 @@ class ReadableLibrary(QScrollArea):
         #         self.comicLoadQueue.append(readable)
         # else: # If no filter, add anyway
         self.comicLoadQueue.append(readable)
+        self.totalQueuedReadables += 1
+        self._updateLoadingProgress()
         
         # Manual add if queue is not running
         if not self.comicLoadTimer.isActive():
@@ -607,6 +654,8 @@ class ReadableLibrary(QScrollArea):
         "Pops off queue to add to library"
         # self.logger.info("Evaluating timer queue")
         amount:int = ReadableLibrary.PANEL_TIME_PER_ITER
+        processedThisPass:int = 0
+        progressRefreshInterval:int = 25
         
         # self.containerWidget.setUpdatesEnabled(False)
         # if (AppSettings.QUICK_LOAD):
@@ -615,12 +664,21 @@ class ReadableLibrary(QScrollArea):
         while amount > 0 and len(self.comicLoadQueue) > 0:
             readable:Readable = self.comicLoadQueue.pop(0)
             self.addComicPanel(readable, paintWhenAdded=False)
+            self.processedQueuedReadables += 1
+            processedThisPass += 1
             
             minusAmount = ReadableLibrary.QUEUE_NOCOVER_TIME
             if readable.coverImageFileName and Path(readable.coverImageFileName).exists():
                 minusAmount = ReadableLibrary.QUEUE_COVER_TIME
 
             amount -= minusAmount
+
+            # QUICK_LOAD can keep amount unchanged for covered items, causing one long loop.
+            # Refresh progress periodically so the loading UI visibly advances.
+            if processedThisPass % progressRefreshInterval == 0:
+                self._updateLoadingProgress()
+                QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+        self._updateLoadingProgress()
         # QApplication.processEvents()
         # if (AppSettings.QUICK_LOAD):
         #     self.containerWidget.setVisible(True)
@@ -632,6 +690,7 @@ class ReadableLibrary(QScrollArea):
             self.logger.info(f"Finished library panels {self.loadComicPanelsTimer.readHStr()}")
             self.dateSort() # Sort by download-date by default
             self.containerWidget.setVisible(True)
+            self._setLoadingUIVisible(False)
             GLOBAL_REF_OBJECT.status1.setText(f"{self.loadComicPanelsTimer.readHStr()}")
             if self.comicTotalLabel:
                 self.comicTotalLabel.setText(f'{self.displayedFilterStatusTxt} {len(self.panelList)}')
@@ -644,6 +703,10 @@ class ReadableLibrary(QScrollArea):
         """
         self.loadComicPanelsTimer = PerfTimer('loadComicPanels')
         self.pauseComicQueueBool = False
+        self.totalQueuedReadables = 0
+        self.processedQueuedReadables = 0
+        self._setLoadingUIVisible(self.deferLibraryDisplay)
+        self._updateLoadingProgress()
         # TODO: Remove the comicLoadTimer reference and directly send sgls to queued timer
         if not self.comicLoadTimer.isActive():
             self.comicLoadTimer.start()
@@ -1039,6 +1102,34 @@ class ReadableLibrary(QScrollArea):
     def hideDetailsPane(self):
         "Hide details pane"
         self.detailPane.hide()
+
+    def _setLoadingUIVisible(self, visible:bool):
+        if not hasattr(self, 'loadingFrame') or not self.loadingFrame:
+            return
+        self.loadingFrame.setVisible(visible)
+        if visible:
+            center_x = int((self.width() - self.loadingFrame.width()) / 2)
+            self.loadingFrame.move(max(8, center_x), 12)
+            self.loadingFrame.raise_()
+
+    def _updateLoadingProgress(self):
+        if not self.deferLibraryDisplay:
+            return
+
+        queued = max(self.totalQueuedReadables, self.processedQueuedReadables)
+        processed = min(self.processedQueuedReadables, queued)
+
+        if queued <= 0:
+            self.loadingStatusLabel.setText("Loading Library...")
+            self.loadingProgressBar.setMinimum(0)
+            self.loadingProgressBar.setMaximum(0)
+            self.loadingProgressBar.setValue(0)
+            return
+
+        self.loadingProgressBar.setMinimum(0)
+        self.loadingProgressBar.setMaximum(queued)
+        self.loadingProgressBar.setValue(processed)
+        self.loadingStatusLabel.setText(f"Loading Library... {processed}/{queued}")
 
 class ComicReader(QScrollArea):
     """

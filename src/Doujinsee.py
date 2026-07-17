@@ -27,6 +27,7 @@ from dds_utils import (is_release, GLOBAL_REF_OBJECT, PerfTimer,
 from ui.SearchFilterModule import SearchFilter, SearchFilterSelect
 from ui.UIModules import OptionsTab, MainSideBar
 from ui.ShelfModule import ComicReader, ReadableLibrary, DetailsPane
+from ui.ReadableLibraryQMLModule import ReadableLibraryQML
 from ui.UIWidgets import SearchWidget, SuggestionWidget, QCustomTextEdit, ComicTabBar
 from ui.UIDataView import DatabaseView
 from data.DatabaseModules import DB_Manager
@@ -183,7 +184,8 @@ class MainWindow(QMainWindow):
 
         # TODO: Should be a option or something else
         # Generate home/library tab.
-        self.libraryWidget:ReadableLibrary = ReadableLibrary(suggestWidget=self.superISW)
+        library_class = ReadableLibraryQML if AppSettings.USE_QML_READABLE_LIBRARY else ReadableLibrary
+        self.libraryWidget = library_class(suggestWidget=self.superISW)
         self.libraryWidget.openComicSignal.connect(self.openReadable)
         self.libraryWidget.openAndReadComicSignal.connect(partial(self.openReadable, switchTab=True))
         self.centerTabWidget.addTab(self.libraryWidget, "◆Library")
