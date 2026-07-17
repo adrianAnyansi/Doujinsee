@@ -22,6 +22,12 @@ Tasks are
 2. webp folder/zip conversion
 3. Datetime parser & UserParser extremely
 
+QML going into its own branch (no functionality changes)
+
+For ComicFile modifiedDate, difference on ingest should trigger a pageCount/byteSize-
+bytesize was this but that doesn't cover editing content
+there's no "real" solution that doesn't require a scan for nested objects.
+
 # List of Fixes from reading my code
 - Comprehensive fixes to Volume*
 - Updates to pageMapping (hiddenPage ambiguity)

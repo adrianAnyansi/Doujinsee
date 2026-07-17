@@ -106,6 +106,8 @@ class ComicFile(DBClass):
         # self.animated:bool = False # comicFile contains an animated image
         
         self.byteSize:int = None # Size of the entire container
+        self.lastModifiedDate = None # Date when container info was last read
+
         self.directoryList:List[str] = None # list of page filenames*
         self.pageCount:int = None   # Num of pages total (valid)
         
@@ -125,6 +127,7 @@ class ComicFile(DBClass):
             # self.classLogger.info(f"Directory Load {self.filepath}")
             self.directoryList = self.getDirectoryList()
             self.pageCount = len(self.directoryList)
+            self.lastModifiedDate = self.getModifiedDate()
             self.loadedPages = [None] * self.pageCount 
 
     def prepFileAccess(self) -> bool:
@@ -437,7 +440,7 @@ ComicFile.SCHEMA = DBSchema[ComicFile](
         DBField("byteSize",
                 # import_ = lambda self,value_int: self.setByteSize(value_int)
                 ),
-        DBField("modifiedDate",
+        DBField("lastModifiedDate",
                 import_ = DBField.DefaultDateImport,
                 export= DBField.DefaultDateExport)
     ],
@@ -573,6 +576,7 @@ class ComicZipFile(ComicFile):
 
     def calcByteSize(self) -> int:
         "Return the size of the zip file on disk"
+        self.lastModifiedDate = self.getModifiedDate()
         return self.filepath.stat().st_size
 
     def loadPage(self, dir_idx:int) -> QImage:

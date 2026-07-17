@@ -82,7 +82,12 @@ class DBSchema(Generic[T]):
     def to_json_dict(self, obj: T) -> Dict[str, Any]:
         out: Dict[str, Any] = {}
         for f in self.fields:
-            value = getattr(obj, f.attr)
+            try:
+                value = getattr(obj, f.attr)
+            # If not required, capture the signal
+            except AttributeError as ae:
+                if f.required:
+                    raise ae
             out[f.json_key()] = f.export(value) if f.export else value
 
         return out
