@@ -30,10 +30,24 @@ Rectangle {
         model: libraryModel
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: ScrollBar {
-            policy: ScrollBar.AlwaysOn
-            active: true
-            visible: true
+        WheelHandler {
+            target: null
+            onWheel: function(event) {
+                var maxY = Math.max(0, rowView.contentHeight - rowView.height)
+                rowView.contentY = Math.max(0, Math.min(maxY, rowView.contentY - event.angleDelta.y))
+                vScrollBar.pulseActivity()
+                event.accepted = true
+            }
+        }
+
+        ScrollBar.vertical: TransparentScrollBar {
+            id: vScrollBar
+            trackColor: scrollBarTrackColor
+            handleColor: scrollBarHandleColor
+            barThickness: 10
+            x: parent.width - width - 4
+            y: 4
+            height: parent.height - 8
         }
 
         onContentYChanged: root.updateVisibleRows()
@@ -42,6 +56,7 @@ Rectangle {
         Component.onCompleted: root.updateVisibleRows()
 
         delegate: Item {
+            id: rowDelegateItem
             required property var items
             required property int rowHeight
             required property int rowInset
@@ -57,23 +72,26 @@ Rectangle {
                 spacing: rowSpacing
 
                 Repeater {
-                    model: items
+                    model: rowDelegateItem.items.length
 
                     delegate: ReadableLibraryPanel {
-                        width: modelData.cardWidth
-                        height: modelData.cardHeight
-                        readableId: modelData.readableId
-                        titleText: modelData.title
-                        artistText: modelData.artistText
-                        pageText: modelData.pageText
-                        pageColor: modelData.pageColor
-                        coverSource: modelData.coverSource
-                        cornerColor: modelData.cornerColor
-                        badgeColors: modelData.badgeColors
-                        hoverColor: modelData.hoverColor
-                        titleBg: modelData.titleBg
-                        coverWidth: modelData.coverWidth
-                        coverHeight: modelData.coverHeight
+                        required property int index
+                        property var itemData: rowDelegateItem.items[index]
+
+                        width: Math.max(itemData.cardWidth, implicitWidth)
+                        height: Math.max(itemData.cardHeight, implicitHeight)
+                        readableId: itemData.readableId
+                        titleText: itemData.title
+                        artistText: itemData.artistText
+                        pageText: itemData.pageText
+                        pageColor: itemData.pageColor
+                        coverSource: itemData.coverSource
+                        cornerColor: itemData.cornerColor
+                        badgeColors: itemData.badgeColors
+                        hoverColor: itemData.hoverColor
+                        titleBg: itemData.titleBg
+                        coverWidth: itemData.coverWidth
+                        coverHeight: itemData.coverHeight
                     }
                 }
             }

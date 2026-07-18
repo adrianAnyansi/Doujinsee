@@ -262,12 +262,11 @@ class ReadableRowModel(QAbstractListModel):
             img_size = QImageReader(str(cover_file)).size()
             if img_size.isValid() and img_size.height() > 0:
                 ratio = img_size.width() / img_size.height()
-                if ratio >= Image_Framing.VERTICAL:
-                    cover_width = int(ratio * ComicPanel.COVER_PAGE_H_HEIGHT)
+                cover_width = max(1, int(ratio * ComicPanel.COVER_PAGE_H_HEIGHT))
 
-        entry.cover_width = max(ComicPanel.COVER_PAGE_V_WIDTH, cover_width)
-        # Cover + right column + small horizontal spacing mirrors ComicPanel layout behavior.
-        entry.preferred_width = entry.cover_width + ComicPanel.RIGHT_SIDE_WIDTH + 2
+        entry.cover_width = cover_width
+        # Keep preferred width image-driven; panel padding is applied in QML.
+        entry.preferred_width = entry.cover_width
 
     def _refreshEntryDecor(self, entry: ReadablePanelState):
         readable = entry.readable
@@ -499,6 +498,8 @@ class ReadableLibraryQML(QFrame):
         qml_context.setContextProperty("fontColor", AppPalette.font_color)
         qml_context.setContextProperty("fontName", AppPalette.font_name)
         qml_context.setContextProperty("placeholderBg", AppPalette.widgetBG_disabled_color)
+        qml_context.setContextProperty("scrollBarHandleColor", AppPalette.scroll_pink_color)
+        qml_context.setContextProperty("scrollBarTrackColor", "transparent")
         qml_file = "ReadableLibraryGridView.qml" if self.useGridViewLayout else "ReadableLibraryView.qml"
         qml_path = getDataFile(qml_file, extra_path="ui/qml")
         self.quickWidget.setSource(QUrl.fromLocalFile(str(qml_path.absolute())))

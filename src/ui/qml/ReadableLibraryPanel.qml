@@ -14,27 +14,37 @@ Rectangle {
     required property color titleBg
     required property int coverWidth
     required property int coverHeight
+    property int horizontalPadding: 8
+    property int verticalPadding: 8
+    readonly property int minimumPanelHeight: panelColumn.implicitHeight + verticalPadding * 2
+    implicitWidth: coverWidth + horizontalPadding * 2
+    implicitHeight: minimumPanelHeight
 
     color: cardMouse.containsMouse ? hoverColor : "transparent"
     radius: 4
 
     Column {
+        id: panelColumn
         anchors.fill: parent
-        anchors.margins: 4
+        anchors.leftMargin: horizontalPadding
+        anchors.rightMargin: horizontalPadding
+        anchors.topMargin: verticalPadding
+        anchors.bottomMargin: verticalPadding
         spacing: 4
 
         Item {
-            width: parent.width
+            width: coverWidth
             height: coverHeight
 
             Rectangle {
                 anchors.fill: parent
                 color: placeholderBg
                 radius: 3
+                visible: coverSource === ""
             }
 
             Image {
-                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.centerIn: parent
                 width: coverWidth
                 height: coverHeight
                 source: coverSource
@@ -76,7 +86,8 @@ Rectangle {
             Rectangle {
                 anchors.right: parent.right
                 anchors.rightMargin: 6
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 6
                 width: 35
                 height: 22
                 radius: 5
@@ -112,12 +123,13 @@ Rectangle {
                 id: titleLabel
                 width: parent.width
                 text: titleText
+                style: Text.Raised
                 color: "white"
                 font.family: fontName
                 font.pixelSize: 14
                 font.bold: true
                 elide: Text.ElideRight
-                wrapMode: Text.WordWrap
+                wrapMode: Text.NoWrap
             }
         }
     }

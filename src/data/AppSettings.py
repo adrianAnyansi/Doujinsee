@@ -226,7 +226,7 @@ class AppSettings(object):
     ENABLE_TAB_PREVIEW:bool = False
     QUICK_LOAD:bool = True
     USE_QML_READABLE_LIBRARY:bool = True
-    USE_QML_GRIDVIEW_LIBRARY:bool = True
+    USE_QML_GRIDVIEW_LIBRARY:bool = False
     
     PREFETCH:int = 5
     IMG_SAVE_FORMAT:str = 'webp' # Used for thumbnails
