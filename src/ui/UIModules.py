@@ -7,15 +7,98 @@ from functools import partial
 
 from PyQt6.QtWidgets import QScrollArea, QVBoxLayout, QWidget, QLabel, QComboBox, \
     QListWidget, QMenu, QPushButton, QFileDialog, QCheckBox, QSizePolicy, QToolButton, \
-        QFontComboBox, QFrame, QBoxLayout, QHBoxLayout
+        QFontComboBox, QFrame, QBoxLayout, QHBoxLayout, QProgressBar
 from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QFont, QColor, QContextMenuEvent, QIcon, QAction
+from PyQt6.QtGui import QFont, QColor, QContextMenuEvent, QIcon, QAction, QPainter, QPen
 
 from data.DatabaseModules import DB_Manager
 from data.AppSettings import AppSettings, AppPalette
-from dds_utils import getDataFile
+from dds_utils import getDataFile, is_release
 from ui.SearchFilterModule import SearchFilter, SearchFilterDisplayPanel
 from util.SearchExpModule import SearchExp
+
+
+class OutlinedLabel(QLabel):
+    """Simple stroked text label for high-visibility badges."""
+
+    def __init__(self, text: str, parent: Optional['QWidget'] = None) -> None:
+        super().__init__(text, parent)
+        self.fillColor = QColor("#d32323")
+        self.outlineColor = QColor("#ffffff")
+        self.outlineWidth = 2
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        painter.setFont(self.font())
+
+        text = self.text()
+        rect = self.contentsRect()
+        flags = int(self.alignment()) | int(Qt.TextFlag.TextSingleLine)
+
+        # Draw a circular stroke around glyphs for a text outline effect.
+        painter.setPen(QPen(self.outlineColor))
+        for dx in range(-self.outlineWidth, self.outlineWidth + 1):
+            for dy in range(-self.outlineWidth, self.outlineWidth + 1):
+                if dx == 0 and dy == 0:
+                    continue
+                if dx * dx + dy * dy <= self.outlineWidth * self.outlineWidth:
+                    painter.drawText(rect.translated(dx, dy), flags, text)
+
+        painter.setPen(QPen(self.fillColor))
+        painter.drawText(rect, flags, text)
+
+
+class ReadableLibraryLoadingWidget(QWidget):
+    """Shared loading status + progress bar widget for ReadableLibrary views."""
+
+    def __init__(self, statusText: str = "Loading Library...", parent: Optional['QWidget'] = None) -> None:
+        super().__init__(parent)
+        self._baseStatusText = statusText
+
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        self.setLayout(layout)
+
+        self.statusLabel = QLabel(self._baseStatusText)
+        self.statusLabel.setStyleSheet("font-weight: 700;")
+
+        self.progressBar = QProgressBar()
+        self.progressBar.setTextVisible(True)
+        self.progressBar.setFormat("%p%")
+        self.progressBar.setMinimum(0)
+        self.progressBar.setMaximum(0)
+        self.progressBar.setStyleSheet(f"""
+            QProgressBar {{
+                border: 1px solid {AppPalette.widgetBG_disabled_color};
+                text-align: center;
+                background-color: {AppPalette.widgetBG_dark_color};
+            }}
+            QProgressBar::chunk {{
+                background-color: {AppPalette.popup_hover_color};
+            }}
+        """)
+
+        self.layout().addWidget(self.statusLabel)
+        self.layout().addWidget(self.progressBar)
+
+    def setProgress(self, processed: int, queued: int) -> None:
+        effectiveQueued = max(0, max(queued, processed))
+        effectiveProcessed = min(max(0, processed), effectiveQueued)
+
+        if effectiveQueued <= 0:
+            self.statusLabel.setText(self._baseStatusText)
+            self.progressBar.setMinimum(0)
+            self.progressBar.setMaximum(0)
+            self.progressBar.setValue(0)
+            return
+
+        self.progressBar.setMinimum(0)
+        self.progressBar.setMaximum(effectiveQueued)
+        self.progressBar.setValue(effectiveProcessed)
+        self.statusLabel.setText(f"{self._baseStatusText} {effectiveProcessed}/{effectiveQueued}")
 
 class MainSideBar(QFrame):
     """
@@ -72,7 +155,14 @@ class MainSideBar(QFrame):
 
         self.comicTotalLabel = QLabel("Total: #") # NOTE: Used for the whole system*
         self.comicTotalLabel.setContentsMargins(10, 0, 0, 10)
+
+        self.debugLabel = OutlinedLabel("⊘ DEBUG")
+        self.debugLabel.setContentsMargins(0, 8, 0, 0)
+        self.debugLabel.setFont(QFont("Candara", 18, QFont.Weight.Black))
+        self.debugLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.debugLabel.setVisible(not is_release())
         
+        self.vLayout.addWidget(self.debugLabel, alignment=Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.vLayout.addSpacing(20) # NOTE: Might add something (icon) here instead
         for elem in [self.libraryBtn, 
             self.db_viewerBtn, self.optionBtn, self.newComicBtn, self.comicTotalLabel]:

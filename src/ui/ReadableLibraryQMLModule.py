@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, QObject, QTimer, QUrl, Qt, QSize, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QAction, QColor, QIcon, QImageReader, QKeySequence
 from PyQt6.QtQuickWidgets import QQuickWidget
-from PyQt6.QtWidgets import QApplication, QCheckBox, QFrame, QGridLayout, QLabel, QProgressBar, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from data.AppSettings import AppPalette, AppSettings
 from data.DatabaseModules import DB_Manager
@@ -19,6 +19,7 @@ from dds_utils import GLOBAL_REF_OBJECT, Image_Framing, PerfTimer, getDataFile, 
 from ui.SearchFilterModule import SearchFilter
 from ui.ShelfModule import ComicPanel
 from ui.ReadableEditModule import DetailsPane
+from ui.UIModules import ReadableLibraryLoadingWidget
 from ui.UIWidgets import SearchWidget, SuggestionWidget
 from util.SearchExpModule import SearchExp
 
@@ -520,16 +521,8 @@ class ReadableLibraryQML(QFrame):
         self.loadingFrame.layout().setContentsMargins(16, 16, 16, 16)
         self.loadingFrame.layout().setSpacing(6)
 
-        self.loadingStatusLabel = QLabel("Loading Library...")
-        self.loadingStatusLabel.setStyleSheet("font-weight: 700;")
-        self.loadingProgressBar = QProgressBar()
-        self.loadingProgressBar.setMinimum(0)
-        self.loadingProgressBar.setMaximum(0)
-        self.loadingProgressBar.setTextVisible(True)
-        self.loadingProgressBar.setFormat("%p%")
-
-        self.loadingFrame.layout().addWidget(self.loadingStatusLabel)
-        self.loadingFrame.layout().addWidget(self.loadingProgressBar)
+        self.loadingProgressWidget = ReadableLibraryLoadingWidget(parent=self.loadingFrame)
+        self.loadingFrame.layout().addWidget(self.loadingProgressWidget)
         self.layout().addWidget(self.loadingFrame)
 
         # Match QWidget library quick-load behavior: defer draw only when QUICK_LOAD is enabled.
@@ -853,17 +846,7 @@ class ReadableLibraryQML(QFrame):
         if not self.deferLibraryDisplay:
             return
 
-        queued = max(self.totalQueuedReadables, self.processedQueuedReadables)
-        processed = min(self.processedQueuedReadables, queued)
-
-        if queued <= 0:
-            self.loadingStatusLabel.setText("Loading Library...")
-            self.loadingProgressBar.setMinimum(0)
-            self.loadingProgressBar.setMaximum(0)
-            self.loadingProgressBar.setValue(0)
-            return
-
-        self.loadingProgressBar.setMinimum(0)
-        self.loadingProgressBar.setMaximum(queued)
-        self.loadingProgressBar.setValue(processed)
-        self.loadingStatusLabel.setText(f"Loading Library... {processed}/{queued}")
+        self.loadingProgressWidget.setProgress(
+            processed=self.processedQueuedReadables,
+            queued=self.totalQueuedReadables,
+        )

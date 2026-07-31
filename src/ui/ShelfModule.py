@@ -43,6 +43,7 @@ from util.SearchExpModule import SearchExp
 from util.compat import deprecated
 from ui.UIDataView import VolumeComicListEditor, CollapsableWidget
 from ui.ReadableEditModule import DetailsPane, QuickTagPanel
+from ui.UIModules import ReadableLibraryLoadingWidget
 
 
 class ReadableSignals(object):
@@ -475,16 +476,8 @@ class ReadableLibrary(QScrollArea):
         self.loadingFrame.layout().setSpacing(6)
         self.loadingFrame.setFixedWidth(320)
 
-        self.loadingStatusLabel:QLabel = QLabel("Loading Library...")
-        self.loadingStatusLabel.setStyleSheet("font-weight: 700;")
-        self.loadingProgressBar:QProgressBar = QProgressBar()
-        self.loadingProgressBar.setTextVisible(True)
-        self.loadingProgressBar.setFormat("%p%")
-        self.loadingProgressBar.setMinimum(0)
-        self.loadingProgressBar.setMaximum(0)
-
-        self.loadingFrame.layout().addWidget(self.loadingStatusLabel)
-        self.loadingFrame.layout().addWidget(self.loadingProgressBar)
+        self.loadingProgressWidget = ReadableLibraryLoadingWidget(parent=self.loadingFrame)
+        self.loadingFrame.layout().addWidget(self.loadingProgressWidget)
         self._setLoadingUIVisible(self.deferLibraryDisplay)
         self.loadingFrame.raise_()
 
@@ -1116,20 +1109,10 @@ class ReadableLibrary(QScrollArea):
         if not self.deferLibraryDisplay:
             return
 
-        queued = max(self.totalQueuedReadables, self.processedQueuedReadables)
-        processed = min(self.processedQueuedReadables, queued)
-
-        if queued <= 0:
-            self.loadingStatusLabel.setText("Loading Library...")
-            self.loadingProgressBar.setMinimum(0)
-            self.loadingProgressBar.setMaximum(0)
-            self.loadingProgressBar.setValue(0)
-            return
-
-        self.loadingProgressBar.setMinimum(0)
-        self.loadingProgressBar.setMaximum(queued)
-        self.loadingProgressBar.setValue(processed)
-        self.loadingStatusLabel.setText(f"Loading Library... {processed}/{queued}")
+        self.loadingProgressWidget.setProgress(
+            processed=self.processedQueuedReadables,
+            queued=self.totalQueuedReadables,
+        )
 
 class ComicReader(QScrollArea):
     """
