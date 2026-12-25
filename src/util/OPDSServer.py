@@ -1,5 +1,4 @@
 import logging
-import mimetypes
 from pathlib import Path
 from threading import Thread
 from typing import List
@@ -138,11 +137,14 @@ class OPDSServer():
         if page_idx is None:
             return Response("Page number not provided in page param", status=400)
 
-        img_bytes, file_ext = OPDSLibrary.GETOPDSPageFile(readable_id, page_idx)
-        mimetype = mimetypes.guess_type(f"page.{file_ext}")[0] or "application/octet-stream"
+        img_bytes, file_ext = OPDSLibrary.GETOPDSPageFile(
+            readable_id,
+            page_idx,
+            convert_to_webp=True
+        )
         return send_file(
             img_bytes,
-            mimetype=mimetype
+            mimetype=str(file_ext.mimeType)
         )
     
     def get_search_doc(self):

@@ -336,17 +336,17 @@ class OPDSLibrary(object):
 
         # Add Page Streaming extension
         if isinstance(readable, (Comic, Volume)):
-            # Get the first page and the image type
-            cf, first_file_idx = readable.mapToComicFileAndFileIdx(0)
-            cf.calcDirectoryList()
-            pg_filename = cf.directoryList[first_file_idx]
-            file_format = getFileExtension(pg_filename)
-            mimetype = str(file_format.mimeType)
+            stream_type = MimeType.WEBP
+            if readable.pageCount:
+                cf, file_idx = readable.mapToComicFileAndFileIdx(0)
+                if cf.directoryList is None:
+                    cf.prepFileAccess()
+                if getFileExtension(cf.directoryList[file_idx]) == File_Formats.GIF:
+                    stream_type = MimeType.GIF
 
             entry.append(Element("link", {
                 "rel": "http://vaemendis.net/opds-pse/stream",
-                # TODO: File formats should be handled better with enum -> mimetype
-                "type": mimetype,
+                "type": str(stream_type),
                 "href": f"/opds/stream/{readable.id}?page={{pageNumber}}",
                 "pse:count": str(readable.pageCount)
             }))
@@ -476,7 +476,9 @@ class OPDSLibrary(object):
             return None
         return None
         
-    def GETOPDSPageFile(readable_id:str, page_idx:int) -> Tuple[IO[bytes], File_Formats]:
+    def GETOPDSPageFile(readable_id:str,
+                        page_idx:int,
+                        convert_to_webp:bool=False) -> Tuple[IO[bytes], File_Formats]:
         "Get a page file with its extension"
 
         readable = DB_Manager.readableById.get(readable_id)
@@ -485,8 +487,21 @@ class OPDSLibrary(object):
         
         # Get the cf & file_idx from the readable
         cf, file_idx = readable.mapToComicFileAndFileIdx(page_idx)
+        if cf.directoryList is None:
+            cf.prepFileAccess()
+
         # Load the bytes from the CF file
         img_bytes:bytes = cf.loadPageBytes(file_idx)
         file_ext = getFileExtension(cf.directoryList[file_idx])
+
+        if convert_to_webp and file_ext not in (File_Formats.WEBP, File_Formats.GIF):
+            img_bytes = ComicFile.convertImageBytesPreservingAlpha(
+                img_bytes,
+                file_ext,
+                File_Formats.WEBP,
+                quality=90
+            )
+            file_ext = File_Formats.WEBP
+
         return BytesIO(img_bytes), file_ext
 

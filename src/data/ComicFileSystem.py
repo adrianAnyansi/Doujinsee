@@ -280,7 +280,39 @@ class ComicFile(DBClass):
                           out_format:File_Formats,
                           quality:int=100) -> bytes:
         """Convert raw image bytes to another image format using QImage."""
-        qimg = ComicFile.createQImageFromReader(img_bytes, str(in_format))
+        return ComicFile._convertImageBytes(
+            img_bytes,
+            in_format,
+            out_format,
+            quality,
+            preserve_alpha=False
+        )
+
+    @staticmethod
+    def convertImageBytesPreservingAlpha(img_bytes:bytes,
+                                         in_format:File_Formats,
+                                         out_format:File_Formats,
+                                         quality:int=100) -> bytes:
+        """Convert image bytes while retaining any alpha channel."""
+        return ComicFile._convertImageBytes(
+            img_bytes,
+            in_format,
+            out_format,
+            quality,
+            preserve_alpha=True
+        )
+
+    @staticmethod
+    def _convertImageBytes(img_bytes:bytes,
+                           in_format:File_Formats,
+                           out_format:File_Formats,
+                           quality:int,
+                           preserve_alpha:bool) -> bytes:
+        qimg = ComicFile._createQImageFromReader(
+            img_bytes,
+            str(in_format),
+            preserve_alpha
+        )
         if qimg.isNull():
             raise ValueError(f"Failed to decode image bytes for conversion from {in_format}")
         return ComicFile.serializeQImage(qimg, out_format, quality=quality)
@@ -350,6 +382,16 @@ class ComicFile(DBClass):
 
     @staticmethod
     def createQImageFromReader(img_bytes:bytes, img_file_ext:str) -> QImage:
+        return ComicFile._createQImageFromReader(
+            img_bytes,
+            img_file_ext,
+            preserve_alpha=False
+        )
+
+    @staticmethod
+    def _createQImageFromReader(img_bytes:bytes,
+                                img_file_ext:str,
+                                preserve_alpha:bool) -> QImage:
         """
         Create QImage from QImageReader
         """
@@ -364,7 +406,8 @@ class ComicFile(DBClass):
 
         if ComicFile.DOWNSCALE_QIMAGE and qimg and qimg.size().width() > ComicFile.QIMAGE_WIDTH_LIMIT:
             qimg = qimg.scaledToWidth(ComicFile.QIMAGE_WIDTH_LIMIT)
-        qimg.convertTo(QImage.Format.Format_RGB32) # Convert in place
+        if not preserve_alpha:
+            qimg.convertTo(QImage.Format.Format_RGB32) # Convert in place
 
         buffer.deleteLater() # NOTE: Deleting
         del imgReader
